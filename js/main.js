@@ -1,17 +1,17 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=15";
-import { esc, toast } from "./ui.js?v=15";
-import * as V from "./views.js?v=15";
-import * as CRM from "./crm.js?v=15";
-import { tasksPage } from "./tasks.js?v=15";
-import { projectsList, projectPage } from "./projects.js?v=15";
-import { offerNew } from "./offers.js?v=15";
-import { financePage } from "./finance.js?v=15";
-import { orgPage } from "./org.js?v=15";
-import { calendarPage, telegramDialog } from "./cal.js?v=15";
-import { dashboard } from "./dash.js?v=15";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=15";
-import { can, NAV_RES, applyUi, watchUi, myRole } from "./access.js?v=15";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=16";
+import { esc, toast } from "./ui.js?v=16";
+import * as V from "./views.js?v=16";
+import * as CRM from "./crm.js?v=16";
+import { tasksPage } from "./tasks.js?v=16";
+import { projectsList, projectPage } from "./projects.js?v=16";
+import { offerNew } from "./offers.js?v=16";
+import { financePage } from "./finance.js?v=16";
+import { orgPage } from "./org.js?v=16";
+import { calendarPage, telegramDialog } from "./cal.js?v=16";
+import { dashboard } from "./dash.js?v=16";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=16";
+import { can, NAV_RES, applyUi, watchUi, myRole } from "./access.js?v=16";
 
 export const APP_VERSION = "1.0.0";
 const app = document.getElementById("app");

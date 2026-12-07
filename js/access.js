@@ -1,7 +1,7 @@
 // Права доступа по должностям — по образцу «Включи систему» (RoleResourceEnum):
 // раздел → набор галочек, у каждой галочки «implies» (включает нужные ей). Владелец видит всё.
 // Финансы и выплаты дополнительно закрыты на уровне базы (функция has_perm в sql/05_finance.sql).
-import { S } from "./db.js?v=15";
+import { S } from "./db.js?v=16";
 
 const W = (t = "Просмотр") => ({ key: "watch", title: t });
 const OWN = (t) => ({ key: "watchOwn", title: t });
@@ -16,7 +16,7 @@ export const RESOURCES = [
   { group: "Работа", key: "deals", title: "Продажи", desc: "Воронки и карточки сделок.", perms: [OWN("Свои сделки"), ALL("Все сделки"), CR(["watchOwn"]), ED(["watchOwn"]), DL()] },
   { group: "Работа", key: "calendar", title: "Календарь", desc: "Встречи с клиентами и занятость сотрудников.", perms: [W(), CR(["watch"]), ED(["watch"], "Редактирование и настройки"), DL()] },
   { group: "Работа", key: "clients", title: "Клиенты", desc: "Карточки клиентов и реквизиты.", perms: [W(), CR(["watch"]), ED(["watch"]), DL()] },
-  { group: "Работа", key: "projects", title: "Проекты", desc: "Клиентские проекты: план и выполнение работ, приёмка, задачи, финансы, файлы.", perms: [OWN("Свои проекты"), ALL("Все проекты"), CR(["watchOwn"]), ED(["watchOwn"]), DL()] },
+  { group: "Работа", key: "projects", title: "Проекты", desc: "Клиентские проекты: план и выполнение работ, приёмка, задачи, финансы, файлы.", perms: [OWN("Свои проекты (ответственный или участник)"), ALL("Все проекты"), CR(["watchOwn"]), ED(["watchOwn"]), DL()] },
   { group: "Документация", key: "contracts", title: "Договоры", desc: "Договоры, платежи, начисления (вкладка в «Документации»).", perms: [W(), CR(["watch"]), ED(["watch"]), DL()] },
   { group: "Документация", key: "offers", title: "КП", desc: "Коммерческие предложения (первая вкладка «Документации»).", perms: [W(), CR(["watch"]), DL()] },
   { group: "Документация", key: "docs", title: "Счета и акты", desc: "Счета и акты (вкладки в «Документации»).", perms: [W(), CR(["watch"]), { key: "delete", title: "Удаление", implies: ["watch"] }] },

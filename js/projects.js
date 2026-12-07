@@ -1,14 +1,14 @@
 // Проекты (клиентские) и Развитие (внутренние): обзор, график работ, финансы, задачи, файлы.
-import { sb, S, check, personName, uploadFile } from "./db.js?v=15";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=15";
-import { today, addWorkdays, nextWorkday, parse, iso, isWorkday } from "./calendar.js?v=15";
-import { taskBoard } from "./tasks.js?v=15";
-import { mkS, mkW } from "./gpr.js?v=15";
-import { saveGpr, scheduleTab, acceptTab, leaves } from "./fact.js?v=15";
-import { onlyOwn, can } from "./access.js?v=15";
-import { opForm, loadFinRefs } from "./finance.js?v=15";
-import { applyTemplateDialog } from "./settings2.js?v=15";
-import { delHead, delRec, delBtn } from "./del.js?v=15";
+import { sb, S, check, personName, uploadFile } from "./db.js?v=16";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=16";
+import { today, addWorkdays, nextWorkday, parse, iso, isWorkday } from "./calendar.js?v=16";
+import { taskBoard } from "./tasks.js?v=16";
+import { mkS, mkW } from "./gpr.js?v=16";
+import { saveGpr, scheduleTab, acceptTab, leaves } from "./fact.js?v=16";
+import { can, isOwnerP } from "./access.js?v=16";
+import { opForm, loadFinRefs } from "./finance.js?v=16";
+import { applyTemplateDialog } from "./settings2.js?v=16";
+import { delHead, delRec, delBtn } from "./del.js?v=16";
 
 const PST = { planned: ["Планируется", "warn"], active: ["В работе", "info"], paused: ["Пауза", ""], done: ["Завершён", "good"], cancelled: ["Отменён", "bad"] };
 const PPR = { high: "высокий", medium: "средний", low: "низкий" };
@@ -18,7 +18,7 @@ const pill = (s) => `<span class="st ${PST[s][1]}">${PST[s][0]}</span>`;
 export async function projectsList(main, kind = "client") {
   const K = KIND[kind];
   const [ps, tasks, money, cls] = await Promise.all([sb.from("projects").select("*").eq("kind", kind).order("sort").order("created_at"), sb.from("tasks").select("project_id,status,due_at"), sb.from("fin_ops").select("project_id,type,amount,planned").not("project_id", "is", null), sb.from("clients").select("id,kind,name")]).then((r) => r.map(check));
-  if (kind === "client" && onlyOwn("projects")) { const mine = ps.filter((p) => p.responsible === S.profile.person_id); ps.length = 0; ps.push(...mine); }
+  // какие проекты видны — решает база (sql/13_project_access.sql): все, свои или те, где человек участник
   let fst = "open";
   const COLORS = { planned: "#ff9a1f", active: "#2357f5", paused: "#b3afa6", done: "#1d7f55", cancelled: "#c0392b" };
   const draw = () => {
@@ -102,14 +102,16 @@ export async function projectPage(main, id, tab = "schedule", mode = "") {
   const [cl, ct] = await Promise.all([p.client_id ? sb.from("clients").select("*").eq("id", p.client_id).single() : { data: null }, p.contract_id ? sb.from("contracts").select("*").eq("id", p.contract_id).single() : { data: null }]);
   const client = cl.data, contract = ct.data;
   const wait = leaves(p.gpr).filter((l) => l.x.state === "done").length;
-  const TABS = [["schedule", "График работ"], ["tasks", "Задачи"], ...(p.kind === "client" ? [["accept", `Приёмка${wait ? ` <em class="tab-n">${wait}</em>` : ""}`]] : []), ["money", "Финансы"], ["files", "Файлы"], ["overview", "Обзор"]];
+  const A = await projAccess(p);
+  const TABS = [...(A.files ? [["schedule", "График работ"]] : []), ...(A.tasks ? [["tasks", "Задачи"]] : []), ...(p.kind === "client" && A.files ? [["accept", `Приёмка${wait ? ` <em class="tab-n">${wait}</em>` : ""}`]] : []), ...(A.money ? [["money", "Финансы"]] : []), ...(A.files ? [["files", "Файлы"]] : []), ["overview", "Обзор"], ...(p.kind === "client" ? [["members", `Участники${A.mem.length ? ` <em class="tab-n">${A.mem.length}</em>` : ""}`]] : [])];
+  if (!TABS.some(([k]) => k === tab)) tab = "overview";
   main.innerHTML = `<a href="#/${K.path}" class="small">← ${K.title}</a>
     <div class="pj-page-head" style="margin-top:8px"><div class="tc-grad"></div><div class="in"><div class="grow" style="min-width:0"><div class="row" style="gap:10px"><h1>${esc(p.name)}</h1>${pill(p.status)}<span class="small muted">приоритет: ${PPR[p.priority]}</span></div>
       <div class="muted small" style="margin-top:4px">${client ? `<a href="#/clients/${client.id}">${esc((client.kind === "ИП" ? "ИП " : client.kind + " ") + client.name)}</a> · ` : ""}${contract ? `<a href="#/contracts/${contract.id}">договор № ${esc(contract.number)}</a> · ` : ""}Ответственный: ${esc(personName(p.responsible))}${p.start_date ? ` · ${d(p.start_date)} — ${d(p.end_date)}` : ""}</div></div>
-      <div class="row">${delHead(p.kind === "dev" ? "dev" : "projects")}<button class="btn" id="ed">Настроить</button></div></div>
+      <div class="row">${delHead(p.kind === "dev" ? "dev" : "projects")}${A.edit ? `<button class="btn" id="ed">Настроить</button>` : ""}</div></div>
       <div class="tabs">${TABS.map(([k, l]) => `<a href="#/${K.path}/${id}/${k}" class="${tab === k ? "on" : ""}">${l}</a>`).join("")}</div></div><div id="pb"></div>`;
   const [cls, cts] = await Promise.all([sb.from("clients").select("id,kind,name"), sb.from("contracts").select("id,number,date,client_id").order("date", { ascending: false })]).then((r) => r.map(check));
-  $("#ed", main).onclick = () => projectForm(p, cls, () => projectPage(main, id, tab, mode), cts.filter((c) => !p.client_id || c.client_id === p.client_id || c.id === p.contract_id));
+  if ($("#ed", main)) $("#ed", main).onclick = () => projectForm(p, cls, () => projectPage(main, id, tab, mode), cts.filter((c) => !p.client_id || c.client_id === p.client_id || c.id === p.contract_id));
   const pb = $("#pb", main);
   const dp = $("#delrec", main); if (dp) dp.onclick = () => delProject(p);
   if (tab === "tasks") {
@@ -121,26 +123,27 @@ export async function projectPage(main, id, tab = "schedule", mode = "") {
   if (tab === "schedule") return scheduleTab(pb, p, contract, mode);
   if (tab === "accept" && p.kind === "client") return acceptTab(pb, p, contract, client);
   if (tab === "accept") tab = "overview";
-  if (tab === "money") return moneyTab(pb, p);
+  if (tab === "money") return moneyTab(pb, p, A);
+  if (tab === "members") return membersTab(pb, p, A, () => projectPage(main, id, "members"));
   if (tab === "files") return filesTab(pb, p);
   // обзор
-  const [tasks, stages, money] = await Promise.all([sb.from("tasks").select("*").eq("project_id", id), sb.from("project_stages").select("*").eq("project_id", id).order("sort"), sb.from("fin_ops").select("*").eq("project_id", id)]).then((r) => r.map(check));
+  const [tasks, stages, money] = await Promise.all([sb.from("tasks").select("*").eq("project_id", id), sb.from("project_stages").select("*").eq("project_id", id).order("sort"), A.money ? sb.from("fin_ops").select("*").eq("project_id", id) : { data: [] }]).then((r) => r.map(check));
   const open = tasks.filter((t) => t.status !== "done"), late = open.filter((t) => t.due_at && new Date(t.due_at) < new Date());
   const inc = money.filter((m) => m.type === "in" && !m.planned).reduce((a, m) => a + Number(m.amount), 0), out = money.filter((m) => m.type === "out" && !m.planned).reduce((a, m) => a + Number(m.amount), 0);
   const curStage = stages.find((s) => !s.done);
   pb.innerHTML = `<div class="grid4">
       <div class="card kpi"><div class="small muted">Задачи</div><div class="v">${open.length}</div><div class="s">открыто, просрочено ${late.length}</div></div>
       <div class="card kpi"><div class="small muted">График</div><div class="v">${stages.filter((s) => s.done).length} / ${stages.length}</div><div class="s">${curStage ? "сейчас: " + esc(curStage.name) : "этапов нет"}</div></div>
-      <div class="card kpi"><div class="small muted">Приход / расход</div><div class="v">${rub(inc)}</div><div class="s">расход ${rub(out)}</div></div>
-      <div class="card kpi"><div class="small muted">Остаток</div><div class="v">${rub(inc - out)}</div><div class="s">${p.kind === "client" && contract ? "по договору " + rub(contract.total) : p.budget ? "бюджет " + rub(p.budget) : ""}</div></div></div>
+      ${A.money ? `<div class="card kpi"><div class="small muted">Приход / расход</div><div class="v">${rub(inc)}</div><div class="s">расход ${rub(out)}</div></div>
+      <div class="card kpi"><div class="small muted">Остаток</div><div class="v">${rub(inc - out)}</div><div class="s">${p.kind === "client" && contract ? "по договору " + rub(contract.total) : p.budget ? "бюджет " + rub(p.budget) : ""}</div></div>` : ""}</div>
     <div class="cols" style="margin-top:14px"><div class="card"><div class="sec-t">Описание</div><div style="white-space:pre-wrap">${esc(p.description) || `<span class="muted">Нет</span>`}</div></div>
       <div class="card"><div class="sec-t">Ближайшие задачи</div>${open.sort((a, b) => String(a.due_at || "9").localeCompare(String(b.due_at || "9"))).slice(0, 8).map((t) => `<div class="row between small" style="padding:4px 0;border-bottom:1px solid var(--line)"><span>${esc(t.title)}</span><span class="${t.due_at && new Date(t.due_at) < new Date() ? "late-t" : "muted"}">${t.due_at ? d(iso(new Date(t.due_at))) : ""}</span></div>`).join("") || `<span class="muted">Нет</span>`}
         <a href="#/${K.path}/${id}/tasks" class="small">Все задачи →</a></div></div>`;
 }
 
 /* ---------- финансы проекта: те же операции, что в разделе «Финансы», отобранные по проекту ---------- */
-async function moneyTab(pb, p) {
-  if (!can("finance", "watchAll")) { pb.innerHTML = `<div class="empty">Деньги проекта видят те, у кого в должности стоит галочка «Финансы компании».</div>`; return; }
+async function moneyTab(pb, p, A) {
+  if (!A.money) { pb.innerHTML = `<div class="empty">Деньги проекта видят те, у кого в должности стоит галочка «Финансы компании», и участники проекта с галочкой «Финансы проекта».</div>`; return; }
   const [rows, R] = await Promise.all([sb.from("fin_ops").select("*").eq("project_id", p.id).order("date", { ascending: false }).then(check), loadFinRefs()]);
   const sum = (k, pl) => rows.filter((r) => r.type === k && r.planned === pl).reduce((a, r) => a + Number(r.amount), 0);
   const catName = (id) => (R.cat.find((c) => c.id === id) || {}).name || "Без статьи";
@@ -148,9 +151,45 @@ async function moneyTab(pb, p) {
   pb.innerHTML = `<div class="grid4">${[["Приход", sum("in", false)], ["Расход", sum("out", false)], ["Остаток", sum("in", false) - sum("out", false)], ["Ожидается (план)", sum("in", true) - sum("out", true)]].map(([l, v]) => `<div class="card kpi"><div class="small muted">${l}</div><div class="v">${rub(v)}</div></div>`).join("")}</div>
     <div class="row between" style="margin:14px 0 10px"><span class="small muted">Это операции из раздела «Финансы», привязанные к проекту. Оплаты по договору попадают сюда сами.</span>${edit ? `<button class="btn primary" id="nm">+ Операция</button>` : ""}</div>
     <div class="card flush">${rows.length ? `<div class="tw"><table class="t"><tr><th>Дата</th><th>Тип</th><th>Статья</th><th>Комментарий</th><th class="n">Сумма</th></tr>${rows.map((r) => `<tr class="click" data-m="${r.id}"><td>${d(r.date)}</td><td>${r.type === "in" ? `<span class="st good">приход</span>` : `<span class="st bad">расход</span>`}${r.planned ? ` <span class="st">план</span>` : ""}</td><td>${esc(catName(r.category_id))}</td><td class="small">${esc(r.comment)}</td><td class="n">${rub(r.amount)}</td></tr>`).join("")}</table></div>` : `<div class="empty" style="border:0">Операций нет</div>`}</div>`;
-  const re = () => moneyTab(pb, p);
+  const re = () => moneyTab(pb, p, A);
   const nm = $("#nm", pb); if (nm) nm.onclick = () => opForm({ type: "out", date: today(), project_id: p.id, contract_id: p.contract_id || undefined }, R, re);
   $$("[data-m]", pb).forEach((tr) => (tr.onclick = () => opForm(rows.find((r) => r.id === tr.dataset.m), R, re)));
+}
+
+/* ---------- доступ к проекту (то же правило, что в базе: sql/13_project_access.sql) ---------- */
+async function projAccess(p) {
+  const me = S.profile.person_id;
+  const r = await sb.from("project_members").select("*").eq("project_id", p.id).order("created_at");
+  const mem = r.error ? [] : r.data, m = mem.find((x) => x.person_id === me);
+  const full = isOwnerP() || p.kind === "dev" || can("projects", "watchAll") || (me && p.responsible === me) || p.created_by === S.profile.id;
+  return {
+    mem, full,
+    tasks: full || !!(m && m.tasks), files: full || !!(m && m.files), edit: full || !!(m && m.edit),
+    money: can("finance", "watchAll") || !!(m && m.money),
+    manage: !r.error && (isOwnerP() || (can("projects", "watchAll") && can("projects", "edit")) || (me && p.responsible === me)),
+  };
+}
+const MF = [["tasks", "Задачи", "все задачи проекта"], ["money", "Финансы проекта", "приход и расход по проекту"], ["files", "Файлы и график", "файлы, график работ, приёмка"], ["edit", "Может править", "настройки проекта и график"]];
+
+/* ---------- участники: кому открыт проект и что в нём видно ---------- */
+function membersTab(pb, p, A, re) {
+  const giveMoney = can("finance", "watchAll");
+  const used = new Set([p.responsible, ...A.mem.map((m) => m.person_id)]);
+  const free = S.people.filter((x) => !used.has(x.id));
+  pb.innerHTML = `<div class="small muted" style="margin-bottom:10px">Участник видит этот проект, даже если в его должности стоит только «Свои проекты». Галочки — что именно ему открыто. Ответственный и те, у кого «Все проекты», видят проект целиком; финансы — только с галочкой «Финансы компании» в должности или «Финансы проекта» здесь.</div>
+    <div class="card flush"><div class="tw"><table class="t"><tr><th>Сотрудник</th>${MF.map(([, l, h]) => `<th title="${esc(h)}">${l}</th>`).join("")}<th></th></tr>
+      ${p.responsible ? `<tr><td><b>${esc(personName(p.responsible))}</b><div class="small muted">ответственный</div></td><td colspan="${MF.length}" class="small muted">весь проект (финансы — по должности)</td><td></td></tr>` : ""}
+      ${A.mem.map((m) => `<tr><td>${esc(personName(m.person_id))}</td>${MF.map(([k]) => `<td><input type="checkbox" data-mk="${k}" data-mp="${m.person_id}" ${m[k] ? "checked" : ""} ${!A.manage || (k === "money" && !giveMoney) ? "disabled" : ""}></td>`).join("")}<td class="n">${A.manage ? `<button class="btn sm ghost" data-mdel="${m.person_id}">Убрать</button>` : ""}</td></tr>`).join("")}
+    </table></div>${A.mem.length ? "" : `<div class="empty" style="border:0">Участников пока нет</div>`}</div>
+    ${A.manage ? `<div class="row" style="margin-top:12px;gap:8px">${free.length ? `<select id="mnew">${free.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select><button class="btn primary" id="madd">+ Добавить участника</button>` : `<span class="small muted">Все сотрудники уже в проекте</span>`}</div>` : `<div class="small muted" style="margin-top:10px">Участников назначают владелец, ответственный проекта или тот, у кого в должности «Все проекты» и «Редактирование».</div>`}`;
+  const add = $("#madd", pb);
+  if (add) add.onclick = async () => { const r = await sb.from("project_members").insert({ project_id: p.id, person_id: $("#mnew", pb).value }); if (r.error) return toast(r.error.message, true); toast("Участник добавлен"); re(); };
+  $$("[data-mk]", pb).forEach((cb) => (cb.onchange = async () => {
+    const r = await sb.from("project_members").update({ [cb.dataset.mk]: cb.checked }).eq("project_id", p.id).eq("person_id", cb.dataset.mp);
+    if (r.error) { cb.checked = !cb.checked; return toast(r.error.message, true); }
+    toast("Сохранено");
+  }));
+  $$("[data-mdel]", pb).forEach((b) => (b.onclick = async () => { if (!(await confirmBox(`Убрать ${personName(b.dataset.mdel)} из проекта?`, "Убрать"))) return; const r = await sb.from("project_members").delete().eq("project_id", p.id).eq("person_id", b.dataset.mdel); if (r.error) return toast(r.error.message, true); re(); }));
 }
 
 /* ---------- файлы ---------- */

@@ -1,16 +1,16 @@
 // Экраны программы.
-import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=15";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=15";
-import { today, workdaysUntil, addWorkdays, dmy, DEFAULT_HOLIDAYS } from "./calendar.js?v=15";
-import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=15";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=15";
-import { moneyWords } from "./words.js?v=15";
-import { getSel, setSel, priceList, offersPage } from "./offers.js?v=15";
-import { projectFromContract } from "./projects.js?v=15";
-import { can } from "./access.js?v=15";
-import { rolesSettings, templatesSettings } from "./settings2.js?v=15";
-import { finSetup } from "./finance.js?v=15";
-import { delBtn, delHead, delRec, filePaths } from "./del.js?v=15";
+import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=16";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=16";
+import { today, workdaysUntil, addWorkdays, dmy, DEFAULT_HOLIDAYS } from "./calendar.js?v=16";
+import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=16";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=16";
+import { moneyWords } from "./words.js?v=16";
+import { getSel, setSel, priceList, offersPage } from "./offers.js?v=16";
+import { projectFromContract } from "./projects.js?v=16";
+import { can } from "./access.js?v=16";
+import { rolesSettings, templatesSettings } from "./settings2.js?v=16";
+import { finSetup } from "./finance.js?v=16";
+import { delBtn, delHead, delRec, filePaths } from "./del.js?v=16";
 
 const clientLabel = (c) => (c ? partyShort(c) : "—");
 const monthKey = (s) => String(s || "").slice(0, 7);

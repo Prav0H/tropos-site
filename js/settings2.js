@@ -1,8 +1,8 @@
 // Настройки: должности и права (как во «Включи систему»), шаблоны задач и применение шаблона к проекту.
-import { sb, S, check, loadRefs } from "./db.js?v=15";
-import { esc, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=15";
-import { today, addWorkdays, nextWorkday, isWorkday } from "./calendar.js?v=15";
-import { RESOURCES, closePerms, uncheck, isOwnerP } from "./access.js?v=15";
+import { sb, S, check, loadRefs } from "./db.js?v=16";
+import { esc, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=16";
+import { today, addWorkdays, nextWorkday, isWorkday } from "./calendar.js?v=16";
+import { RESOURCES, closePerms, uncheck, isOwnerP } from "./access.js?v=16";
 
 /* ================= должности и права ================= */
 export async function rolesSettings(root, selId) {

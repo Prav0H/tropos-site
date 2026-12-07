@@ -1,9 +1,9 @@
 // Задачник в логике «Включи систему»: плитки задач, виды Канбан / Эйзенхауэра / Список / Календарь, карточка задачи.
-import { sb, S, check, personName, uploadFile } from "./db.js?v=15";
-import { esc, d, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=15";
-import { today, iso, addDays } from "./calendar.js?v=15";
-import { onlyOwn, can } from "./access.js?v=15";
-import { delRec } from "./del.js?v=15";
+import { sb, S, check, personName, uploadFile } from "./db.js?v=16";
+import { esc, d, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=16";
+import { today, iso, addDays } from "./calendar.js?v=16";
+import { onlyOwn, can } from "./access.js?v=16";
+import { delRec } from "./del.js?v=16";
 
 const ST = { todo: "К выполнению", doing: "В работе", done: "Готово" };
 const ST_COLOR = { todo: "#8d8a83", doing: "#ff9a1f", done: "#1d7f55" };
@@ -51,7 +51,8 @@ export async function taskBoard(root, opts = {}) {
     let q = sb.from("tasks").select("*").order("due_at", { ascending: true, nullsFirst: false });
     if (opts.projectId) q = q.eq("project_id", opts.projectId);
     if (opts.dealId) q = q.eq("deal_id", opts.dealId);
-    if (onlyOwn("tasks")) q = q.eq("assignee", S.profile.person_id);
+    // во вкладке проекта участник с галочкой «Задачи» видит все задачи проекта (это проверяет база)
+    if (onlyOwn("tasks") && !opts.projectId) q = q.eq("assignee", S.profile.person_id);
     const [t, p, dl] = await Promise.all([q, sb.from("projects").select("id,name,kind"), sb.from("deals").select("id,title")]);
     tasks = check(t); projects = check(p); deals = check(dl);
     const kindOf = (x) => (projects.find((p) => p.id === x.project_id) || {}).kind;

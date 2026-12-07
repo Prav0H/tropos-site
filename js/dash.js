@@ -2,12 +2,12 @@
 // главный — «Задачи» (период день / неделя / даты, «Срочные», вкладки по источнику, мои / команда);
 // списки сделок и проектов — верх по срочным и сегодняшним задачам, однословные фильтры, «Ещё / Свернуть»;
 // финансы план / факт за день / неделю / месяц; лента событий. «Настроить стол»: перетаскивание, ширина, скрыть, добавить.
-import { sb, S, check, personName, autoAcceptActs } from "./db.js?v=15";
-import { esc, rub, d, $, $$, toast } from "./ui.js?v=15";
-import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=15";
-import { can, onlyOwn } from "./access.js?v=15";
-import { taskCanvas, taskForm } from "./tasks.js?v=15";
-import { leaves } from "./fact.js?v=15";
+import { sb, S, check, personName, autoAcceptActs } from "./db.js?v=16";
+import { esc, rub, d, $, $$, toast } from "./ui.js?v=16";
+import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=16";
+import { can, onlyOwn } from "./access.js?v=16";
+import { taskCanvas, taskForm } from "./tasks.js?v=16";
+import { leaves } from "./fact.js?v=16";
 
 const W = {
   today: { title: "Задачи", desc: "Из сделок, проектов и развития", href: "#/tasks", w: 8, see: () => can("tasks", "see") },
@@ -112,7 +112,7 @@ export async function dashboard(main) {
     return listWidget("deals", items, FIL, (x) => `<a class="wl-r" href="#/deals/${x.pipeline_id}" data-deal="${x.id}"><i style="background:${esc(stOf(x.stage_id).color || "#999")}"></i><div class="wl-m"><b>${esc(x.title)}</b><span>${esc(stOf(x.stage_id).name || "")}${Number(x.amount) && can("dashboard", "money") ? " · " + rub(x.amount) : ""}</span></div>${badges(x._s)}</a>`);
   };
   const wProjects = () => {
-    const mine = onlyOwn("projects") ? projects.filter((p) => p.responsible === me) : projects;
+    const mine = projects; // какие проекты видны — решает база (sql/13_project_access.sql)
     const items = mine.filter((p) => p.kind === "client" && !["done", "cancelled"].includes(p.status)).map((p) => { const L = leaves(p.gpr), wait = L.filter((l) => l.x.state === "done").length, ready = L.length ? Math.round((L.filter((l) => ["done", "accepted"].includes(l.x.state)).length / L.length) * 100) : 0; return { ...p, _s: tStat("project_id", p.id), wait, ready, lateEnd: p.end_date && p.end_date < t0 }; });
     const FIL = [["today", "Сегодня", (x) => x._s.today > 0], ["over", "Просрочено", (x) => x._s.over > 0 || x.lateEnd], ["accept", "Приёмка", (x) => x.wait > 0], ["all", "Все", () => true]];
     return listWidget("projects", items, FIL, (x) => `<a class="wl-r" href="#/projects/${x.id}${x.wait ? "/accept" : ""}"><i style="background:${x.lateEnd ? "var(--bad)" : x.status === "planned" ? "var(--orange)" : "var(--accent)"}"></i><div class="wl-m"><b>${esc(x.name)}</b><span>готово ${x.ready}%${x.end_date ? " · до " + d(x.end_date).slice(0, 5) : ""}${x.wait ? ` · <span style="color:var(--info)">ждут приёмки ${x.wait}</span>` : ""}</span></div>${badges(x._s)}</a>`);
