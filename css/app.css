@@ -903,4 +903,4 @@ tr:hover .del-b{opacity:.9}
 .dir-tag{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:500;color:var(--dc);background:color-mix(in srgb,var(--dc) 14%,transparent);border-radius:99px;padding:1px 9px;white-space:nowrap;vertical-align:middle;width:max-content}
 .dir-tag::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--dc)}
 .dcv-dir{width:auto;display:inline-block;background:#26262a;color:#f3efe6;border:1px solid #444;border-radius:6px;padding:1px 6px;font-size:12px}
-@media (max-width:860px){.dir-sw{padding:0 6px;flex-direction:row;align-items:center}.dir-sw span{display:none}.dir-sw select{padding:6px 8px;max-width:170px}}
+@media (max-width:860px){.dir-sw{padding:0 6px;flex-direction:row;align-items:center;flex:none}.dir-sw span{display:none}.dir-sw select{padding:6px 8px;width:150px;min-width:150px}}

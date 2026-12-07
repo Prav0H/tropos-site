@@ -1,8 +1,8 @@
 // Направления работы (v17): «Включи систему», Никита, интеграции, Дентдилер, Потолочники, контент…
 // Выбранное направление хранится на устройстве; пусто — «Все направления».
 // Человеку владелец может ограничить список (people.directions; пусто — все).
-import { S } from "./db.js?v=17";
-import { esc } from "./ui.js?v=17";
+import { S } from "./db.js?v=18";
+import { esc } from "./ui.js?v=18";
 
 const KEY = "tr_dir";
 const isOwner = () => S.profile && S.profile.role === "owner";

@@ -2,11 +2,11 @@
 // План — редактор графика (gpr.js). После запуска у каждой работы появляется факт: начата, завершена, принята, в акте.
 // Всё хранится в projects.gpr: у строки who (ответственный), state plan|work|done|accepted, fs/fe (факт. даты),
 // acc_at/acc_by (приёмка), act_id (акт), note (замечание при возврате). gpr.launched — дата запуска в работу.
-import { sb, S, check, personName, createAct } from "./db.js?v=17";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, pill } from "./ui.js?v=17";
-import { today, nextWorkday, parse, iso } from "./calendar.js?v=17";
-import { gprEditor, gprStageRows, gprEnd, mkS, resolve, workDates, amountOf } from "./gpr.js?v=17";
-import { generateDoc } from "./views.js?v=17";
+import { sb, S, check, personName, createAct } from "./db.js?v=18";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, pill } from "./ui.js?v=18";
+import { today, nextWorkday, parse, iso } from "./calendar.js?v=18";
+import { gprEditor, gprStageRows, gprEnd, mkS, resolve, workDates, amountOf } from "./gpr.js?v=18";
+import { generateDoc } from "./views.js?v=18";
 
 const STATE = { plan: ["Не начата", ""], work: ["В работе", "warn"], done: ["Ждёт приёмки", "info"], accepted: ["Принята", "good"] };
 const stateOf = (x) => x.state || (x.done ? "done" : "plan");
@@ -120,7 +120,7 @@ export async function scheduleTab(pb, p, contract, mode) {
     onSave: async (g) => { try { g.launched = gpr.launched; await saveGpr(p, g, start); } catch (e) { toast("График не сохранён: " + e.message, true); } },
   });
   const fc = pb.querySelector("[data-fromc]");
-  if (fc) fc.onclick = async () => { if (gpr.stages.length && !(await confirmBox("Собрать график заново из услуг договора? Текущий график заменится.", "Собрать"))) return; edr.cancel(); const { buildSchedule } = await import("./projects.js?v=17"); const n = await buildSchedule(p, contract); toast(`Работ в графике: ${n}`); scheduleTab(pb, p, contract, "plan"); };
+  if (fc) fc.onclick = async () => { if (gpr.stages.length && !(await confirmBox("Собрать график заново из услуг договора? Текущий график заменится.", "Собрать"))) return; edr.cancel(); const { buildSchedule } = await import("./projects.js?v=18"); const n = await buildSchedule(p, contract); toast(`Работ в графике: ${n}`); scheduleTab(pb, p, contract, "plan"); };
   const lb = pb.querySelector("[data-launch]");
   if (lb) lb.onclick = async () => {
     await edr.flush();

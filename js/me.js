@@ -1,9 +1,9 @@
 // Вход по 4-значному коду и личной ссылке; «Профиль» — код, Telegram, уведомления, ссылки для входа. Доступен всем.
-import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=17";
-import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=17";
-import { iso } from "./calendar.js?v=17";
-import { telegramDialog } from "./cal.js?v=17";
-import { NAV, navSee } from "./access.js?v=17";
+import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=18";
+import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=18";
+import { iso } from "./calendar.js?v=18";
+import { telegramDialog } from "./cal.js?v=18";
+import { NAV, navSee } from "./access.js?v=18";
 
 const FN = SB_URL + "/functions/v1/tg";
 const BASE = location.origin + location.pathname;

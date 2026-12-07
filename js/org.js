@@ -1,9 +1,9 @@
 // Оргсхема: дерево подразделений; внутри подразделения — должности (функции) списком, у должности могут быть подфункции.
 // На одну должность — сколько угодно людей. Кнопки добавления и правки видны только в режиме редактирования.
-import { sb, S, check, personName } from "./db.js?v=17";
-import { esc, $, $$, toast, modal, field, formData } from "./ui.js?v=17";
-import { can } from "./access.js?v=17";
-import { delRec } from "./del.js?v=17";
+import { sb, S, check, personName } from "./db.js?v=18";
+import { esc, $, $$, toast, modal, field, formData } from "./ui.js?v=18";
+import { can } from "./access.js?v=18";
+import { delRec } from "./del.js?v=18";
 
 const COLORS = ["#2357f5", "#ff9a1f", "#1d7f55", "#e8432e", "#8b5cf6", "#0ea5b7", "#a8600e", "#6b6a68"];
 const initials = (s) => String(s || "?").trim().split(/\s+/).slice(0, 2).map((x) => x[0]).join("").toUpperCase();

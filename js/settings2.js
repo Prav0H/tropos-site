@@ -1,8 +1,8 @@
 // Настройки: доступы людей, должности (подписи), шаблоны задач и применение шаблона к проекту.
-import { sb, S, check, loadRefs } from "./db.js?v=17";
-import { esc, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=17";
-import { today, addWorkdays, nextWorkday, isWorkday } from "./calendar.js?v=17";
-import { RESOURCES, closePerms, uncheck, isOwnerP } from "./access.js?v=17";
+import { sb, S, check, loadRefs } from "./db.js?v=18";
+import { esc, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=18";
+import { today, addWorkdays, nextWorkday, isWorkday } from "./calendar.js?v=18";
+import { RESOURCES, closePerms, uncheck, isOwnerP } from "./access.js?v=18";
 
 /* ================= доступы людей (v17) ================= */
 // Каждому человеку — свои галочки по разделам. Должность на доступы не влияет.
