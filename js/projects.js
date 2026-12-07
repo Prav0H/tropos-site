@@ -1,18 +1,18 @@
 // Проекты (клиентские) и Развитие (внутренние): обзор, график работ, финансы, задачи, файлы.
-import { sb, S, check, personName, uploadFile } from "./db.js?v=18";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=18";
-import { today, addWorkdays, nextWorkday, parse, iso, isWorkday } from "./calendar.js?v=18";
-import { taskBoard } from "./tasks.js?v=18";
-import { mkS, mkW } from "./gpr.js?v=18";
-import { saveGpr, scheduleTab, acceptTab, leaves } from "./fact.js?v=18";
-import { can, isOwnerP } from "./access.js?v=18";
-import { opForm, loadFinRefs } from "./finance.js?v=18";
-import { applyTemplateDialog } from "./settings2.js?v=18";
-import { delHead, delRec, delBtn } from "./del.js?v=18";
+import { sb, S, check, personName, uploadFile } from "./db.js?v=19";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=19";
+import { today, addWorkdays, nextWorkday, parse, iso, isWorkday } from "./calendar.js?v=19";
+import { taskBoard } from "./tasks.js?v=19";
+import { mkS, mkW } from "./gpr.js?v=19";
+import { saveGpr, scheduleTab, acceptTab, leaves } from "./fact.js?v=19";
+import { can, isOwnerP } from "./access.js?v=19";
+import { opForm, loadFinRefs } from "./finance.js?v=19";
+import { applyTemplateDialog } from "./settings2.js?v=19";
+import { delHead, delRec, delBtn } from "./del.js?v=19";
 
 const PST = { planned: ["Планируется", "warn"], active: ["В работе", "info"], paused: ["Пауза", ""], done: ["Завершён", "good"], cancelled: ["Отменён", "bad"] };
 const PPR = { high: "высокий", medium: "средний", low: "низкий" };
-import { dirOk, dirOptions, dirDefault, dirTag } from "./dirs.js?v=18";
+import { dirOk, dirOptions, dirDefault, dirTag } from "./dirs.js?v=19";
 const KIND = { client: { title: "Проекты", one: "Проект", path: "projects" }, dev: { title: "Развитие", one: "Направление развития", path: "dev" } };
 const pill = (s) => `<span class="st ${PST[s][1]}">${PST[s][0]}</span>`;
 

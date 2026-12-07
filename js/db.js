@@ -1,10 +1,11 @@
 // Подключение к базе и общая бизнес-логика.
-import { today, nextWorkday, addWorkdays, addMonths, dmyShort, setCalendar } from "./calendar.js?v=18";
-import { computeTranches, computeStages } from "./docs.js?v=18";
+import { today, nextWorkday, addWorkdays, addMonths, dmyShort, setCalendar } from "./calendar.js?v=19";
+import { computeTranches, computeStages } from "./docs.js?v=19";
 
 export const SB_URL = "https://evmqihsukrbasnoyaduv.supabase.co";
 export const SB_KEY = "sb_publishable_m0mzaiDkpVLo2rBEeKZhIQ_wDY0FM9W";
-export const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, storageKey: "tropos_auth" } });
+// lock: без межвкладочной блокировки браузера — на телефоне она иногда «залипает», и вход ждёт вечно
+export const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, storageKey: "tropos_auth", lock: (name, wait, fn) => fn() } });
 
 /** Общее состояние: кто вошёл и справочники. */
 export const S = { user: null, profile: null, settings: null, people: [], packages: [], services: [], profiles: [], roles: [], ttpls: [], directions: [] };

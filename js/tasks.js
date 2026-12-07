@@ -1,10 +1,10 @@
 // Задачник в логике «Включи систему»: плитки задач, виды Канбан / Эйзенхауэра / Список / Календарь, карточка задачи.
-import { sb, S, check, personName, uploadFile } from "./db.js?v=18";
-import { esc, d, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=18";
-import { today, iso, addDays } from "./calendar.js?v=18";
-import { onlyOwn, can } from "./access.js?v=18";
-import { delRec } from "./del.js?v=18";
-import { dirOk, taskDir, dirOptions, dirDefault, dirTag } from "./dirs.js?v=18";
+import { sb, S, check, personName, uploadFile } from "./db.js?v=19";
+import { esc, d, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=19";
+import { today, iso, addDays } from "./calendar.js?v=19";
+import { onlyOwn, can } from "./access.js?v=19";
+import { delRec } from "./del.js?v=19";
+import { dirOk, taskDir, dirOptions, dirDefault, dirTag } from "./dirs.js?v=19";
 
 const ST = { todo: "К выполнению", doing: "В работе", done: "Готово" };
 const ST_COLOR = { todo: "#8d8a83", doing: "#d4af37", done: "#1d7f55" };

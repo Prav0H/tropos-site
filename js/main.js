@@ -1,18 +1,18 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=18";
-import { esc, toast } from "./ui.js?v=18";
-import * as V from "./views.js?v=18";
-import * as CRM from "./crm.js?v=18";
-import { tasksPage } from "./tasks.js?v=18";
-import { projectsList, projectPage } from "./projects.js?v=18";
-import { offerNew } from "./offers.js?v=18";
-import { financePage } from "./finance.js?v=18";
-import { orgPage } from "./org.js?v=18";
-import { calendarPage, telegramDialog } from "./cal.js?v=18";
-import { dashboard } from "./dash.js?v=18";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=18";
-import { can, NAV_RES, NAV, navSee, applyUi, watchUi, myRole } from "./access.js?v=18";
-import { dirSwitch, setDir } from "./dirs.js?v=18";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=19";
+import { esc, toast } from "./ui.js?v=19";
+import * as V from "./views.js?v=19";
+import * as CRM from "./crm.js?v=19";
+import { tasksPage } from "./tasks.js?v=19";
+import { projectsList, projectPage } from "./projects.js?v=19";
+import { offerNew } from "./offers.js?v=19";
+import { financePage } from "./finance.js?v=19";
+import { orgPage } from "./org.js?v=19";
+import { calendarPage, telegramDialog } from "./cal.js?v=19";
+import { dashboard } from "./dash.js?v=19";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=19";
+import { can, NAV_RES, NAV, navSee, applyUi, watchUi, myRole } from "./access.js?v=19";
+import { dirSwitch, setDir } from "./dirs.js?v=19";
 
 export const APP_VERSION = "1.0.0";
 const app = document.getElementById("app");
@@ -101,7 +101,7 @@ async function route() {
   const res = hubTab ? HUB_TAB[hubTab] : key === "settings" && id === "finance" ? "finance" : key === "settings" && (id === "price" || !can("settings", "see")) ? (can("price", "see") || id === "price" ? "price" : "finance") : NAV_RES[key];
   document.querySelectorAll(".side a.nav").forEach((a) => a.classList.toggle("on", a.dataset.k === navKey));
   const my = ++routeN; // если пока грузится раздел, человек ушёл в другой — старый не рисуем поверх
-  const box = document.createElement("div"); box.innerHTML = `<div class="boot">Загрузка…</div>`;
+  const box = document.createElement("div"); box.innerHTML = `<div class="boot boot-late">Загрузка…</div>`; // надпись — только если раздел грузится дольше 0,3 с
   main.replaceChildren(box);
   if (res && !can(res, "see")) { box.innerHTML = `<div class="empty">Нет доступа к разделу. Доступ выдаёт владелец в «Настройки → Доступы».</div>`; return; }
   applyUi(res);
@@ -130,13 +130,23 @@ async function route() {
   if (my === routeN) window.scrollTo(0, 0);
 }
 
+// ожидание с пределом: не висеть на «Загрузке» вечно
+const limit = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
+function bootStuck() {
+  app.innerHTML = `<div class="boot" style="padding:40px 20px;line-height:1.5">Tropos долго не отвечает.<br><small class="muted">Проверьте интернет и нажмите «Обновить». Не помогло — «Войти заново».</small><br><br>
+    <button class="btn primary" onclick="location.reload()">Обновить</button> <button class="btn" id="relog">Войти заново</button></div>`;
+  document.getElementById("relog").onclick = () => { try { localStorage.removeItem("tropos_auth"); } catch (e) {} location.reload(); };
+}
+
 async function start() {
   window.__booted = true; clearTimeout(window.__bootTimer);
-  if (location.hash.startsWith("#/k/")) await linkLogin();
-  const { data } = await sb.auth.getSession();
-  if (!data.session) return loginView();
-  S.user = data.session.user;
-  try { await loadRefs(); } catch (e) { return loginView("Ошибка загрузки: " + e.message); }
+  try {
+    if (location.hash.startsWith("#/k/")) await limit(linkLogin(), 20000);
+    const { data } = await limit(sb.auth.getSession(), 15000);
+    if (!data.session) return loginView();
+    S.user = data.session.user;
+  } catch (e) { return bootStuck(); }
+  try { await limit(loadRefs(), 20000); } catch (e) { return e.message === "timeout" ? bootStuck() : loginView("Ошибка загрузки: " + e.message); }
   if (!S.profile) { await sb.auth.signOut(); return loginView("У этой учётной записи нет доступа. Обратитесь к владельцу."); }
   shell();
   watchUi();

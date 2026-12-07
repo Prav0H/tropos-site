@@ -653,7 +653,7 @@ table.t tr.click:hover td:first-child{box-shadow:inset 3px 0 0 #d4af37}
 .pj-page-head .tabs a{border-radius:0}
 .seg{border-radius:9px;border-color:#3f3c36}
 /* окна */
-.scrim{background:rgba(18,18,20,.5);backdrop-filter:blur(3px);animation:scin .15s ease-out}
+.scrim{background:rgba(10,10,12,.62);animation:scin .15s ease-out}
 .modal{border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.3);animation:mdin .2s cubic-bezier(.2,.8,.3,1)}
 .modal .mh{border-radius:16px 16px 0 0;padding:16px 20px} .modal .mb{padding:20px} .modal .mf{border-radius:0 0 16px 16px;padding:14px 20px}
 @keyframes scin{from{opacity:0}to{opacity:1}}
@@ -904,3 +904,6 @@ tr:hover .del-b{opacity:.9}
 .dir-tag::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--dc)}
 .dcv-dir{width:auto;display:inline-block;background:#26262a;color:#f3efe6;border:1px solid #444;border-radius:6px;padding:1px 6px;font-size:12px}
 @media (max-width:860px){.dir-sw{padding:0 6px;flex-direction:row;align-items:center;flex:none}.dir-sw span{display:none}.dir-sw select{padding:6px 8px;width:150px;min-width:150px}}
+/* v19: надпись «Загрузка» в разделе — только при долгой загрузке, без мигания */
+.boot-late{opacity:0;animation:bootlate .2s ease-out .3s forwards}
+@keyframes bootlate{to{opacity:1}}

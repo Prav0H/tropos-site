@@ -1,17 +1,17 @@
 // Экраны программы.
-import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=18";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=18";
-import { today, workdaysUntil, addWorkdays, dmy, DEFAULT_HOLIDAYS } from "./calendar.js?v=18";
-import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=18";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=18";
-import { moneyWords } from "./words.js?v=18";
-import { getSel, setSel, priceList, offersPage } from "./offers.js?v=18";
-import { projectFromContract } from "./projects.js?v=18";
-import { can, NEW_PERSON_PERMS } from "./access.js?v=18";
-import { dirOk, dirOptions, dirDefault, dirTag } from "./dirs.js?v=18";
-import { rolesSettings, accessSettings, directionsSettings, templatesSettings } from "./settings2.js?v=18";
-import { finSetup } from "./finance.js?v=18";
-import { delBtn, delHead, delRec, filePaths } from "./del.js?v=18";
+import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=19";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=19";
+import { today, workdaysUntil, addWorkdays, dmy, DEFAULT_HOLIDAYS } from "./calendar.js?v=19";
+import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=19";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=19";
+import { moneyWords } from "./words.js?v=19";
+import { getSel, setSel, priceList, offersPage } from "./offers.js?v=19";
+import { projectFromContract } from "./projects.js?v=19";
+import { can, NEW_PERSON_PERMS } from "./access.js?v=19";
+import { dirOk, dirOptions, dirDefault, dirTag } from "./dirs.js?v=19";
+import { rolesSettings, accessSettings, directionsSettings, templatesSettings } from "./settings2.js?v=19";
+import { finSetup } from "./finance.js?v=19";
+import { delBtn, delHead, delRec, filePaths } from "./del.js?v=19";
 
 const clientLabel = (c) => (c ? partyShort(c) : "—");
 const monthKey = (s) => String(s || "").slice(0, 7);

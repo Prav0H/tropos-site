@@ -2,9 +2,9 @@
 // растягивание срока, связи «после / вместе / с середины / на N-й день / свободно», связь на любую строку выше,
 // перетаскивание строк, плюсики «+ работа / + этап» на границах строк, «Отвязать все / Связать все», суммы ₽ или %.
 // Шкала — рабочие дни от даты начала проекта (выходные и праздники пропускаются).
-import { sb, check } from "./db.js?v=18";
-import { esc, rub, d, toast, confirmBox } from "./ui.js?v=18";
-import { today, nextWorkday, isWorkday } from "./calendar.js?v=18";
+import { sb, check } from "./db.js?v=19";
+import { esc, rub, d, toast, confirmBox } from "./ui.js?v=19";
+import { today, nextWorkday, isWorkday } from "./calendar.js?v=19";
 
 const ROW_H = 38, LEFT_W = 560, HEAD_H = 46, PX = { day: 28, week: 9 };
 const nid = () => "r" + Math.random().toString(36).slice(2, 9);
