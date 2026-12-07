@@ -1,42 +1,89 @@
-// Настройки: должности и права (как во «Включи систему»), шаблоны задач и применение шаблона к проекту.
-import { sb, S, check, loadRefs } from "./db.js?v=16";
-import { esc, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=16";
-import { today, addWorkdays, nextWorkday, isWorkday } from "./calendar.js?v=16";
-import { RESOURCES, closePerms, uncheck, isOwnerP } from "./access.js?v=16";
+// Настройки: доступы людей, должности (подписи), шаблоны задач и применение шаблона к проекту.
+import { sb, S, check, loadRefs } from "./db.js?v=17";
+import { esc, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=17";
+import { today, addWorkdays, nextWorkday, isWorkday } from "./calendar.js?v=17";
+import { RESOURCES, closePerms, uncheck, isOwnerP } from "./access.js?v=17";
 
-/* ================= должности и права ================= */
-export async function rolesSettings(root, selId) {
+/* ================= доступы людей (v17) ================= */
+// Каждому человеку — свои галочки по разделам. Должность на доступы не влияет.
+export async function accessSettings(root, selId) {
   await loadRefs();
-  const roles = S.roles;
-  let cur = roles.find((r) => r.id === selId) || roles[0] || null;
   const owner = isOwnerP();
-  const cnt = (r) => S.people.filter((p) => p.role_id === r.id).length;
+  const ownerIds = new Set(S.profiles.filter((x) => x.role === "owner").map((x) => x.person_id));
+  const people = S.people.filter((p) => p.active !== false && !ownerIds.has(p.id));
+  let cur = people.find((p) => p.id === selId) || people[0] || null;
+  const sections = (p) => RESOURCES.filter((r) => { const x = (p.permissions || {})[r.key] || {}; return x.watch || x.watchOwn || x.watchAll; }).length;
   const draw = () => {
     const perms = cur ? closePerms(cur.permissions) : {};
     const groups = [...new Set(RESOURCES.map((r) => r.group))];
-    root.innerHTML = `<div class="rl"><div><div class="rl-list">${roles.map((r) => `<button data-r="${r.id}" class="${cur && cur.id === r.id ? "on" : ""}">${esc(r.name)}<small>${cnt(r)} чел.</small></button>`).join("")}</div>
-        ${owner ? `<button class="btn" id="nr" style="margin-top:10px;width:100%">+ Должность</button>` : ""}
-        <p class="small muted">Владелец видит и меняет всё — ему должность не нужна. Должность человеку ставится во вкладке «Люди».</p></div>
-      <div class="card">${cur ? `<div class="row between"><input id="rn" value="${esc(cur.name)}" style="font:700 17px var(--display);border:1px solid transparent;padding:4px 6px;border-radius:6px;min-width:260px"${owner ? "" : " disabled"}>
-          ${owner ? `<div class="row"><button class="btn sm" id="rcopy">Копировать</button><button class="btn sm danger" id="rdel">Удалить</button></div>` : ""}</div>
-        <p class="small muted" style="margin:6px 0 0">Галочка включает и то, без чего она не работает (например, «Редактирование» включает «Просмотр»). Сохраняется сразу.</p>
+    root.innerHTML = `<div class="rl"><div><div class="rl-list">${people.map((p) => `<button data-p="${p.id}" class="${cur && cur.id === p.id ? "on" : ""}">${esc(p.name)}<small>${sections(p)} разд.</small></button>`).join("")}</div>
+        <p class="small muted">Владелец видит и меняет всё. Новый человек добавляется во вкладке «Люди»; сначала у него только свои задачи, рабочий стол и календарь.</p></div>
+      <div class="card">${cur ? `<div class="row between"><h2>${esc(cur.name)}</h2>
+          ${owner && people.length > 1 ? `<label class="row small muted" style="gap:6px">Скопировать доступы от <select id="pcopy" style="width:auto"><option value="">—</option>${people.filter((p) => p.id !== cur.id).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></label>` : ""}</div>
+        <p class="small muted" style="margin:6px 0 0">Галочка включает и то, без чего она не работает (например, «Редактирование» включает «Просмотр»). Сохраняется сразу. Раздел без единой галочки человек не видит в меню.</p>
+        ${owner ? `<div class="row" style="margin-top:10px;gap:6px"><button class="btn sm" id="pall">Открыть просмотр всех разделов</button><button class="btn sm ghost" id="pnone">Снять все галочки</button></div>` : ""}
+        ${(S.directions || []).length ? `<div class="pm-g">Направления</div><div class="pm"><div><b>Какие направления видит</b><small>Ничего не отмечено — все. Отмечено — только эти (плюс записи без направления).</small></div>
+          <div class="pm-c">${S.directions.filter((x) => x.active !== false).map((x) => { const on = (cur.directions || []).includes(x.id); return `<label class="${on ? "on" : ""}"><input type="checkbox" data-pdir="${x.id}"${on ? " checked" : ""}${owner ? "" : " disabled"}>${on ? "✓ " : ""}${esc(x.name)}</label>`; }).join("")}</div></div>` : ""}
         ${groups.map((g) => `<div class="pm-g">${g}</div>${RESOURCES.filter((r) => r.group === g).map((r) => `<div class="pm"><div><b>${r.title}</b><small>${r.desc}</small></div>
           <div class="pm-c">${r.perms.map((p) => { const on = !!(perms[r.key] || {})[p.key]; return `<label class="${on ? "on" : ""}"><input type="checkbox" data-res="${r.key}" data-key="${p.key}"${on ? " checked" : ""}${owner ? "" : " disabled"}>${on ? "✓ " : ""}${p.title}</label>`; }).join("")}</div></div>`).join("")}`).join("")}`
-      : `<div class="empty">Должностей нет. Нажмите «+ Должность».</div>`}</div></div>`;
-    $$("[data-r]", root).forEach((b) => (b.onclick = () => { cur = roles.find((r) => r.id === b.dataset.r); draw(); }));
-    const nr = $("#nr", root); if (nr) nr.onclick = async () => { const r = check(await sb.from("roles").insert({ name: "Новая должность", sort: roles.length + 1, permissions: { dashboard: { watch: true }, tasks: { watchOwn: true, create: true, edit: true } } }).select().single()); roles.push(r); cur = r; draw(); $("#rn", root).select(); };
+      : `<div class="empty">Людей, кроме владельца, нет. Добавьте во вкладке «Люди».</div>`}</div></div>`;
+    $$("[data-p]", root).forEach((b) => (b.onclick = () => { cur = people.find((p) => p.id === b.dataset.p); draw(); }));
     if (!cur || !owner) return;
-    $("#rn", root).onchange = async (e) => { const name = e.target.value.trim() || "Без названия"; check(await sb.from("roles").update({ name }).eq("id", cur.id)); cur.name = name; draw(); toast("Сохранено"); };
-    $("#rcopy", root).onclick = async () => { const r = check(await sb.from("roles").insert({ name: cur.name + " (копия)", sort: roles.length + 1, permissions: cur.permissions }).select().single()); roles.push(r); cur = r; draw(); };
-    $("#rdel", root).onclick = async () => { if (!(await confirmBox(`Удалить должность «${cur.name}»? У ${cnt(cur)} чел. должность станет пустой — у них будет доступ ко всему, кроме настроек и удаления.`, "Удалить"))) return; check(await sb.from("roles").delete().eq("id", cur.id)); roles.splice(roles.indexOf(cur), 1); cur = roles[0] || null; draw(); };
-    $$("[data-res]", root).forEach((cb) => (cb.onchange = async () => {
+    const save = async (p) => { const r = await sb.from("people").update({ permissions: p }).eq("id", cur.id); if (r.error) return toast(r.error.message, true); cur.permissions = p; draw(); };
+    // просмотр всех разделов, кроме настроек и финансов компании (там — только своя зарплата)
+    $("#pall", root).onclick = () => { const p = closePerms(cur.permissions); RESOURCES.forEach((r) => { if (r.key === "settings") return; const k = r.key === "finance" ? "watchOwn" : ["watchAll", "watch", "watchOwn"].find((x) => r.perms.some((d) => d.key === x)); p[r.key][k] = true; }); save(closePerms(p)); };
+    $("#pnone", root).onclick = async () => { if (await confirmBox(`Снять все галочки у «${cur.name}»? Человек увидит только свой профиль.`, "Снять")) save({}); };
+    const pc = $("#pcopy", root); if (pc) pc.onchange = async () => { const src = people.find((p) => p.id === pc.value); if (!src) return; if (await confirmBox(`Заменить доступы «${cur.name}» на такие же, как у «${src.name}»?`, "Заменить")) save(closePerms(src.permissions)); else pc.value = ""; };
+    $$("[data-pdir]", root).forEach((cb) => (cb.onchange = async () => {
+      const set = new Set(cur.directions || []); if (cb.checked) set.add(cb.dataset.pdir); else set.delete(cb.dataset.pdir);
+      const v = set.size ? [...set] : null;
+      const r = await sb.from("people").update({ directions: v }).eq("id", cur.id); if (r.error) return toast(r.error.message, true);
+      cur.directions = v; draw();
+    }));
+    $$("[data-res]", root).forEach((cb) => (cb.onchange = () => {
       let p = closePerms(cur.permissions);
       if (cb.checked) { p[cb.dataset.res][cb.dataset.key] = true; p = closePerms(p); } else uncheck(p, cb.dataset.res, cb.dataset.key);
-      const r = await sb.from("roles").update({ permissions: p }).eq("id", cur.id); if (r.error) return toast(r.error.message, true);
-      cur.permissions = p; draw();
+      save(p);
     }));
   };
   draw();
+}
+
+/* ================= направления (v17) ================= */
+export async function directionsSettings(root) {
+  await loadRefs();
+  const owner = isOwnerP();
+  const list = S.directions || [];
+  root.innerHTML = `<div class="card"><div class="sec-t">Направления работы</div>
+    <p class="small muted" style="margin-top:0">У проекта, задачи, сделки и клиента есть поле «Направление». Вверху меню — переключатель: «Все направления» или одно. Кому какие направления видны — во вкладке «Доступы».</p>
+    ${list.length ? `<div class="tw"><table class="t"><tr><th style="width:56px">Цвет</th><th>Название</th><th style="width:90px">Порядок</th><th style="width:110px">Действует</th></tr>${list.map((x) => `<tr><td><input type="color" data-dc="${x.id}" value="${esc(x.color)}"${owner ? "" : " disabled"} style="width:40px;height:30px;padding:2px"></td><td><input data-dn="${x.id}" value="${esc(x.name)}"${owner ? "" : " disabled"}></td><td><input type="number" data-ds="${x.id}" value="${x.sort}"${owner ? "" : " disabled"}></td><td><label class="chk"><input type="checkbox" data-da="${x.id}"${x.active !== false ? " checked" : ""}${owner ? "" : " disabled"}> да</label></td></tr>`).join("")}</table></div>`
+      : `<div class="note">Направлений нет. Если вы только что обновили программу — нужно один раз выполнить в базе файл sql/15_directions.sql.</div>`}
+    ${owner ? `<button class="btn" id="nd" style="margin-top:10px">+ Направление</button>` : ""}
+    <p class="small muted">Выключенное направление пропадает из списков, но его проекты и задачи остаются.</p></div>`;
+  if (!owner) return;
+  const upd = async (id, patch) => { const r = await sb.from("directions").update(patch).eq("id", id); if (r.error) return toast(r.error.message, true); toast("Сохранено"); };
+  $("#nd", root).onclick = async () => { const r = await sb.from("directions").insert({ name: "Новое направление", sort: list.length + 1 }); if (r.error) return toast(r.error.message, true); directionsSettings(root); };
+  $$("[data-dn]", root).forEach((i) => (i.onchange = () => upd(i.dataset.dn, { name: i.value.trim() || "Без названия" })));
+  $$("[data-dc]", root).forEach((i) => (i.onchange = () => upd(i.dataset.dc, { color: i.value })));
+  $$("[data-ds]", root).forEach((i) => (i.onchange = () => upd(i.dataset.ds, { sort: Number(i.value) || 0 })));
+  $$("[data-da]", root).forEach((i) => (i.onchange = () => upd(i.dataset.da, { active: i.checked })));
+}
+
+/* ================= должности: только подписи ================= */
+// Нужны оргсхеме и шаблонам задач («исполнитель — по должности»). На доступы не влияют.
+export async function rolesSettings(root) {
+  await loadRefs();
+  const owner = isOwnerP();
+  const cnt = (r) => S.people.filter((p) => p.role_id === r.id).length;
+  root.innerHTML = `<div class="card"><div class="sec-t">Должности</div>
+    <p class="small muted" style="margin-top:0">Должность — просто подпись у человека. Нужна оргсхеме и шаблонам задач (задача уходит тому, у кого такая должность). Что человек видит — во вкладке «Доступы».</p>
+    <div class="tw"><table class="t">${S.roles.map((r) => `<tr><td><input data-rn="${r.id}" value="${esc(r.name)}"${owner ? "" : " disabled"}></td><td class="n muted">${cnt(r)} чел.</td><td class="n">${owner ? `<button class="btn sm ghost danger" data-rd="${r.id}">Удалить</button>` : ""}</td></tr>`).join("") || `<tr><td class="muted">Должностей нет</td></tr>`}</table></div>
+    ${owner ? `<button class="btn" id="nr" style="margin-top:10px">+ Должность</button>` : ""}</div>`;
+  if (!owner) return;
+  const again = () => rolesSettings(root);
+  $("#nr", root).onclick = async () => { check(await sb.from("roles").insert({ name: "Новая должность", sort: S.roles.length + 1, permissions: {} })); again(); };
+  $$("[data-rn]", root).forEach((i) => (i.onchange = async () => { check(await sb.from("roles").update({ name: i.value.trim() || "Без названия" }).eq("id", i.dataset.rn)); toast("Сохранено"); }));
+  $$("[data-rd]", root).forEach((b) => (b.onclick = async () => { const r = S.roles.find((x) => x.id === b.dataset.rd); if (!(await confirmBox(`Удалить должность «${r.name}»? У ${cnt(r)} чел. подпись станет пустой. Доступы не изменятся.`, "Удалить"))) return; check(await sb.from("roles").delete().eq("id", r.id)); again(); }));
 }
 
 /* ================= шаблоны задач ================= */

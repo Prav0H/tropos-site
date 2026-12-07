@@ -1,10 +1,10 @@
 // Прайс (выбор услуг кликом) и коммерческие предложения (фирменный PDF + ссылка).
-import { sb, S, check, isOwner, loadRefs, uploadFile } from "./db.js?v=16";
-import { esc, rub, d, $, $$, toast, modal, field, formData, busy, needPdf } from "./ui.js?v=16";
-import { today, addDays, dateText } from "./calendar.js?v=16";
-import { moneyWords } from "./words.js?v=16";
-import { SCHEME_LABEL } from "./docs.js?v=16";
-import { delBtn, delRec } from "./del.js?v=16";
+import { sb, S, check, isOwner, loadRefs, uploadFile } from "./db.js?v=17";
+import { esc, rub, d, $, $$, toast, modal, field, formData, busy, needPdf } from "./ui.js?v=17";
+import { today, addDays, dateText } from "./calendar.js?v=17";
+import { moneyWords } from "./words.js?v=17";
+import { SCHEME_LABEL } from "./docs.js?v=17";
+import { delBtn, delRec } from "./del.js?v=17";
 
 const SEL_KEY = "tr_sel";
 export const getSel = () => { try { return JSON.parse(sessionStorage.getItem(SEL_KEY) || "null"); } catch (e) { return null; } };

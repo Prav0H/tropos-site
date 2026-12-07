@@ -1,17 +1,18 @@
 // Проекты (клиентские) и Развитие (внутренние): обзор, график работ, финансы, задачи, файлы.
-import { sb, S, check, personName, uploadFile } from "./db.js?v=16";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=16";
-import { today, addWorkdays, nextWorkday, parse, iso, isWorkday } from "./calendar.js?v=16";
-import { taskBoard } from "./tasks.js?v=16";
-import { mkS, mkW } from "./gpr.js?v=16";
-import { saveGpr, scheduleTab, acceptTab, leaves } from "./fact.js?v=16";
-import { can, isOwnerP } from "./access.js?v=16";
-import { opForm, loadFinRefs } from "./finance.js?v=16";
-import { applyTemplateDialog } from "./settings2.js?v=16";
-import { delHead, delRec, delBtn } from "./del.js?v=16";
+import { sb, S, check, personName, uploadFile } from "./db.js?v=17";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=17";
+import { today, addWorkdays, nextWorkday, parse, iso, isWorkday } from "./calendar.js?v=17";
+import { taskBoard } from "./tasks.js?v=17";
+import { mkS, mkW } from "./gpr.js?v=17";
+import { saveGpr, scheduleTab, acceptTab, leaves } from "./fact.js?v=17";
+import { can, isOwnerP } from "./access.js?v=17";
+import { opForm, loadFinRefs } from "./finance.js?v=17";
+import { applyTemplateDialog } from "./settings2.js?v=17";
+import { delHead, delRec, delBtn } from "./del.js?v=17";
 
 const PST = { planned: ["Планируется", "warn"], active: ["В работе", "info"], paused: ["Пауза", ""], done: ["Завершён", "good"], cancelled: ["Отменён", "bad"] };
 const PPR = { high: "высокий", medium: "средний", low: "низкий" };
+import { dirOk, dirOptions, dirDefault, dirTag } from "./dirs.js?v=17";
 const KIND = { client: { title: "Проекты", one: "Проект", path: "projects" }, dev: { title: "Развитие", one: "Направление развития", path: "dev" } };
 const pill = (s) => `<span class="st ${PST[s][1]}">${PST[s][0]}</span>`;
 
@@ -20,9 +21,9 @@ export async function projectsList(main, kind = "client") {
   const [ps, tasks, money, cls] = await Promise.all([sb.from("projects").select("*").eq("kind", kind).order("sort").order("created_at"), sb.from("tasks").select("project_id,status,due_at"), sb.from("fin_ops").select("project_id,type,amount,planned").not("project_id", "is", null), sb.from("clients").select("id,kind,name")]).then((r) => r.map(check));
   // какие проекты видны — решает база (sql/13_project_access.sql): все, свои или те, где человек участник
   let fst = "open";
-  const COLORS = { planned: "#ff9a1f", active: "#2357f5", paused: "#b3afa6", done: "#1d7f55", cancelled: "#c0392b" };
+  const COLORS = { planned: "#8c7a45", active: "#d4af37", paused: "#6b6a68", done: "#5cc98f", cancelled: "#f07563" };
   const draw = () => {
-    const list = ps.filter((p) => fst === "all" || (fst === "open" ? !["done", "cancelled"].includes(p.status) : p.status === fst));
+    const list = ps.filter((p) => dirOk(p.direction_id)).filter((p) => fst === "all" || (fst === "open" ? !["done", "cancelled"].includes(p.status) : p.status === fst));
     $("#pl", main).innerHTML = list.length ? `<div class="pj-grid">${list.map((p) => {
       const tk = tasks.filter((t) => t.project_id === p.id), open = tk.filter((t) => t.status !== "done"), late = open.filter((t) => t.due_at && new Date(t.due_at) < new Date());
       const inc = money.filter((m) => m.project_id === p.id && m.type === "in" && !m.planned).reduce((a, m) => a + Number(m.amount), 0);
@@ -30,7 +31,7 @@ export async function projectsList(main, kind = "client") {
       const prog = tk.length ? Math.round(((tk.length - open.length) / tk.length) * 100) : 0;
       const man = personName(p.responsible);
       return `<a class="pj" href="#/${K.path}/${p.id}" style="--pc:${COLORS[p.status]}">
-        <div class="pj-head"><h3>${esc(p.name)}</h3>${pill(p.status)}</div>
+        <div class="pj-head"><h3>${esc(p.name)}</h3>${pill(p.status)}</div>${dirTag(p.direction_id)}
         <div class="pj-meta"><span>Приоритет: ${PPR[p.priority]}</span>${p.end_date ? `<span>· срок ${d(p.end_date)}</span>` : ""}${cl ? `<span>· ${esc((cl.kind === "ИП" ? "ИП " : cl.kind + " ") + cl.name)}</span>` : ""}</div>
         ${p.description ? `<div class="pj-desc">${esc(p.description)}</div>` : ""}
         <div class="pj-count"><div><b>${open.length}</b><span>открыто задач</span></div><div><b style="${late.length ? "color:var(--bad)" : ""}">${late.length}</b><span>просрочено</span></div><div><b>${prog}%</b><span>выполнено</span></div>${kind === "client" && inc ? `<div><b>${rub(inc)}</b><span>получено</span></div>` : ""}</div>
@@ -55,12 +56,13 @@ function projectForm(p, cls, done, cts) {
     body: `${field("Название", "name", p.name, { req: true })}${field("Описание / цель", "description", p.description, { rows: 3 })}
       <div class="grid3">${field("Статус", "status", p.status, { options: Object.entries(PST).map(([k, [l]]) => [k, l]) })}${field("Приоритет", "priority", p.priority, { options: Object.entries(PPR) })}${field("Ответственный", "responsible", p.responsible || "", { options: [["", "—"], ...S.people.map((x) => [x.id, x.name])] })}</div>
       <div class="grid3">${field("Начало", "start_date", p.start_date, { type: "date" })}${field("Окончание", "end_date", p.end_date, { type: "date" })}${p.kind === "client" ? field("Клиент", "client_id", p.client_id || "", { options: [["", "—"], ...cls.map((c) => [c.id, (c.kind === "ИП" ? "ИП " : c.kind + " ") + c.name])] }) : field("Бюджет, ₽", "budget", p.budget, { type: "number" })}</div>
+      ${field("Направление", "direction_id", dirDefault(p.id ? p.direction_id : undefined), { options: dirOptions() })}
       ${p.kind === "client" && cts ? field("Договор", "contract_id", p.contract_id || "", { options: [["", "— без договора —"], ...cts.map((c) => [c.id, `№ ${c.number} от ${d(c.date)}`])], hint: "По договору формируются акты из приёмки работ" }) : ""}`,
     footer: `${p.id ? delHead(p.kind === "dev" ? "dev" : "projects", "pjdel") : ""}<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok>Сохранить</button>`,
     onMount: (el, close) => {
       el.querySelector("[data-ok]").onclick = async () => {
         const v = formData(el); if (!v.name) return toast("Укажите название", true);
-        ["start_date", "end_date", "client_id", "contract_id"].forEach((k) => { if (k in v && !v[k]) v[k] = null; }); if (!v.responsible) v.responsible = null; if ("budget" in v) v.budget = v.budget || 0;
+        ["start_date", "end_date", "client_id", "contract_id", "direction_id"].forEach((k) => { if (k in v && !v[k]) v[k] = null; }); if (!v.responsible) v.responsible = null; if ("budget" in v) v.budget = v.budget || 0;
         const r = p.id ? await sb.from("projects").update(v).eq("id", p.id).select().single() : await sb.from("projects").insert({ ...v, kind: p.kind }).select().single();
         if (r.error) return toast(r.error.message, true); close(); done(r.data);
       };

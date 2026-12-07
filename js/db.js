@@ -1,13 +1,13 @@
 // Подключение к базе и общая бизнес-логика.
-import { today, nextWorkday, addWorkdays, addMonths, dmyShort, setCalendar } from "./calendar.js?v=16";
-import { computeTranches, computeStages } from "./docs.js?v=16";
+import { today, nextWorkday, addWorkdays, addMonths, dmyShort, setCalendar } from "./calendar.js?v=17";
+import { computeTranches, computeStages } from "./docs.js?v=17";
 
 export const SB_URL = "https://evmqihsukrbasnoyaduv.supabase.co";
 export const SB_KEY = "sb_publishable_m0mzaiDkpVLo2rBEeKZhIQ_wDY0FM9W";
 export const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, storageKey: "tropos_auth" } });
 
 /** Общее состояние: кто вошёл и справочники. */
-export const S = { user: null, profile: null, settings: null, people: [], packages: [], services: [], profiles: [], roles: [], ttpls: [] };
+export const S = { user: null, profile: null, settings: null, people: [], packages: [], services: [], profiles: [], roles: [], ttpls: [], directions: [] };
 export const isOwner = () => S.profile && S.profile.role === "owner";
 
 export function check({ data, error }) {
@@ -16,7 +16,7 @@ export function check({ data, error }) {
 }
 
 export async function loadRefs() {
-  const [st, ppl, pk, sv, pf, rl, tt] = await Promise.all([
+  const [st, ppl, pk, sv, pf, rl, tt, dr] = await Promise.all([
     sb.from("settings").select("*").eq("id", 1).maybeSingle(),
     sb.from("people").select("*").order("name"),
     sb.from("packages").select("*").order("sort"),
@@ -24,7 +24,9 @@ export async function loadRefs() {
     sb.from("profiles").select("*"),
     sb.from("roles").select("*").order("sort"),
     sb.from("task_templates").select("id,name,description,source,stages,sort").order("sort"),
+    sb.from("directions").select("*").order("sort"),
   ]);
+  S.directions = dr.error ? [] : dr.data || []; // пока база не обновлена (sql/15) — направлений нет
   S.roles = rl.error ? [] : rl.data || [];
   S.ttpls = tt.error ? [] : tt.data || [];
   S.settings = check(st) || { executor: {}, templates: {}, shares: [], holidays: {}, options: {} };

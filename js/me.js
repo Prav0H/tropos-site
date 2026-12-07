@@ -1,8 +1,9 @@
 // Вход по 4-значному коду и личной ссылке; «Профиль» — код, Telegram, уведомления, ссылки для входа. Доступен всем.
-import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=16";
-import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=16";
-import { iso } from "./calendar.js?v=16";
-import { telegramDialog } from "./cal.js?v=16";
+import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=17";
+import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=17";
+import { iso } from "./calendar.js?v=17";
+import { telegramDialog } from "./cal.js?v=17";
+import { NAV, navSee } from "./access.js?v=17";
 
 const FN = SB_URL + "/functions/v1/tg";
 const BASE = location.origin + location.pathname;
@@ -68,10 +69,31 @@ const NOTIFY = [["task", "Новая задача мне", "Когда вам с
 const randomToken = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
 const sha = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))), (b) => b.toString(16).padStart(2, "0")).join("");
 
+/** «Моё меню»: каждый сам скрывает ненужные разделы. Доступ не меняется — раздел можно вернуть. */
+function menuCard() {
+  const hidden = new Set(S.profile.menu_hidden || []);
+  const items = NAV.filter((n) => n[0] !== "sep" && navSee(n[0]));
+  return `<div class="card" id="mymenu"><div class="sec-t">Моё меню</div>
+    <p class="small muted" style="margin-top:0">Выключите разделы, которые сейчас не нужны, — они пропадут из меню. Доступ сохранится: включите обратно в любой момент.</p>
+    <div class="stack" style="gap:8px">${items.map(([k, l]) => `<label class="ntf"><input type="checkbox" data-mn="${k}"${hidden.has(k) ? "" : " checked"}><span class="wsw-i"></span><span><b>${l}</b></span></label>`).join("")}</div></div>`;
+}
+function bindMenu(main) {
+  $$("[data-mn]", main).forEach((cb) => (cb.onchange = async () => {
+    const hidden = new Set(S.profile.menu_hidden || []);
+    if (cb.checked) hidden.delete(cb.dataset.mn); else hidden.add(cb.dataset.mn);
+    const list = [...hidden];
+    const r = await sb.rpc("set_my_menu", { hidden: list });
+    if (r.error) { cb.checked = !cb.checked; return toast(/set_my_menu/.test(r.error.message) ? "Скрытие разделов заработает после обновления базы (sql/14)" : r.error.message, true); }
+    S.profile.menu_hidden = list;
+    toast(cb.checked ? "Раздел вернулся в меню" : "Раздел скрыт из меню");
+    window.dispatchEvent(new Event("tropos:menu"));
+  }));
+}
+
 export async function profilePage(main) {
   await loadRefs();
   const me = S.people.find((p) => p.id === S.profile.person_id);
-  if (!me) { main.innerHTML = `<div class="empty">Ваш вход не связан с человеком в «Настройки → Люди». Напишите владельцу.</div>`; return; }
+  if (!me) { main.innerHTML = `<div class="page-head"><h1>Профиль</h1></div><div class="cols"><div class="stack"><div class="note">Ваш вход не связан с человеком в «Настройки → Люди». Напишите владельцу.</div>${menuCard()}</div></div>`; bindMenu(main); return; }
   const [pin, links, tg] = await Promise.all([sb.from("pins").select("pin").eq("person_id", me.id).maybeSingle(), sb.from("login_links").select("*").eq("person_id", me.id).order("created_at"), sb.from("tg_links").select("*").eq("person_id", me.id).maybeSingle()]);
   const N = { task: true, done: true, lead: true, meeting: true, remind: true, digest: true, ...(me.notify || {}) };
   const re = () => profilePage(main);
@@ -90,9 +112,11 @@ export async function profilePage(main) {
         <div class="row" style="margin-top:10px"><input id="np" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="Новый код" style="width:130px;letter-spacing:.3em;text-align:center"><button class="btn primary" id="sv">Сменить код</button></div>
         <div class="small muted" style="margin-top:8px">4 цифры. После 5 ошибок подряд вход по коду закрывается на 15 минут.</div></div>
       <div class="card"><div class="sec-t">Telegram</div>${tg.data ? `<div>Подключён${tg.data.username ? ` к @${esc(tg.data.username)}` : ""}</div>` : `<div class="muted">Не подключён</div>`}<button class="btn sm" id="tgc2" style="margin-top:8px">${tg.data ? "Настроить" : "Подключить"}</button></div>
+      ${menuCard()}
       <div class="card"><div class="sec-t">Приложение на телефоне</div><p class="small" style="margin:0">iPhone: откройте Tropos в Safari → кнопка «Поделиться» → «На экран „Домой“». Войдите в приложении один раз — дальше оно помнит вход.</p></div>
     </div></div>`;
   $$("[data-n]", main).forEach((cb) => (cb.onchange = async () => { const r = await sb.rpc("set_my_notify", { p: { [cb.dataset.n]: cb.checked } }); if (r.error) return toast(r.error.message, true); toast(cb.checked ? "Включено" : "Выключено"); await loadRefs(); }));
+  bindMenu(main);
   ["#tgc", "#tgc2"].forEach((s) => { const b = $(s, main); if (b) b.onclick = telegramDialog; });
   const sp = $("#sp", main); if (sp) sp.onclick = () => { const b = $("[data-pin]", main); const open = b.textContent !== "••••"; b.textContent = open ? "••••" : pin.data.pin; sp.textContent = open ? "Показать" : "Скрыть"; };
   $("#sv", main).onclick = async (e) => {

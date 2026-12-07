@@ -1,37 +1,23 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=16";
-import { esc, toast } from "./ui.js?v=16";
-import * as V from "./views.js?v=16";
-import * as CRM from "./crm.js?v=16";
-import { tasksPage } from "./tasks.js?v=16";
-import { projectsList, projectPage } from "./projects.js?v=16";
-import { offerNew } from "./offers.js?v=16";
-import { financePage } from "./finance.js?v=16";
-import { orgPage } from "./org.js?v=16";
-import { calendarPage, telegramDialog } from "./cal.js?v=16";
-import { dashboard } from "./dash.js?v=16";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=16";
-import { can, NAV_RES, applyUi, watchUi, myRole } from "./access.js?v=16";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=17";
+import { esc, toast } from "./ui.js?v=17";
+import * as V from "./views.js?v=17";
+import * as CRM from "./crm.js?v=17";
+import { tasksPage } from "./tasks.js?v=17";
+import { projectsList, projectPage } from "./projects.js?v=17";
+import { offerNew } from "./offers.js?v=17";
+import { financePage } from "./finance.js?v=17";
+import { orgPage } from "./org.js?v=17";
+import { calendarPage, telegramDialog } from "./cal.js?v=17";
+import { dashboard } from "./dash.js?v=17";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=17";
+import { can, NAV_RES, NAV, navSee, applyUi, watchUi, myRole } from "./access.js?v=17";
+import { dirSwitch, setDir } from "./dirs.js?v=17";
 
 export const APP_VERSION = "1.0.0";
 const app = document.getElementById("app");
 
-const NAV = [
-  ["dashboard", "Главная", "#/"],
-  ["tasks", "Задачи", "#/tasks"],
-  ["deals", "Продажи", "#/deals"],
-  ["calendar", "Календарь", "#/calendar"],
-  ["clients", "Клиенты", "#/clients"],
-  ["projects", "Проекты", "#/projects"],
-  ["contracts", "Документация", "#/contracts"],
-  ["finance", "Финансы", "#/finance"],
-  ["dev", "Развитие", "#/dev"],
-  ["analytics", "Аналитика", "#/analytics"],
-  ["org", "Оргсхема", "#/org"],
-  ["requests", "Запросы в ВС", "#/requests"],
-  ["sep"],
-  ["settings", "Настройки", "#/settings"],
-];
+
 // что видно в меню: «Договоры» — если доступна хоть одна их вкладка, «Настройки» — настройки или прайс
 // значки меню (контурные, 24×24)
 const ICONS = {
@@ -49,7 +35,6 @@ const ICONS = {
   org: '<rect x="9" y="3" width="6" height="5" rx="1.2"/><rect x="2.5" y="16" width="6" height="5" rx="1.2"/><rect x="15.5" y="16" width="6" height="5" rx="1.2"/><path d="M12 8v4M5.5 16v-4h13v4"/>',
   settings: '<path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17" cy="18" r="2.2"/>',
 };
-const navSee = (k) => (k === "contracts" ? ["contracts", "offers", "docs"].some((r) => can(r, "see")) : k === "settings" ? can("settings", "see") || can("price", "see") || can("finance", "edit") : can(NAV_RES[k], "see"));
 const HUB_TAB = { offers: "offers", list: "contracts", invoices: "docs", acts: "docs" };
 const MOVED = { invoices: "#/contracts/invoices", acts: "#/contracts/acts", payouts: "#/finance/salary", price: "#/settings/price", catalog: "#/settings/price" };
 
@@ -83,10 +68,12 @@ function mailLogin(msg = "") {
 }
 
 function shell() {
-  const nav = NAV.filter((n) => n[0] === "sep" || navSee(n[0])).filter((n, i, a) => !(n[0] === "sep" && (i === 0 || i === a.length - 1 || a[i - 1][0] === "sep")));
+  const hidden = new Set(S.profile.menu_hidden || []);
+  const nav = NAV.filter((n) => n[0] === "sep" || (navSee(n[0]) && !hidden.has(n[0]))).filter((n, i, a) => !(n[0] === "sep" && (i === 0 || i === a.length - 1 || a[i - 1][0] === "sep")));
   app.innerHTML = `<div class="shell">
     <aside class="side">
       <div class="logo">tropos <span class="pill"></span></div>
+      ${dirSwitch()}
       ${nav.map(([k, l, h]) => (k === "sep" ? `<div class="nav-sep"></div>` : `<a class="nav" data-k="${k}" href="${h}"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ""}</svg>${l}</a>`)).join("")}
       <div class="sp"></div>
       <div class="me"><a href="#/me" class="me-link"><b>${esc(S.profile.name)}</b> · ${isOwner() ? "владелец" : esc((myRole() || {}).name || "сотрудник")}</a><br><a href="#/me" class="me-sm">Профиль</a> · <button id="tgcon">Telegram</button> · <button id="logout">Выйти</button></div>
@@ -94,6 +81,7 @@ function shell() {
     <main id="main"></main>
   </div>`;
   document.getElementById("tgcon").onclick = telegramDialog;
+  const dsw = document.getElementById("dirsw"); if (dsw) dsw.onchange = () => { setDir(dsw.value); route(); };
   document.getElementById("logout").onclick = async () => { await sb.auth.signOut(); location.hash = "#/"; loginView(); };
 }
 
@@ -115,7 +103,7 @@ async function route() {
   const my = ++routeN; // если пока грузится раздел, человек ушёл в другой — старый не рисуем поверх
   const box = document.createElement("div"); box.innerHTML = `<div class="boot">Загрузка…</div>`;
   main.replaceChildren(box);
-  if (res && !can(res, "see")) { box.innerHTML = `<div class="empty">Нет доступа к разделу. Права выдаёт владелец в «Настройки → Должности и права».</div>`; return; }
+  if (res && !can(res, "see")) { box.innerHTML = `<div class="empty">Нет доступа к разделу. Доступ выдаёт владелец в «Настройки → Доступы».</div>`; return; }
   applyUi(res);
   try {
     if (key === "dashboard") await dashboard(box);
@@ -155,6 +143,8 @@ async function start() {
   route();
 }
 
+// профиль: скрыли или вернули раздел — перерисовать меню
+window.addEventListener("tropos:menu", () => { shell(); route(); });
 window.addEventListener("hashchange", route);
 window.addEventListener("unhandledrejection", (e) => toast((e.reason && e.reason.message) || "Ошибка", true));
 start();

@@ -1,7 +1,7 @@
-// Права доступа по должностям — по образцу «Включи систему» (RoleResourceEnum):
+// Права доступа у каждого человека (v17; раньше — по должностям) — по образцу «Включи систему» (RoleResourceEnum):
 // раздел → набор галочек, у каждой галочки «implies» (включает нужные ей). Владелец видит всё.
-// Финансы и выплаты дополнительно закрыты на уровне базы (функция has_perm в sql/05_finance.sql).
-import { S } from "./db.js?v=16";
+// Финансы и выплаты дополнительно закрыты на уровне базы (функция has_perm, sql/14_people_access.sql).
+import { S } from "./db.js?v=17";
 
 const W = (t = "Просмотр") => ({ key: "watch", title: t });
 const OWN = (t) => ({ key: "watchOwn", title: t });
@@ -31,6 +31,26 @@ export const RESOURCES = [
 // адрес раздела → раздел прав
 export const NAV_RES = { dashboard: "dashboard", deals: "deals", pipelines: "deals", tasks: "tasks", projects: "projects", dev: "dev", price: "price", catalog: "price", offers: "offers", contracts: "contracts", clients: "clients", invoices: "docs", acts: "docs", analytics: "analytics", org: "org", calendar: "calendar", me: null, finance: "finance", payouts: "finance", requests: "requests", settings: "settings" };
 
+// пункты меню по порядку (main.js рисует, me.js — список «показывать в меню»)
+export const NAV = [
+  ["dashboard", "Главная", "#/"],
+  ["tasks", "Задачи", "#/tasks"],
+  ["deals", "Продажи", "#/deals"],
+  ["calendar", "Календарь", "#/calendar"],
+  ["clients", "Клиенты", "#/clients"],
+  ["projects", "Проекты", "#/projects"],
+  ["contracts", "Документация", "#/contracts"],
+  ["finance", "Финансы", "#/finance"],
+  ["dev", "Развитие", "#/dev"],
+  ["analytics", "Аналитика", "#/analytics"],
+  ["org", "Оргсхема", "#/org"],
+  ["requests", "Запросы в ВС", "#/requests"],
+  ["sep"],
+  ["settings", "Настройки", "#/settings"],
+];
+// что видно в меню: «Документация» — если доступна хоть одна её вкладка, «Настройки» — настройки, прайс или счета финансов
+export const navSee = (k) => (k === "contracts" ? ["contracts", "offers", "docs"].some((r) => can(r, "see")) : k === "settings" ? can("settings", "see") || can("price", "see") || can("finance", "edit") : can(NAV_RES[k], "see"));
+
 /** Дозаполнить implies до неподвижной точки (как SubscriberRolePermissionsSchema::setData). */
 export function closePerms(perms) {
   const out = JSON.parse(JSON.stringify(perms || {}));
@@ -51,18 +71,18 @@ export function uncheck(perms, res, key) {
 }
 
 export const isOwnerP = () => S.profile && S.profile.role === "owner";
+export const myPerson = () => S.people.find((x) => x.id === (S.profile && S.profile.person_id));
+/** Должность — только подпись (для оргсхемы и шаблонов задач), на доступы не влияет. */
 export function myRole() {
-  const me = S.people.find((x) => x.id === (S.profile && S.profile.person_id));
+  const me = myPerson();
   return me && (S.roles || []).find((r) => r.id === me.role_id);
 }
+/** Галочки по умолчанию для нового человека: свои задачи, рабочий стол, календарь. */
+export const NEW_PERSON_PERMS = { dashboard: { watch: true }, tasks: { watchOwn: true, create: true, edit: true }, calendar: { watch: true } };
 export function can(res, key) {
   if (isOwnerP()) return true;
-  const r = myRole();
-  if (!r) { // должность не назначена — как раньше: всё, кроме настроек, удаления и финансов компании (там только своя зарплата)
-    if (res === "finance") return key === "see" || key === "watchOwn";
-    return res !== "settings" && key !== "delete";
-  }
-  const p = (r.permissions || {})[res] || {};
+  const me = myPerson();
+  const p = ((me && me.permissions) || {})[res] || {};
   if (key === "see") return !!(p.watch || p.watchOwn || p.watchAll);
   return !!p[key];
 }

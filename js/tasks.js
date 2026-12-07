@@ -1,12 +1,13 @@
 // Задачник в логике «Включи систему»: плитки задач, виды Канбан / Эйзенхауэра / Список / Календарь, карточка задачи.
-import { sb, S, check, personName, uploadFile } from "./db.js?v=16";
-import { esc, d, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=16";
-import { today, iso, addDays } from "./calendar.js?v=16";
-import { onlyOwn, can } from "./access.js?v=16";
-import { delRec } from "./del.js?v=16";
+import { sb, S, check, personName, uploadFile } from "./db.js?v=17";
+import { esc, d, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=17";
+import { today, iso, addDays } from "./calendar.js?v=17";
+import { onlyOwn, can } from "./access.js?v=17";
+import { delRec } from "./del.js?v=17";
+import { dirOk, taskDir, dirOptions, dirDefault, dirTag } from "./dirs.js?v=17";
 
 const ST = { todo: "К выполнению", doing: "В работе", done: "Готово" };
-const ST_COLOR = { todo: "#8d8a83", doing: "#ff9a1f", done: "#1d7f55" };
+const ST_COLOR = { todo: "#8d8a83", doing: "#d4af37", done: "#1d7f55" };
 const PR = { high: ["Высокий", "bad", "!!"], medium: ["Средний", "info", "!"], low: ["Низкий", "", "·"] };
 const VIEWS = [["kanban", "Канбан"], ["matrix", "Эйзенхауэра"], ["list", "Список"], ["calendar", "Календарь"]];
 const HEADERS = { contact: "📞 Связаться", meeting: "👥 Встреча", video: "🎥 Видеосвязь" };
@@ -53,8 +54,9 @@ export async function taskBoard(root, opts = {}) {
     if (opts.dealId) q = q.eq("deal_id", opts.dealId);
     // во вкладке проекта участник с галочкой «Задачи» видит все задачи проекта (это проверяет база)
     if (onlyOwn("tasks") && !opts.projectId) q = q.eq("assignee", S.profile.person_id);
-    const [t, p, dl] = await Promise.all([q, sb.from("projects").select("id,name,kind"), sb.from("deals").select("id,title")]);
+    const [t, p, dl] = await Promise.all([q, sb.from("projects").select("id,name,kind,direction_id"), sb.from("deals").select("id,title,direction_id")]);
     tasks = check(t); projects = check(p); deals = check(dl);
+    if (!opts.projectId && !opts.dealId) tasks = tasks.filter((x) => dirOk(taskDir(x, projects, deals)));
     const kindOf = (x) => (projects.find((p) => p.id === x.project_id) || {}).kind;
     if (opts.scope === "client") tasks = tasks.filter((x) => x.project_id && kindOf(x) === "client");
     if (opts.scope === "dev") tasks = tasks.filter((x) => x.project_id && kindOf(x) === "dev");
@@ -170,12 +172,13 @@ export function taskForm(t, done, projects = []) {
     title: "Новая задача",
     body: `${field("Задача", "title", "", { req: true })}${field("Описание", "description", "", { rows: 3 })}
       <div class="grid4">${field("Срок", "due", addDays(today(), 1), { type: "date" })}${field("Время", "time", "12:00", { type: "time" })}${field("Исполнитель", "assignee", t.assignee || "", { options: [["", "—"], ...S.people.map((p) => [p.id, p.name])] })}${field("Приоритет", "priority", "medium", { options: Object.entries(PR).map(([k, [l]]) => [k, l]) })}</div>
+      ${!t.deal_id && !t.project_id ? field("Направление", "direction_id", dirDefault(), { options: dirOptions(), hint: "Задаче в проекте или сделке направление достаётся от них" }) : ""}
       ${!t.deal_id ? field("Проект / развитие", "project_id", t.project_id || "", { options: [["", "—"], ...projects.map((p) => [p.id, (p.kind === "dev" ? "Развитие: " : "") + p.name])] }) : ""}
       <div class="row"><label class="chk"><input type="checkbox" name="important"> Важно</label><label class="chk"><input type="checkbox" name="urgent"> Срочно</label></div>`,
     footer: `<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok>Создать</button>`,
     onMount: (el, close) => (el.querySelector("[data-ok]").onclick = async () => {
       const v = formData(el); if (!v.title) return toast("Введите название задачи", true);
-      const row = { title: v.title, description: v.description, assignee: v.assignee || null, priority: v.priority, important: v.important, urgent: v.urgent, project_id: v.project_id || t.project_id || null, deal_id: t.deal_id || null, due_at: v.due ? new Date(`${v.due}T${v.time || "00:00"}:00`).toISOString() : null };
+      const row = { title: v.title, description: v.description, assignee: v.assignee || null, priority: v.priority, important: v.important, urgent: v.urgent, project_id: v.project_id || t.project_id || null, deal_id: t.deal_id || null, direction_id: v.direction_id || null, due_at: v.due ? new Date(`${v.due}T${v.time || "00:00"}:00`).toISOString() : null };
       const r = await sb.from("tasks").insert(row); if (r.error) return toast(r.error.message, true);
       close(); done && done();
     }),
@@ -212,6 +215,7 @@ export async function taskCanvas(t, done, projects, deals) {
           ${row("priority", "Приоритет", `<span class="tk-pr pr-${t.priority}">${PR[t.priority][2]}</span> ${PR[t.priority][0]}`)}
           ${row("flags", "Матрица Эйзенхауэра", [t.important ? "важно" : "", t.urgent ? "срочно" : ""].filter(Boolean).join(", ") || "")}
           ${t.deal_id ? "" : row("project", "Проект / развитие", proj ? esc(proj.name) : "")}
+          ${row("direction", "Направление", dirTag(taskDir(t, projects, deals)) + (!t.direction_id && taskDir(t, projects, deals) ? ' <span class="small muted">от проекта/сделки</span>' : ""))}
           ${t.stage_name ? `<div class="dcv-f"><div class="dcv-fl">Этап шаблона</div><div class="dcv-fv">${esc(t.stage_name)}${t.step ? ` · шаг ${t.step}` : ""}</div></div>` : ""}
           ${Array.isArray(t.checklist) && t.checklist.length ? `<div class="tc-desc"><div class="dcv-fl" style="margin-bottom:4px">Чек-лист · ${t.checklist.filter((c) => c.done).length}/${t.checklist.length}</div><div class="tk-cl">${t.checklist.map((c, i) => `<label class="${c.done ? "done" : ""}"><input type="checkbox" data-cl="${i}"${c.done ? " checked" : ""}><span>${esc(c.t)}</span></label>`).join("")}</div></div>` : ""}
           <div class="tc-desc"><div class="dcv-fl" style="margin-bottom:6px">Описание</div><textarea id="tdesc" rows="6" placeholder="Подробности, ссылки, чек-лист…">${esc(t.description)}</textarea></div>
@@ -231,6 +235,7 @@ export async function taskCanvas(t, done, projects, deals) {
     if (key === "assignee") html = `<select><option value="">—</option>${S.people.map((p) => `<option value="${p.id}"${p.id === t.assignee ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select>`;
     else if (key === "priority") html = `<select>${Object.entries(PR).map(([k, [l]]) => `<option value="${k}"${t.priority === k ? " selected" : ""}>${l}</option>`).join("")}</select>`;
     else if (key === "project") html = `<select><option value="">—</option>${projects.map((p) => `<option value="${p.id}"${p.id === t.project_id ? " selected" : ""}>${esc((p.kind === "dev" ? "Развитие: " : "") + p.name)}</option>`).join("")}</select>`;
+    else if (key === "direction") html = `<select>${dirOptions().map(([k, l]) => `<option value="${k}"${k === (t.direction_id || "") ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     else if (key === "due") html = `<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="date" value="${t.due_at ? dueDate(t) : ""}"><input type="time" value="${dueTime(t)}"></div>`;
     else if (key === "flags") html = `<div class="row"><label class="chk"><input type="checkbox" data-fl="important"${t.important ? " checked" : ""}> важно</label><label class="chk"><input type="checkbox" data-fl="urgent"${t.urgent ? " checked" : ""}> срочно</label></div>`;
     box.classList.remove("is-empty"); box.innerHTML = html;
@@ -241,7 +246,7 @@ export async function taskCanvas(t, done, projects, deals) {
       di.onblur = ti.onblur = commit; return;
     }
     const inp = box.firstElementChild; inp.focus();
-    inp.onchange = async () => { const v = inp.value || null; await save(key === "assignee" ? { assignee: v } : key === "priority" ? { priority: v } : { project_id: v }); render(); };
+    inp.onchange = async () => { const v = inp.value || null; await save(key === "assignee" ? { assignee: v } : key === "priority" ? { priority: v } : key === "direction" ? { direction_id: v } : { project_id: v }); render(); };
     inp.onblur = () => setTimeout(render, 150);
   };
   const bind = () => {

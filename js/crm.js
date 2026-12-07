@@ -1,11 +1,12 @@
 // Воронки продаж, сделки, автозадачи, настройки воронок, аналитика.
-import { delRec } from "./del.js?v=16";
-import { sb, S, check, isOwner, personName } from "./db.js?v=16";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=16";
-import { today, addWorkdays, iso, addDays } from "./calendar.js?v=16";
-import { taskForm } from "./tasks.js?v=16";
-import { clientForm } from "./views.js?v=16";
-import { onlyOwn, can } from "./access.js?v=16";
+import { delRec } from "./del.js?v=17";
+import { sb, S, check, isOwner, personName } from "./db.js?v=17";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=17";
+import { today, addWorkdays, iso, addDays } from "./calendar.js?v=17";
+import { taskForm } from "./tasks.js?v=17";
+import { clientForm } from "./views.js?v=17";
+import { onlyOwn, can } from "./access.js?v=17";
+import { dirOk, curDir, myDirs, dirOptions } from "./dirs.js?v=17";
 
 let P = [], ST = [], TK = [], FL = [];
 async function loadCfg() {
@@ -91,6 +92,7 @@ export async function dealsPage(main, pipeId) {
   const load = async () => {
     deals = check(await sb.from("deals").select("*").eq("pipeline_id", pid).order("stage_at", { ascending: false }));
     if (onlyOwn("deals")) deals = deals.filter((x) => x.responsible === S.profile.person_id);
+    deals = deals.filter((x) => dirOk(x.direction_id));
     tasks = deals.length ? check(await sb.from("tasks").select("deal_id,due_at,status").in("deal_id", deals.map((x) => x.id))) : [];
   };
   await load();
@@ -149,7 +151,7 @@ export async function dealsPage(main, pipeId) {
       const add = async () => {
         const title = t.value.trim(); if (!title) return t.focus();
         const first = stagesOf(pid)[0];
-        const dl = check(await sb.from("deals").insert({ title, pipeline_id: pid, stage_id: first.id, responsible: S.profile.person_id, fields: { company: title, contactName: $("[data-q=name]", box).value.trim(), contactPhone: $("[data-q=phone]", box).value.trim() } }).select().single());
+        const dl = check(await sb.from("deals").insert({ title, pipeline_id: pid, stage_id: first.id, responsible: S.profile.person_id, direction_id: curDir() || null, fields: { company: title, contactName: $("[data-q=name]", box).value.trim(), contactPhone: $("[data-q=phone]", box).value.trim() } }).select().single());
         await createAutoTasks(dl, first.id); await dealEvent(dl.id, `Сделка создана на этапе «${first.name}»`);
         await load(); draw();
       };
@@ -165,7 +167,7 @@ export async function dealsPage(main, pipeId) {
   $$("[data-pr]", main).forEach((b) => (b.onclick = () => { preset = b.dataset.pr; try { localStorage.setItem("tr_dpreset", preset); } catch (e) {} $$("[data-pr]", main).forEach((x) => x.setAttribute("aria-pressed", x.dataset.pr === preset)); draw(); }));
   $("#nd", main).onclick = async () => {
     const first = stagesOf(pid)[0];
-    const dl = check(await sb.from("deals").insert({ title: "Новая сделка", pipeline_id: pid, stage_id: first.id, responsible: S.profile.person_id, fields: {} }).select().single());
+    const dl = check(await sb.from("deals").insert({ title: "Новая сделка", pipeline_id: pid, stage_id: first.id, responsible: S.profile.person_id, direction_id: curDir() || null, fields: {} }).select().single());
     await createAutoTasks(dl, first.id); await dealEvent(dl.id, `Сделка создана на этапе «${first.name}»`);
     dealCard(dl, async () => { await load(); draw(); }, { editTitle: true });
   };
@@ -224,7 +226,7 @@ export async function dealCard(deal, done, opts = {}) {
       <aside class="dcv-left" style="flex-basis:${leftPct}%">
         <header class="dcv-head"><div class="grow" style="min-width:0">
             <div class="dcv-title"><span data-title class="dcv-title-t" title="Нажмите, чтобы изменить">${esc(dealName(deal))}</span><span class="dcv-id">#${deal.id.slice(0, 6)}</span></div>
-            <div class="dcv-sub">${esc(pipe.name)} · создана ${d(iso(new Date(deal.created_at)))}</div></div>
+            <div class="dcv-sub">${esc(pipe.name)} · создана ${d(iso(new Date(deal.created_at)))}${myDirs().length ? ` · <select data-ddir class="dcv-dir" aria-label="Направление">${dirOptions().map(([k, l]) => `<option value="${k}"${k === (deal.direction_id || "") ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>` : ""}</div></div>
           ${can("deals", "delete") ? `<button class="dcv-hbtn danger" data-dealdel title="Удалить сделку">🗑</button>` : ""}<button class="dcv-hbtn" data-menu title="Действия">⋯</button><button class="dcv-hbtn" data-close title="Закрыть (Esc)">✕</button></header>
         <div class="dcv-stage${stg.kind !== "open" ? " is-" + stg.kind : ""}" style="--sc:${esc(stg.color)}">
           <button class="dcv-stage-btn" data-stage><span class="dcv-stage-n">${esc(stg.name)}</span><span class="dcv-stage-t">${days ? `на этапе ${days} ${plural3(days, "день", "дня", "дней")}` : "на этапе с сегодня"}</span><span class="dcv-chev">▾</span></button>
@@ -348,6 +350,7 @@ export async function dealCard(deal, done, opts = {}) {
     $("[data-stage]", wrap).onclick = (e) => stageMenu(e.currentTarget);
     $("[data-menu]", wrap).onclick = (e) => actionMenu(e.currentTarget);
     const dd0 = $("[data-dealdel]", wrap); if (dd0) dd0.onclick = delDeal;
+    const ddir = $("[data-ddir]", wrap); if (ddir) { ddir.onclick = (e) => e.stopPropagation(); ddir.onchange = async () => { await save({ direction_id: ddir.value || null }); toast("Направление сохранено"); }; }
     const ro = $("[data-reopen]", wrap); if (ro) ro.onclick = async () => { if (await moveDeal(deal, stagesOf(P[0].id)[0].id)) { await load(); render(); } };
     $$("[data-tab]", wrap).forEach((b) => (b.onclick = () => { tab = b.dataset.tab; render(); }));
     $$("[data-ct]", wrap).forEach((b) => (b.onclick = () => { composerTab = b.dataset.ct; render(); $("#ctext", wrap).focus(); }));
@@ -382,7 +385,7 @@ export async function pipelinesSettings(main) {
   const unit = (m) => (m % 1440 === 0 ? [m / 1440, "d"] : [m / 60, "h"]);
   main.innerHTML = `<div class="page-head"><div><a href="#/deals" class="small">← Продажи</a><h1>Настройка воронок</h1></div><button class="btn" id="np">+ Воронка</button></div>
     ${P.map((p) => `<div class="card"><div class="row between"><input data-pn="${p.id}" value="${esc(p.name)}" style="max-width:320px;font-weight:600"><div class="row"><label class="chk"><input type="checkbox" data-pa="${p.id}"${p.active ? " checked" : ""}> показывать</label><button class="btn sm" data-ns="${p.id}">+ Этап</button><button class="btn sm ghost danger" data-pdel="${p.id}">Удалить воронку</button></div></div>
-      <div class="stack" style="gap:10px;margin-top:12px">${stagesOf(p.id).map((s, i, arr) => `<div class="card" style="background:#fbfaf7;padding:12px">
+      <div class="stack" style="gap:10px;margin-top:12px">${stagesOf(p.id).map((s, i, arr) => `<div class="card" style="background:var(--sunk);padding:12px">
         <div class="grid4" style="align-items:end"><label class="f">Этап<input data-s="${s.id}" data-k="name" value="${esc(s.name)}"></label>
           <label class="f">Тип<select data-s="${s.id}" data-k="kind">${[["open", "рабочий"], ["won", "успех"], ["lost", "отказ"]].map(([k, l]) => `<option value="${k}"${s.kind === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
           <label class="f">Цвет<input type="color" data-s="${s.id}" data-k="color" value="${esc(/^#/.test(s.color) ? s.color : "#737373")}"></label>

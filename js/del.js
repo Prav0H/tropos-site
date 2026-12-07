@@ -1,15 +1,15 @@
 // Удаление любой записи: подтверждение, файлы из хранилища, понятные ошибки.
 // Право «Удаление» по разделу проверяется и здесь (кнопка), и в базе (sql/07_delete_org.sql).
-import { sb } from "./db.js?v=16";
-import { esc, toast, confirmBox } from "./ui.js?v=16";
-import { can } from "./access.js?v=16";
+import { sb } from "./db.js?v=17";
+import { esc, toast, confirmBox } from "./ui.js?v=17";
+import { can } from "./access.js?v=17";
 
 /** Кнопка-корзина. res — раздел прав; без права «Удаление» кнопки нет. */
 export const delBtn = (res, attrs, label = "") => (can(res, "delete") ? `<button type="button" class="btn sm ghost danger del-b" ${attrs} title="Удалить" aria-label="Удалить">🗑${label ? " " + esc(label) : ""}</button>` : "");
 /** Большая кнопка «Удалить» для шапки карточки. */
 export const delHead = (res, id = "delrec") => (can(res, "delete") ? `<button type="button" class="btn danger" id="${id}">Удалить</button>` : "");
 
-const NO_RIGHT = "Нет права на удаление. Его выдаёт владелец: «Настройки → Должности и права».";
+const NO_RIGHT = "Нет права на удаление. Его выдаёт владелец: «Настройки → Доступы».";
 const FK = "Запись нельзя удалить: на неё ссылаются другие данные.";
 
 /**

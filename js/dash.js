@@ -2,12 +2,13 @@
 // главный — «Задачи» (период день / неделя / даты, «Срочные», вкладки по источнику, мои / команда);
 // списки сделок и проектов — верх по срочным и сегодняшним задачам, однословные фильтры, «Ещё / Свернуть»;
 // финансы план / факт за день / неделю / месяц; лента событий. «Настроить стол»: перетаскивание, ширина, скрыть, добавить.
-import { sb, S, check, personName, autoAcceptActs } from "./db.js?v=16";
-import { esc, rub, d, $, $$, toast } from "./ui.js?v=16";
-import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=16";
-import { can, onlyOwn } from "./access.js?v=16";
-import { taskCanvas, taskForm } from "./tasks.js?v=16";
-import { leaves } from "./fact.js?v=16";
+import { sb, S, check, personName, autoAcceptActs } from "./db.js?v=17";
+import { esc, rub, d, $, $$, toast } from "./ui.js?v=17";
+import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=17";
+import { can, onlyOwn } from "./access.js?v=17";
+import { taskCanvas, taskForm } from "./tasks.js?v=17";
+import { leaves } from "./fact.js?v=17";
+import { dirOk, taskDir } from "./dirs.js?v=17";
 
 const W = {
   today: { title: "Задачи", desc: "Из сделок, проектов и развития", href: "#/tasks", w: 8, see: () => can("tasks", "see") },
@@ -42,11 +43,11 @@ export async function dashboard(main) {
   ST = ST || load();
   await autoAcceptActs();
   const q = (p) => p.then((r) => (r.error ? [] : r.data));
-  const [tasks, deals, stages, projects, ops, invs, acts, reqs, cs, cls, dev, cev] = await Promise.all([
+  let [tasks, deals, stages, projects, ops, invs, acts, reqs, cs, cls, dev, cev] = await Promise.all([
     q(sb.from("tasks").select("*").order("due_at", { ascending: true, nullsFirst: false })),
-    q(sb.from("deals").select("id,title,stage_id,pipeline_id,responsible,amount,created_at,fields")),
+    q(sb.from("deals").select("id,title,stage_id,pipeline_id,responsible,amount,created_at,fields,direction_id")),
     q(sb.from("stages").select("id,name,kind,color,pipeline_id")),
-    q(sb.from("projects").select("id,name,kind,status,responsible,end_date,start_date,gpr")),
+    q(sb.from("projects").select("id,name,kind,status,responsible,end_date,start_date,gpr,direction_id")),
     can("finance", "watchAll") ? q(sb.from("fin_ops").select("date,type,amount,planned,comment,category_id")) : [],
     q(sb.from("invoices").select("*").in("status", ["issued", "overdue"])),
     q(sb.from("acts").select("*").in("status", ["sent", "accepted_default"])),
@@ -56,6 +57,10 @@ export async function dashboard(main) {
     q(sb.from("deal_events").select("*").order("at", { ascending: false }).limit(30)),
     q(sb.from("contract_events").select("*").order("at", { ascending: false }).limit(30)),
   ]);
+  // выбранное направление: задачи (с учётом проекта/сделки), сделки, проекты
+  tasks = tasks.filter((t) => dirOk(taskDir(t, projects, deals)));
+  deals = deals.filter((x) => dirOk(x.direction_id));
+  projects = projects.filter((x) => dirOk(x.direction_id));
   const D = { tasks, deals, stages, projects, ops, invs, acts, reqs, cs, cls, dev, cev };
   const me = S.profile.person_id, t0 = today();
   const now = new Date();
