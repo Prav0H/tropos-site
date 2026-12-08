@@ -1,14 +1,14 @@
 // Экраны программы.
-import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=20";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=20";
-import { today, workdaysUntil, addWorkdays, dmy, DEFAULT_HOLIDAYS } from "./calendar.js?v=20";
-import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=20";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=20";
-import { moneyWords } from "./words.js?v=20";
-import { getSel, setSel, priceList, offersPage } from "./offers.js?v=20";
-import { projectFromContract } from "./objects.js?v=20";
-import { can } from "./access.js?v=20";
-import { delBtn, delHead, delRec, filePaths } from "./del.js?v=20";
+import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=20.2";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=20.2";
+import { today, workdaysUntil, addWorkdays, dmy, DEFAULT_HOLIDAYS } from "./calendar.js?v=20.2";
+import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=20.2";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=20.2";
+import { moneyWords } from "./words.js?v=20.2";
+import { getSel, setSel, priceList, offersPage } from "./offers.js?v=20.2";
+import { projectFromContract } from "./objects.js?v=20.2";
+import { can } from "./access.js?v=20.2";
+import { delBtn, delHead, delRec, filePaths } from "./del.js?v=20.2";
 
 const clientLabel = (c) => (c ? partyShort(c) : "—");
 const monthKey = (s) => String(s || "").slice(0, 7);
@@ -155,9 +155,10 @@ function delClient(c, nContracts, done) {
 }
 export async function clientCard(main, id) {
   const c = check(await sb.from("clients").select("*").eq("id", id).single());
-  const [cs, reqs] = await Promise.all([
+  const [cs, reqs, objs] = await Promise.all([
     sb.from("contracts").select("*").eq("client_id", id).order("date", { ascending: false }),
     sb.from("vs_requests").select("*").eq("client_id", id).order("date", { ascending: false }),
+    sb.from("projects").select("id,name,kind,status").eq("client_id", id).order("created_at", { ascending: false }), // только те, что человеку видны
   ]).then((r) => r.map(check));
   const kv = (k, v) => (v ? `<div><div class="small muted">${k}</div><div>${esc(v)}</div></div>` : "");
   main.innerHTML = `
@@ -179,6 +180,7 @@ export async function clientCard(main, id) {
       <div class="stack">
         <div class="card"><div class="sec-t">Контакт для работы</div>${c.contact_name || c.contact_phone ? `<div>${esc(c.contact_name)}</div><div class="small muted">${esc([c.contact_phone, c.contact_email, c.contact_tz].filter(Boolean).join(" · "))}</div>` : `<div class="muted">Не указан</div>`}
           ${c.comment ? `<div class="small" style="margin-top:10px;white-space:pre-wrap">${esc(c.comment)}</div>` : ""}</div>
+        ${objs.length ? `<div class="card"><div class="sec-t">Внедрение</div><div class="stack" style="gap:6px">${objs.map((o) => `<div><a href="#/${o.kind === "dev" ? "projects" : "impl"}/${o.id}">${esc(o.name)}</a>${o.status === "done" ? ` <span class="st good">завершено</span>` : ""}</div>`).join("")}</div></div>` : ""}
         <div class="card"><div class="row between"><div class="sec-t" style="margin:0">Запросы в ВС</div><button class="btn sm" id="req">+ Запрос</button></div>
           ${reqs.length ? `<div class="stack" style="gap:8px;margin-top:10px">${reqs.map((r) => `<div>${pill("vs", r.status)} ${esc(r.summary)}<div class="small muted">${d(r.date)}${r.blocking ? " · блокирует" : ""}</div></div>`).join("")}</div>` : `<div class="muted" style="margin-top:10px">Нет</div>`}
         </div>

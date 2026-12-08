@@ -1,8 +1,8 @@
 // Удаление любой записи: подтверждение, файлы из хранилища, понятные ошибки.
 // Право «Удаление» по разделу проверяется и здесь (кнопка), и в базе (sql/07_delete_org.sql).
-import { sb } from "./db.js?v=20";
-import { esc, toast, confirmBox } from "./ui.js?v=20";
-import { can } from "./access.js?v=20";
+import { sb } from "./db.js?v=20.2";
+import { esc, toast, confirmBox } from "./ui.js?v=20.2";
+import { can } from "./access.js?v=20.2";
 
 /** Кнопка-корзина. res — раздел прав; без права «Удаление» кнопки нет. */
 export const delBtn = (res, attrs, label = "") => (can(res, "delete") ? `<button type="button" class="btn sm ghost danger del-b" ${attrs} title="Удалить" aria-label="Удалить">🗑${label ? " " + esc(label) : ""}</button>` : "");
