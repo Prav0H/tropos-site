@@ -1,14 +1,14 @@
 // Экраны программы.
-import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=20";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=20";
-import { today, workdaysUntil, addWorkdays, dmy, DEFAULT_HOLIDAYS } from "./calendar.js?v=20";
-import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=20";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=20";
-import { moneyWords } from "./words.js?v=20";
-import { getSel, setSel, priceList, offersPage } from "./offers.js?v=20";
-import { projectFromContract } from "./objects.js?v=20";
-import { can } from "./access.js?v=20";
-import { delBtn, delHead, delRec, filePaths } from "./del.js?v=20";
+import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=21";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=21";
+import { today, workdaysUntil, addWorkdays, dmy, DEFAULT_HOLIDAYS } from "./calendar.js?v=21";
+import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=21";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=21";
+import { moneyWords } from "./words.js?v=21";
+import { getSel, setSel, priceList, offersPage } from "./offers.js?v=21";
+import { projectFromContract } from "./objects.js?v=21";
+import { can } from "./access.js?v=21";
+import { delBtn, delHead, delRec, filePaths } from "./del.js?v=21";
 
 const clientLabel = (c) => (c ? partyShort(c) : "—");
 const monthKey = (s) => String(s || "").slice(0, 7);

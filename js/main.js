@@ -1,19 +1,19 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=20";
-import { esc, toast, runLeave } from "./ui.js?v=20";
-import * as V from "./views.js?v=20";
-import * as CRM from "./crm.js?v=20";
-import { tasksPage } from "./tasks.js?v=20";
-import { objectsPage, objectPage } from "./objects.js?v=20";
-import { settings } from "./settings.js?v=20";
-import { unreadMap, loadObjMeta } from "./objlib.js?v=20";
-import { ava } from "./people.js?v=20";
-import { offerNew } from "./offers.js?v=20";
-import { financePage } from "./finance.js?v=20";
-import { calendarPage, telegramDialog } from "./cal.js?v=20";
-import { dashboard } from "./dash.js?v=20";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=20";
-import { can, NAV_RES, NAV, navSee, applyUi, watchUi } from "./access.js?v=20";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=21";
+import { esc, toast, runLeave } from "./ui.js?v=21";
+import * as V from "./views.js?v=21";
+import * as CRM from "./crm.js?v=21";
+import { tasksPage } from "./tasks.js?v=21";
+import { objectsPage, objectPage } from "./objects.js?v=21";
+import { settings } from "./settings.js?v=21";
+import { unreadMap, loadObjMeta } from "./objlib.js?v=21";
+import { ava } from "./people.js?v=21";
+import { offerNew } from "./offers.js?v=21";
+import { financePage } from "./finance.js?v=21";
+import { calendarPage, telegramDialog } from "./cal.js?v=21";
+import { dashboard } from "./dash.js?v=21";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=21";
+import { can, NAV_RES, NAV, navSee, applyUi, watchUi } from "./access.js?v=21";
 
 export const APP_VERSION = "1.0.0";
 const app = document.getElementById("app");
@@ -126,7 +126,10 @@ async function route() {
     else box.innerHTML = `<div class="empty">Раздел не найден</div>`;
   } catch (e) {
     console.error(e);
-    if (my === routeN) box.innerHTML = `<div class="empty">Не удалось загрузить раздел: ${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">Обновить страницу</button></div>`;
+    if (my === routeN) {
+      box.innerHTML = `<div class="empty">Не удалось загрузить раздел: ${esc(e.message)}<br><br><button class="btn grad" data-retry>Повторить</button> <button class="btn ghost" onclick="location.reload()">Обновить страницу</button></div>`;
+      const rb = box.querySelector("[data-retry]"); if (rb) rb.onclick = () => route();
+    }
   }
   if (my === routeN) window.scrollTo(0, 0);
   refreshBadges();
