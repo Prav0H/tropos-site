@@ -427,6 +427,8 @@ tr.late-row td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
 .gp-body .c.title{flex:1 1 auto;min-width:120px;overflow:hidden}
 .gp-body .gr.work .c.title{padding-left:20px}
 .gp-body .ttl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:text}
+/* длинное название — в две строки, а не обрезка (высота строки графика позволяет) */
+.gp-body .gr .ttl{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2;overflow-wrap:anywhere}
 .gp-body .ttl.ph{color:var(--muted)}
 .gp-body .dt{margin-left:auto;font-size:11px;color:var(--muted);white-space:nowrap;font-weight:400}
 .gp-body .ttl-inp{flex:1;min-width:0;border:1px solid var(--accent);border-radius:6px;padding:3px 6px;font:inherit}

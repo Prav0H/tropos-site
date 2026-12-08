@@ -4,8 +4,8 @@
 // Шкала — рабочие дни от даты начала проекта (выходные и праздники пропускаются).
 // v20: режим «только просмотр» (readOnly), вид «Работы / Этапы», отметка «выполнено», просроченные работы красным,
 // дата начала в шапке (onStart), суммы — только тем, кому видны финансы (money).
-import { esc, rub, d, toast, confirmBox } from "./ui.js?v=20.2";
-import { today, nextWorkday, isWorkday } from "./calendar.js?v=20.2";
+import { esc, rub, d, toast, confirmBox } from "./ui.js?v=20.3";
+import { today, nextWorkday, isWorkday } from "./calendar.js?v=20.3";
 
 const ROW_H = 38, LEFT_W = 600, HEAD_H = 46, PX = { day: 28, week: 9 };
 const nid = () => "r" + Math.random().toString(36).slice(2, 9);
@@ -209,7 +209,7 @@ export function gprEditor(root, opts) {
       const ck = leafRow ? `<input type="checkbox" data-f="done" data-id="${x.id}"${x.done ? " checked" : ""}${RO ? " disabled" : ""} aria-label="Выполнено: ${esc(x.title || "работа")}" title="${x.done ? "Выполнено" : "Отметить выполненной"}">` : `<span class="ck-n${nDone === x.works.length ? " ok" : ""}" title="Выполнено работ">${nDone}/${x.works.length}</span>`;
       const who = isS && x.works.length ? "" : RO ? `<span class="who-t">${esc(nameOf(x.who))}</span>` : `<select data-f="who" data-id="${x.id}" class="${x.who ? "" : "none"}" title="Кто отвечает за работу" aria-label="Ответственный"><option value="">— кто?</option>${people.map((p) => `<option value="${p.id}"${x.who === p.id ? " selected" : ""}>${esc(short(p.name))}</option>`).join("")}</select>`;
       h += `<div class="gr ${row.kind}${ui.sel === x.id ? " sel" : ""}${x.done ? " is-done" : ""}${late ? " is-late" : ""}" data-row="${x.id}" data-kind="${row.kind}">
-        <div class="gl">${RO || ui.view === "stages" ? "" : ins}<div class="c ck">${ck}</div><div class="c title"><span class="ttl ${x.title ? "" : "ph"}" ${RO ? "" : `data-edit="${x.id}"`}>${esc(x.title) || (isS ? "Название этапа" : "Название работы")}</span>${late ? `<span class="late-m" title="Просрочено: план закончился, работа не выполнена" aria-label="просрочено">!</span>` : ""}${warn[x.id] && !RO ? `<span class="st warn" title="${esc(warn[x.id])}">!</span>` : ""}<span class="dt">${trange(r)}</span></div>
+        <div class="gl">${RO || ui.view === "stages" ? "" : ins}<div class="c ck">${ck}</div><div class="c title"><span class="ttl ${x.title ? "" : "ph"}" title="${esc(x.title)}" ${RO ? "" : `data-edit="${x.id}"`}>${esc(x.title) || (isS ? "Название этапа" : "Название работы")}</span>${late ? `<span class="late-m" title="Просрочено: план закончился, работа не выполнена" aria-label="просрочено">!</span>` : ""}${warn[x.id] && !RO ? `<span class="st warn" title="${esc(warn[x.id])}">!</span>` : ""}<span class="dt">${trange(r)}</span></div>
           <div class="c who">${who}</div>${MONEY ? `<div class="c amt">${amt}</div>` : ""}${RO ? "" : `<div class="c lnk">${lnk}</div><div class="c del"><button class="ic del-b" data-delrow="${x.id}" data-pt="1" title="Удалить" aria-label="Удалить строку">🗑</button></div>`}</div>
         <div class="grt">${bar}</div></div>`;
     });

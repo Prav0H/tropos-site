@@ -1,7 +1,7 @@
 // Объекты: «Внедрение» (projects.kind = client) и «Проекты» (kind = dev). Участники и их галочки по 4 подразделам.
 // Те же правила проверяет база (sql/16_objects_security.sql: obj_can, task_can, pm_norm) — здесь только для кнопок на экране.
-import { sb, S, check } from "./db.js?v=20.2";
-import { can, isOwnerP } from "./access.js?v=20.2";
+import { sb, S, check } from "./db.js?v=20.3";
+import { can, isOwnerP } from "./access.js?v=20.3";
 
 export const KIND = {
   client: { title: "Внедрение", one: "Внедрение", path: "impl", res: "impl" },
