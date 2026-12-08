@@ -1,19 +1,19 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=21.1";
-import { esc, toast, runLeave } from "./ui.js?v=21.1";
-import * as V from "./views.js?v=21.1";
-import * as CRM from "./crm.js?v=21.1";
-import { tasksPage } from "./tasks.js?v=21.1";
-import { objectsPage, objectPage } from "./objects.js?v=21.1";
-import { settings } from "./settings.js?v=21.1";
-import { unreadMap, loadObjMeta } from "./objlib.js?v=21.1";
-import { ava } from "./people.js?v=21.1";
-import { offerNew } from "./offers.js?v=21.1";
-import { financePage } from "./finance.js?v=21.1";
-import { calendarPage, telegramDialog } from "./cal.js?v=21.1";
-import { dashboard } from "./dash.js?v=21.1";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=21.1";
-import { can, NAV_RES, NAV, navSee, applyUi, watchUi } from "./access.js?v=21.1";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=21.2";
+import { esc, toast, runLeave } from "./ui.js?v=21.2";
+import * as V from "./views.js?v=21.2";
+import * as CRM from "./crm.js?v=21.2";
+import { tasksPage } from "./tasks.js?v=21.2";
+import { objectsPage, objectPage } from "./objects.js?v=21.2";
+import { settings } from "./settings.js?v=21.2";
+import { unreadMap, loadObjMeta } from "./objlib.js?v=21.2";
+import { ava } from "./people.js?v=21.2";
+import { offerNew } from "./offers.js?v=21.2";
+import { financePage } from "./finance.js?v=21.2";
+import { calendarPage, telegramDialog } from "./cal.js?v=21.2";
+import { dashboard } from "./dash.js?v=21.2";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=21.2";
+import { can, NAV_RES, NAV, navSee, applyUi, watchUi } from "./access.js?v=21.2";
 
 export const APP_VERSION = "1.0.0";
 const app = document.getElementById("app");

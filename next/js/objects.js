@@ -1,18 +1,18 @@
 // «Внедрение» — доска этапов (клиенты и договоры) и «Проекты» — внутренние, списком.
 // Карточка объекта: График, Задачи, Чат, Финансы, Участники. Что видно — галочки участника (objlib.js; в базе — obj_can).
 // Менять объект, этапы и участников может только владелец; участник с галочкой «График: редактировать» — только график.
-import { sb, S, check } from "./db.js?v=21.1";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=21.1";
-import { today, nextWorkday, isWorkday, iso, addDays } from "./calendar.js?v=21.1";
-import { isOwnerP } from "./access.js?v=21.1";
-import { taskBoard } from "./tasks.js?v=21.1";
-import { gprEditor, gprEnd, gprSummary, leaves, planDates, mkS, mkW, syncStageDone } from "./gpr.js?v=21.1";
-import { KIND, PERM_GROUPS, PRESETS, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta } from "./objlib.js?v=21.1";
-import { ava, personOf, firstName } from "./people.js?v=21.1";
-import { dnd, justDragged } from "./drag.js?v=21.1";
-import { chatView } from "./chat.js?v=21.1";
-import { delRec } from "./del.js?v=21.1";
-import { applyTemplateDialog } from "./settings2.js?v=21.1";
+import { sb, S, check } from "./db.js?v=21.2";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=21.2";
+import { today, nextWorkday, isWorkday, iso, addDays } from "./calendar.js?v=21.2";
+import { isOwnerP } from "./access.js?v=21.2";
+import { taskBoard } from "./tasks.js?v=21.2";
+import { gprEditor, gprEnd, gprSummary, leaves, planDates, mkS, mkW, syncStageDone } from "./gpr.js?v=21.2";
+import { KIND, PERM_GROUPS, PRESETS, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta } from "./objlib.js?v=21.2";
+import { ava, personOf, firstName } from "./people.js?v=21.2";
+import { dnd, justDragged } from "./drag.js?v=21.2";
+import { chatView } from "./chat.js?v=21.2";
+import { delRec } from "./del.js?v=21.2";
+import { applyTemplateDialog } from "./settings2.js?v=21.2";
 
 const owner = () => isOwnerP();
 const clientLabel = (c) => (c ? `${c.kind === "ИП" ? "ИП" : c.kind || ""} ${c.name}`.trim() : "");

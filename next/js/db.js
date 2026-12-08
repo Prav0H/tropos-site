@@ -1,11 +1,11 @@
 // Подключение к базе и общая бизнес-логика.
-import { today, nextWorkday, addWorkdays, addMonths, dmyShort, setCalendar } from "./calendar.js?v=21.1";
-import { computeTranches, computeStages } from "./docs.js?v=21.1";
+import { today, nextWorkday, addWorkdays, addMonths, dmyShort, setCalendar } from "./calendar.js?v=21.2";
+import { computeTranches, computeStages } from "./docs.js?v=21.2";
 
 export const SB_URL = "https://evmqihsukrbasnoyaduv.supabase.co";
 export const SB_KEY = "sb_publishable_m0mzaiDkpVLo2rBEeKZhIQ_wDY0FM9W";
 // Связь с базой при перебоях сети (VPN переподключился, мобильный интернет): запрос не висит вечно.
-// Чтение — ждём до 10 с и при обрыве один раз повторяем; запись — до 20 с без повтора (чтобы не задвоить);
+// Чтение — ждём до 7 с и при обрыве один раз повторяем; запись — до 20 с без повтора (чтобы не задвоить);
 // файлы (storage) — как есть: большой файл по медленной сети может идти долго.
 const netErr = (text) => { const e = new Error(text); e.name = "Связь"; return e; };
 export async function netFetch(input, init = {}) {
@@ -13,7 +13,7 @@ export async function netFetch(input, init = {}) {
   if (/\/storage\/v1\//.test(url)) return fetch(input, init);
   const method = String(init.method || (typeof input === "object" && input.method) || "GET").toUpperCase();
   const read = method === "GET" || method === "HEAD" || /\/rest\/v1\/rpc\/obj_unread/.test(url);
-  const ms = read ? 10000 : 20000;
+  const ms = read ? 7000 : 20000;
   for (let tryN = 0; ; tryN++) {
     const ctl = new AbortController(), outer = init.signal;
     const onAbort = () => ctl.abort();
