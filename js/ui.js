@@ -1,12 +1,16 @@
 // Мелкие помощники интерфейса.
-import { fmtMoney } from "./words.js?v=19";
-import { dmy } from "./calendar.js?v=19";
+import { fmtMoney } from "./words.js?v=20";
+import { dmy } from "./calendar.js?v=20";
 
 export const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const rub = (n) => fmtMoney(n).replace(/,00$/, "") + " ₽";
 export const d = (s) => (s ? dmy(s) : "—");
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+/** Что сделать при уходе со страницы (отписаться от чата, снять обработчики). main.js вызывает runLeave() перед каждым переходом. */
+const LEAVE = [];
+export const onLeave = (fn) => LEAVE.push(fn);
+export const runLeave = () => { while (LEAVE.length) { try { LEAVE.pop()(); } catch (e) { console.error(e); } } };
 
 export function toast(text, err = false) {
   const r = document.getElementById("toastRoot");

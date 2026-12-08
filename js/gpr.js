@@ -2,11 +2,12 @@
 // растягивание срока, связи «после / вместе / с середины / на N-й день / свободно», связь на любую строку выше,
 // перетаскивание строк, плюсики «+ работа / + этап» на границах строк, «Отвязать все / Связать все», суммы ₽ или %.
 // Шкала — рабочие дни от даты начала проекта (выходные и праздники пропускаются).
-import { sb, check } from "./db.js?v=19";
-import { esc, rub, d, toast, confirmBox } from "./ui.js?v=19";
-import { today, nextWorkday, isWorkday } from "./calendar.js?v=19";
+// v20: режим «только просмотр» (readOnly), вид «Работы / Этапы», отметка «выполнено», просроченные работы красным,
+// дата начала в шапке (onStart), суммы — только тем, кому видны финансы (money).
+import { esc, rub, d, toast, confirmBox } from "./ui.js?v=20";
+import { today, nextWorkday, isWorkday } from "./calendar.js?v=20";
 
-const ROW_H = 38, LEFT_W = 560, HEAD_H = 46, PX = { day: 28, week: 9 };
+const ROW_H = 38, LEFT_W = 600, HEAD_H = 46, PX = { day: 28, week: 9 };
 const nid = () => "r" + Math.random().toString(36).slice(2, 9);
 const REL0 = () => ({ type: "after", days: 0, day: 1, dep: null });
 export const mkW = (title, dur, o = {}) => ({ id: nid(), title, dur, rel: o.rel || REL0(), amount: o.amount || { mode: "none", value: 0 }, done: false });
@@ -74,22 +75,48 @@ function stageAmount(st, total) {
   return { rub: r, pct: p, has, own: false };
 }
 
+/** Работы графика: работы этапов, а этап без работ сам считается работой. */
+export const leaves = (gpr) => ((gpr && gpr.stages) || []).flatMap((s) => ((s.works || []).length ? s.works.map((w) => ({ x: w, stage: s })) : [{ x: s, stage: s, solo: true }]));
+/** Плановые даты строк: { id: { s, e } } (рабочие дни). */
+export function planDates(gpr, start) {
+  const { res, total } = resolve(gpr), dates = workDates(start, Math.max(1, total));
+  const out = {};
+  Object.values(res).forEach((r) => (out[r.id] = { s: dates[Math.min(r.start, dates.length - 1)], e: dates[Math.min(dates.length - 1, Math.max(r.start, r.end - 1))] }));
+  return out;
+}
+/** Этап выполнен, когда выполнены все его работы. */
+export const syncStageDone = (gpr) => gpr.stages.forEach((s) => { if ((s.works || []).length) s.done = s.works.every((w) => w.done); });
+/** Сводка: всего работ, выполнено, просрочено (план закончился, а не выполнено). */
+export function gprSummary(gpr, start) {
+  if (!gpr || !gpr.stages || !gpr.stages.length) return { n: 0, done: 0, late: 0, end: null, cur: null };
+  const L = leaves(gpr), PD = planDates(gpr, start), td = today();
+  const late = L.filter((l) => !l.x.done && PD[l.x.id] && PD[l.x.id].e < td).length;
+  const cur = gpr.stages.find((s) => !s.done);
+  return { n: L.length, done: L.filter((l) => l.x.done).length, late, end: gprEnd(gpr, start), cur: cur ? cur.title : null };
+}
+
 /* ---------- редактор ---------- */
 let cleanup = null;
 /**
  * @param root  контейнер
- * @param opts  { gpr, start, total, onSave(gpr), extraButtons, people:[{id,name}] }
+ * @param opts  { gpr, start, total, onSave(gpr), onStart(date), extraButtons, people:[{id,name}], readOnly, money }
  */
 export function gprEditor(root, opts) {
   if (cleanup) cleanup();
   const T = opts.gpr && opts.gpr.stages ? opts.gpr : { stages: [] };
   T.stages.forEach((s) => { s.works = s.works || []; });
-  const ui = { scale: T.scale || "day", sel: null };
-  const totalSum = Number(opts.total) || 0;
+  const RO = !!opts.readOnly, MONEY = opts.money !== false, narrow = window.innerWidth < 700;
+  // ширина левой части: на телефоне — только галочка и название (ответственный — в подписи полосы)
+  const LW = RO ? (narrow ? 200 : MONEY ? 470 : 360) : narrow ? 230 : LEFT_W;
+  const pv = (() => { try { return localStorage.getItem("tr_gprview") || "works"; } catch (e) { return "works"; } })();
+  const ui = { scale: T.scale || (narrow ? "week" : "day"), sel: null, view: pv === "stages" ? "stages" : "works" };
+  const totalSum = MONEY ? Number(opts.total) || 0 : 0;
   const people = opts.people || [];
   const short = (n) => { const a = String(n || "").trim().split(/\s+/); return a.length > 1 ? `${a[0]} ${a[1][0]}.` : a[0]; };
+  const nameOf = (id) => { const p = people.find((x) => x.id === id); return p ? short(p.name) : ""; };
+  const firstOf = (id) => { const p = people.find((x) => x.id === id); if (!p) return ""; const a = String(p.name || "").trim().split(/\s+/); return a.length > 1 ? a[1] : a[0]; };
   let saveT = null;
-  const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { saveT = null; opts.onSave(JSON.parse(JSON.stringify({ ...T, scale: ui.scale }))); }, 500); };
+  const save = () => { if (RO) return; clearTimeout(saveT); saveT = setTimeout(() => { saveT = null; opts.onSave(JSON.parse(JSON.stringify({ ...T, scale: ui.scale }))); }, 500); };
 
   const flatRows = () => { const out = []; T.stages.forEach((s, si) => { out.push({ kind: "stage", ref: s, stage: s, si }); s.works.forEach((w, wi) => out.push({ kind: "work", ref: w, stage: s, si, wi })); }); return out; };
   const findRow = (id) => flatRows().find((r) => r.ref.id === id) || null;
@@ -111,10 +138,12 @@ export function gprEditor(root, opts) {
   };
 
   root.innerHTML = `<div class="gp-top"><div class="gp-stats" data-stats></div>
-      <div class="row" style="gap:6px"><div class="seg" data-scale><button data-s="day">Дни</button><button data-s="week">Недели</button></div>
-      <button class="btn sm" data-addstage>+ Этап</button><button class="btn sm" data-unlinkall title="Каждая строка остаётся на своём дне, но больше не двигается за предшественником">⛓ Отвязать все сроки</button><button class="btn sm" data-linkall title="Свободные строки привязываются к предшественнику по текущему положению, полосы не двигаются">🔗 Связать все</button>${opts.extraButtons || ""}</div></div>
-    <div class="gp-wrap" data-gw><div class="gp-body" data-gb></div></div>
-    <div class="small muted" style="margin-top:6px">Полосу тащите мышкой — сдвиг; правый край — срок; кружок справа — связать с другой строкой; правый клик — привязка и ответственный на весь этап. Строки слева перетаскиваются, «+ работа / + этап» — на границе строк.</div>
+      <div class="row gp-tools" style="gap:6px">${RO ? `<span class="small muted">Начало: <b>${d(opts.start)}</b></span>` : `<label class="gp-start small">Начало <input type="date" data-start value="${esc(opts.start || "")}" aria-label="Дата начала работ"></label>`}
+      <div class="seg sm" data-view role="group" aria-label="Что показывать"><button data-v="works" data-pt="1">Работы</button><button data-v="stages" data-pt="1">Этапы</button></div>
+      <div class="seg sm" data-scale role="group" aria-label="Шкала"><button data-s="day" data-pt="1">Дни</button><button data-s="week" data-pt="1">Недели</button></div>
+      ${RO ? "" : `<button class="btn sm" data-addstage>+ Этап</button><button class="btn sm" data-unlinkall data-pt="1" title="Каждая строка остаётся на своём дне, но больше не двигается за предшественником">⛓ Отвязать все</button><button class="btn sm" data-linkall data-pt="1" title="Свободные строки привязываются к предшественнику по текущему положению, полосы не двигаются">🔗 Связать все</button>${opts.extraButtons || ""}`}</div></div>
+    <div class="gp-wrap${RO ? " gp-ro" : ""}${MONEY ? "" : " gp-nomoney"}${narrow ? " gp-narrow" : ""}" data-gw><div class="gp-body" data-gb></div></div>
+    ${RO ? "" : `<div class="small muted gp-help">Полосу тащите мышкой — сдвиг; правый край — срок; кружок справа — связать с другой строкой; правый клик — привязка и ответственный на весь этап. Строки слева перетаскиваются, «+ работа / + этап» — на границе строк. Галочка слева — работа выполнена.</div>`}
     <div class="gp-menu" data-menu hidden></div>`;
   const gw = root.querySelector("[data-gw]"), body = root.querySelector("[data-gb]"), menu = root.querySelector("[data-menu]");
 
@@ -124,31 +153,39 @@ export function gprEditor(root, opts) {
     let sumRub = 0, sumPct = 0, any = false;
     T.stages.forEach((s) => { const a = stageAmount(s, totalSum); sumRub += a.rub; sumPct += a.pct; any = any || a.has; });
     const rows = flatRows(), leaf = rows.filter((x) => x.kind === "work" || !x.ref.works.length), noWho = leaf.filter((x) => !x.ref.who).length;
+    const sm = gprSummary(T, opts.start);
     let pc = "", pt = "—", ps = "суммы не заданы";
     if (any) { if (!totalSum) { pt = rub(sumRub); ps = "сумма по строкам"; } else if (Math.abs(sumPct - 100) < 0.05) { pc = "ok"; pt = "100 % ✓"; ps = "суммы по этапам сходятся с договором"; } else { pc = "warn"; pt = fmtP(sumPct); ps = sumPct < 100 ? `не хватает ${fmtP(100 - sumPct)}` : `перебор ${fmtP(sumPct - 100)}`; } }
     root.querySelector("[data-stats]").innerHTML = `<div><b>${daysText(r.total)}</b><span>${r.total ? d(dates[0]) + " — " + d(dates[r.total - 1]) : "срок"}</span></div>
-      <div><b>${totalSum ? rub(totalSum) : "—"}</b><span>${totalSum ? "сумма проекта" : "сумма не задана"}</span></div>
-      <div class="${pc}"><b>${pt}</b><span>${ps}</span></div><div class="${leaf.length && !noWho ? "ok" : noWho ? "warn" : ""}"><b>${leaf.length - noWho} / ${leaf.length}</b><span>${noWho ? "работ с ответственным" : "у всех работ есть ответственный"}</span></div>`;
-    root.querySelectorAll("[data-scale] button").forEach((b) => b.classList.toggle("on", b.dataset.s === ui.scale));
+      <div class="${sm.n && sm.done === sm.n ? "ok" : ""}"><b>${sm.done} / ${sm.n}</b><span>работ выполнено</span></div>
+      ${sm.late ? `<div class="bad"><b>${sm.late}</b><span>просрочено</span></div>` : ""}
+      ${MONEY && (totalSum || any) ? `<div class="${pc}"><b>${pt}</b><span>${ps}</span></div>` : ""}
+      ${RO ? "" : `<div class="${leaf.length && !noWho ? "ok" : noWho ? "warn" : ""}"><b>${leaf.length - noWho} / ${leaf.length}</b><span>${noWho ? "работ с ответственным" : "у всех есть ответственный"}</span></div>`}`;
+    root.querySelectorAll("[data-scale] button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.s === ui.scale));
+    root.querySelectorAll("[data-view] button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === ui.view));
   }
 
   function renderGrid() {
     const sl = gw.scrollLeft, st = gw.scrollTop;
     const { res, warn, total } = resolve(T);
     const pd = PX[ui.scale], days = Math.max(20, Math.ceil((total + 10) / 5) * 5), dates = workDates(opts.start, days);
-    body.style.cssText = `--rh:${ROW_H}px;--lw:${LEFT_W}px;--gw:${days * pd}px;--pd:${pd}px`;
-    const rows = flatRows();
+    body.style.cssText = `--rh:${ROW_H}px;--lw:${LW}px;--gw:${days * pd}px;--pd:${pd}px`;
+    const rows = ui.view === "stages" ? flatRows().filter((r) => r.kind === "stage") : flatRows();
+    const td = today(), endOf = (r) => dates[Math.max(r.start, r.end - 1)] || dates[dates.length - 1];
     // шкала: группы по календарным неделям
     let wk = "", dy = "", g = null;
     const wkKey = (s) => { const x = new Date(s); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toDateString(); };
     dates.forEach((s, i) => { const k = wkKey(s); if (!g || g.k !== k) { if (g) wk += `<div class="wk" style="width:${g.n * pd}px">${g.n * pd >= 34 ? d(g.s).slice(0, 5) : ""}</div>`; g = { k, s, n: 0 }; } g.n++; if (ui.scale === "day") dy += `<div class="dy${s === today() ? " now" : ""}" title="${d(s)}">${+s.slice(8)}</div>`; });
     if (g) wk += `<div class="wk" style="width:${g.n * pd}px">${g.n * pd >= 34 ? d(g.s).slice(0, 5) : ""}</div>`;
-    let h = `<div class="gr ghead"><div class="gl"><div class="c title">Этапы и работы</div><div class="c who">Ответственный</div><div class="c amt">Сумма</div><div class="c lnk"></div><div class="c del"></div></div><div class="grt"><div class="weeks">${wk}</div><div class="days">${dy}</div></div></div>`;
+    let h = `<div class="gr ghead"><div class="gl"><div class="c ck"></div><div class="c title">${ui.view === "stages" ? "Этапы" : "Этапы и работы"}</div><div class="c who">${RO ? "Кто" : "Ответственный"}</div>${MONEY ? `<div class="c amt">Сумма</div>` : ""}${RO ? "" : `<div class="c lnk"></div><div class="c del"></div>`}</div><div class="grt"><div class="weeks">${wk}</div><div class="days">${dy}</div></div></div>`;
     const trange = (r) => (r.dur ? `${d(dates[r.start] || "").slice(0, 5)}–${d(dates[r.end - 1] || "").slice(0, 5)}` : "");
     rows.forEach((row) => {
-      const r = res[row.ref.id], x = row.ref, isS = row.kind === "stage";
+      const r = res[row.ref.id], x = row.ref, isS = row.kind === "stage", leafRow = !isS || !x.works.length;
+      const late = !x.done && r.dur > 0 && endOf(r) < td && (leafRow || x.works.some((w) => !w.done && res[w.id] && endOf(res[w.id]) < td));
       let amt;
-      if (isS && worksHaveAmounts(x)) { const a = stageAmount(x, totalSum); amt = `<span class="calc-t">Σ ${a.rub ? rub(a.rub) : ""}${totalSum ? " · " + fmtP(a.pct) : ""}</span>`; }
+      if (!MONEY) amt = "";
+      else if (isS && worksHaveAmounts(x)) { const a = stageAmount(x, totalSum); amt = `<span class="calc-t">Σ ${a.rub ? rub(a.rub) : ""}${totalSum ? " · " + fmtP(a.pct) : ""}</span>`; }
+      else if (RO) { const a = amountOf(x.amount, totalSum); amt = a.has ? `<span class="calc-t">${rub(a.rub)}${totalSum ? " · " + fmtP(a.pct) : ""}</span>` : ""; }
       else if (x.amount.mode === "none") amt = `<button class="lnk-b amt-add" data-amtadd="${x.id}">+ сумма</button>`;
       else {
         const a = x.amount; let calc = "";
@@ -160,24 +197,27 @@ export function gprEditor(root, opts) {
       const lnk = canLink ? (x.rel.type === "free" ? `<button class="ic lnk-off" data-lnk="${x.id}" title="Срок свободный (день ${x.rel.day || 1}). Нажмите, чтобы привязать">⛓</button>` : `<button class="ic lnk-on" data-lnk="${x.id}" title="Срок привязан: ${esc(relText(row))}. Нажмите, чтобы отвязать">🔗</button>`) : "";
       const left = r.start * pd, width = Math.max(pd, r.dur * pd);
       const tip = `${isS ? "Этап" : "Работа"}: ${trange(r)}, ${daysText(r.dur)}. Начало: ${relText(row)}${x.done ? ". Выполнено" : ""}`;
-      const cls = `bar${isS ? " stagebar" : ""}${x.rel.type === "free" ? " free" : ""}${x.done ? " done" : ""}`;
-      const bar = isS && r.span
+      const cls = `bar${isS ? " stagebar" : ""}${x.rel.type === "free" ? " free" : ""}${x.done ? " done" : ""}${late ? " late" : ""}`;
+      const bar = RO ? `<div class="${cls}" data-bar="${x.id}" style="left:${left}px;width:${width}px" title="${esc(tip)}"><span class="lbl">${isS ? "" : esc(x.title) + " · "}${r.dur} д${narrow && !isS && x.who ? " · " + esc(firstOf(x.who)) : ""}</span></div>`
+        : isS && r.span
         ? `<div class="${cls}" data-bar="${x.id}" style="left:${left}px;width:${width}px" title="${esc(tip)}"><span class="lbl">${r.dur} д</span><span class="lk" data-lk="${x.id}"></span></div>`
-        : `<div class="${cls}" data-bar="${x.id}" style="left:${left}px;width:${width}px" title="${esc(tip)}"><span class="lbl">${isS ? "" : esc(x.title) + " · "}${r.dur} д</span><span class="rz" data-rz="${x.id}"></span><span class="lk" data-lk="${x.id}"></span></div>`;
+        : `<div class="${cls}" data-bar="${x.id}" style="left:${left}px;width:${width}px" title="${esc(tip)}"><span class="lbl">${isS ? "" : esc(x.title) + " · "}${r.dur} д${narrow && !isS && x.who ? " · " + esc(firstOf(x.who)) : ""}</span><span class="rz" data-rz="${x.id}"></span><span class="lk" data-lk="${x.id}"></span></div>`;
       const ins = isS
         ? `<div class="ins">${row.si > 0 ? `<button class="ib" data-insw="${T.stages[row.si - 1].id}:${T.stages[row.si - 1].works.length}">+ работа</button>` : ""}<button class="ib" data-inss="${row.si}">+ этап</button></div>`
         : `<div class="ins"><button class="ib" data-insw="${row.stage.id}:${row.wi}">+ работа</button></div>`;
-      h += `<div class="gr ${row.kind}${ui.sel === x.id ? " sel" : ""}${x.done ? " is-done" : ""}" data-row="${x.id}" data-kind="${row.kind}">
-        <div class="gl">${ins}<div class="c title"><span class="ttl ${x.title ? "" : "ph"}" data-edit="${x.id}">${esc(x.title) || (isS ? "Название этапа" : "Название работы")}</span>${warn[x.id] ? `<span class="st warn" title="${esc(warn[x.id])}">!</span>` : ""}<span class="dt">${trange(r)}</span></div>
-          <div class="c who">${isS && x.works.length ? "" : `<select data-f="who" data-id="${x.id}" class="${x.who ? "" : "none"}" title="Кто отвечает за работу"><option value="">— кто?</option>${people.map((p) => `<option value="${p.id}"${x.who === p.id ? " selected" : ""}>${esc(short(p.name))}</option>`).join("")}</select>`}</div>
-          <div class="c amt">${amt}</div><div class="c lnk">${lnk}</div><div class="c del"><button class="ic del-b" data-delrow="${x.id}" title="Удалить">🗑</button></div></div>
+      const nDone = isS ? x.works.filter((w) => w.done).length : 0;
+      const ck = leafRow ? `<input type="checkbox" data-f="done" data-id="${x.id}"${x.done ? " checked" : ""}${RO ? " disabled" : ""} aria-label="Выполнено: ${esc(x.title || "работа")}" title="${x.done ? "Выполнено" : "Отметить выполненной"}">` : `<span class="ck-n${nDone === x.works.length ? " ok" : ""}" title="Выполнено работ">${nDone}/${x.works.length}</span>`;
+      const who = isS && x.works.length ? "" : RO ? `<span class="who-t">${esc(nameOf(x.who))}</span>` : `<select data-f="who" data-id="${x.id}" class="${x.who ? "" : "none"}" title="Кто отвечает за работу" aria-label="Ответственный"><option value="">— кто?</option>${people.map((p) => `<option value="${p.id}"${x.who === p.id ? " selected" : ""}>${esc(short(p.name))}</option>`).join("")}</select>`;
+      h += `<div class="gr ${row.kind}${ui.sel === x.id ? " sel" : ""}${x.done ? " is-done" : ""}${late ? " is-late" : ""}" data-row="${x.id}" data-kind="${row.kind}">
+        <div class="gl">${RO || ui.view === "stages" ? "" : ins}<div class="c ck">${ck}</div><div class="c title"><span class="ttl ${x.title ? "" : "ph"}" title="${esc(x.title)}" ${RO ? "" : `data-edit="${x.id}"`}>${esc(x.title) || (isS ? "Название этапа" : "Название работы")}</span>${late ? `<span class="late-m" title="Просрочено: план закончился, работа не выполнена" aria-label="просрочено">!</span>` : ""}${warn[x.id] && !RO ? `<span class="st warn" title="${esc(warn[x.id])}">!</span>` : ""}<span class="dt">${trange(r)}</span></div>
+          <div class="c who">${who}</div>${MONEY ? `<div class="c amt">${amt}</div>` : ""}${RO ? "" : `<div class="c lnk">${lnk}</div><div class="c del"><button class="ic del-b" data-delrow="${x.id}" data-pt="1" title="Удалить" aria-label="Удалить строку">🗑</button></div>`}</div>
         <div class="grt">${bar}</div></div>`;
     });
-    if (rows.length) { const ls = T.stages[T.stages.length - 1]; h += `<div class="gr" style="height:14px"><div class="gl" style="border-bottom:0;cursor:default"><div class="ins last"><button class="ib" data-insw="${ls.id}:${ls.works.length}">+ работа</button><button class="ib" data-inss="${T.stages.length}">+ этап</button></div></div><div class="grt" style="border-bottom:0;background-image:none"></div></div>`; }
+    if (rows.length && !RO && ui.view !== "stages") { const ls = T.stages[T.stages.length - 1]; h += `<div class="gr" style="height:14px"><div class="gl" style="border-bottom:0;cursor:default"><div class="ins last"><button class="ib" data-insw="${ls.id}:${ls.works.length}">+ работа</button><button class="ib" data-inss="${T.stages.length}">+ этап</button></div></div><div class="grt" style="border-bottom:0;background-image:none"></div></div>`; }
     const ti = dates.indexOf(today());
-    if (ti >= 0) h += `<div class="todayline" style="left:${LEFT_W + ti * pd + pd / 2}px"></div>`;
-    h += `<div class="endline" style="left:${LEFT_W + total * pd}px"><span>конец: ${total ? d(dates[total - 1]) : ""}</span></div>`;
-    if (!rows.length) h = `<div class="empty" style="margin:20px">Графика пока нет. <button class="btn primary" data-addstage>+ Добавить первый этап</button></div>`;
+    if (ti >= 0) h += `<div class="todayline" style="left:${LW + ti * pd + pd / 2}px"></div>`;
+    h += `<div class="endline" style="left:${LW + total * pd}px"><span>конец: ${total ? d(dates[total - 1]) : ""}</span></div>`;
+    if (!rows.length) h = `<div class="empty" style="margin:20px">Графика пока нет.${RO ? "" : ` <button class="btn primary" data-addstage>+ Добавить первый этап</button>`}</div>`;
     body.innerHTML = h;
     if (rows.length) drawConnectors(res, rows, pd);
     gw.scrollLeft = sl; gw.scrollTop = st;
@@ -317,7 +357,7 @@ export function gprEditor(root, opts) {
   const hideTip = () => { const t = body.querySelector(".gp-tip"); if (t) t.remove(); };
   const dateAt = (i) => { const ds2 = workDates(opts.start, i + 1); return d(ds2[i]); };
   body.addEventListener("mousedown", (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || RO) return;
     const pd = PX[ui.scale];
     const lk = e.target.closest("[data-lk]");
     if (lk) { e.preventDefault(); const bar = lk.closest(".bar"); ds = { kind: "link", id: lk.dataset.lk, fromX: bar.offsetLeft + bar.offsetWidth + 6, fromY: bar.closest(".gr").offsetTop + ROW_H / 2, target: null }; gw.classList.add("linking"); return; }
@@ -334,7 +374,7 @@ export function gprEditor(root, opts) {
     else if (ds.kind === "resize") { const dur = Math.max(1, ds.dur0 + Math.round((e.clientX - ds.x0) / ds.pd)); ds.bar.style.width = dur * ds.pd + "px"; showTip(e, daysText(dur)); }
     else if (ds.kind === "link") {
       const br = body.getBoundingClientRect(), tmp = body.querySelector("[data-temp]");
-      if (tmp) { tmp.style.display = ""; tmp.setAttribute("d", `M${ds.fromX},${ds.fromY} L${e.clientX - br.left - LEFT_W},${e.clientY - br.top}`); }
+      if (tmp) { tmp.style.display = ""; tmp.setAttribute("d", `M${ds.fromX},${ds.fromY} L${e.clientX - br.left - LW},${e.clientY - br.top}`); }
       body.querySelectorAll(".bar.drag-target").forEach((b) => b.classList.remove("drag-target"));
       const el = document.elementFromPoint(e.clientX, e.clientY), row = el && el.closest("[data-row]");
       ds.target = row && row.dataset.row !== ds.id ? row.dataset.row : null;
@@ -363,9 +403,11 @@ export function gprEditor(root, opts) {
   document.addEventListener("mousemove", onMove); document.addEventListener("mouseup", onUp); document.addEventListener("click", onDocClick); document.addEventListener("keydown", onKey);
   cleanup = () => { document.removeEventListener("mousemove", onMove); document.removeEventListener("mouseup", onUp); document.removeEventListener("click", onDocClick); document.removeEventListener("keydown", onKey); };
 
-  body.addEventListener("contextmenu", (e) => { const b = e.target.closest("[data-bar]") || e.target.closest("[data-row]"); if (!b) return; e.preventDefault(); openMenu(b.dataset.bar || b.dataset.row, e); });
+  body.addEventListener("contextmenu", (e) => { if (RO) return; const b = e.target.closest("[data-bar]") || e.target.closest("[data-row]"); if (!b) return; e.preventDefault(); openMenu(b.dataset.bar || b.dataset.row, e); });
   body.addEventListener("change", (e) => {
+    if (RO) return;
     const el = e.target.closest("[data-f]"); if (!el) return; const x = getRef(el.dataset.id); if (!x) return;
+    if (el.dataset.f === "done") { x.done = el.checked; syncStageDone(T); if (opts.onDone) opts.onDone(x, el.checked); }
     if (el.dataset.f === "who") x.who = el.value || null;
     if (el.dataset.f === "amt") x.amount.value = Math.max(0, +el.value || 0);
     if (el.dataset.f === "amtmode") { x.amount.mode = el.value; if (el.value === "none") x.amount.value = 0; }
@@ -374,6 +416,8 @@ export function gprEditor(root, opts) {
   root.addEventListener("click", (e) => {
     const t = e.target;
     const sc = t.closest("[data-s]"); if (sc) { ui.scale = sc.dataset.s; renderStats(); renderGrid(); save(); return; }
+    const vw = t.closest("[data-v]"); if (vw) { ui.view = vw.dataset.v; try { localStorage.setItem("tr_gprview", ui.view); } catch (er) {} renderStats(); renderGrid(); return; }
+    if (RO) return;
     if (t.closest("[data-addstage]")) return addStage();
     if (t.closest("[data-unlinkall]")) return unlinkAll(flatRows());
     if (t.closest("[data-linkall]")) return linkAll(flatRows());
@@ -384,6 +428,8 @@ export function gprEditor(root, opts) {
     const is = t.closest("[data-inss]"); if (is) { const s = mkS("Новый этап", []); T.stages.splice(+is.dataset.inss, 0, s); render(); return startEdit(s.id); }
   });
 
+  const si = root.querySelector("[data-start]");
+  if (si) si.onchange = () => { if (!si.value) { si.value = opts.start || ""; return; } if (opts.onStart) opts.onStart(si.value, JSON.parse(JSON.stringify({ ...T, scale: ui.scale }))); };
   renderStats(); renderGrid();
   // flush — сохранить несохранённое сразу (перед переключением «План / Выполнение»)
   return { cancel: () => clearTimeout(saveT), flush: async () => { if (!saveT) return; clearTimeout(saveT); saveT = null; await opts.onSave(JSON.parse(JSON.stringify({ ...T, scale: ui.scale }))); } };

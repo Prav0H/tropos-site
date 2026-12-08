@@ -1,18 +1,18 @@
 // Настройки. Владелец: «Люди» (люди, вход, фото, доступы к разделам), «Компания» (реквизиты, прайс, договор и календарь),
 // «Рабочие настройки» (этапы внедрения, счета и статьи, шаблоны задач, воронки, резервная копия). У всех — «Моё меню».
-import { sb, S, check, loadRefs, isOwner } from "./db.js?v=20.3";
-import { esc, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=20.3";
-import { today, DEFAULT_HOLIDAYS } from "./calendar.js?v=20.3";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=20.3";
-import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=20.3";
-import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=20.3";
-import { nameCard, bindNameCard, menuCard, bindMenu } from "./me.js?v=20.3";
-import { templatesSettings } from "./settings2.js?v=20.3";
-import { finSetup } from "./finance.js?v=20.3";
-import { priceList } from "./offers.js?v=20.3";
-import { serviceForm, packageForm } from "./views.js?v=20.3";
-import { implStagesDialog } from "./objects.js?v=20.3";
-import { delRec } from "./del.js?v=20.3";
+import { sb, S, check, loadRefs, isOwner } from "./db.js?v=20";
+import { esc, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=20";
+import { today, DEFAULT_HOLIDAYS } from "./calendar.js?v=20";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=20";
+import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=20";
+import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=20";
+import { nameCard, bindNameCard, menuCard, bindMenu } from "./me.js?v=20";
+import { templatesSettings } from "./settings2.js?v=20";
+import { finSetup } from "./finance.js?v=20";
+import { priceList } from "./offers.js?v=20";
+import { serviceForm, packageForm } from "./views.js?v=20";
+import { implStagesDialog } from "./objects.js?v=20";
+import { delRec } from "./del.js?v=20";
 
 // старые адреса вкладок → новые
 const OLD = { access: ["people"], roles: ["people"], dirs: ["people"], price: ["company", "price"], docs: ["company", "docs"], finance: ["work", "finance"], templates: ["work", "templates"] };

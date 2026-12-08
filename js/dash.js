@@ -2,18 +2,18 @@
 // главный — «Задачи» (период день / неделя / даты, «Срочные», вкладки по источнику, мои / команда);
 // списки сделок и проектов — верх по срочным и сегодняшним задачам, однословные фильтры, «Ещё / Свернуть»;
 // финансы план / факт за день / неделю / месяц; лента событий. «Настроить стол»: перетаскивание, ширина, скрыть, добавить.
-import { sb, S, check, personName, autoAcceptActs } from "./db.js?v=19";
-import { esc, rub, d, $, $$, toast } from "./ui.js?v=19";
-import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=19";
-import { can, onlyOwn } from "./access.js?v=19";
-import { taskCanvas, taskForm } from "./tasks.js?v=19";
-import { leaves } from "./fact.js?v=19";
-import { dirOk, taskDir } from "./dirs.js?v=19";
+import { sb, S, check, personName, autoAcceptActs } from "./db.js?v=20";
+import { esc, rub, d, $, $$, toast } from "./ui.js?v=20";
+import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=20";
+import { can, onlyOwn } from "./access.js?v=20";
+import { taskCanvas, taskForm } from "./tasks.js?v=20";
+import { gprSummary } from "./gpr.js?v=20";
+import { ava } from "./people.js?v=20";
 
 const W = {
-  today: { title: "Задачи", desc: "Из сделок, проектов и развития", href: "#/tasks", w: 8, see: () => can("tasks", "see") },
+  today: { title: "Задачи", desc: "Из сделок, внедрения и проектов", href: "#/tasks", w: 8, see: () => can("tasks", "see") },
   deals: { title: "Сделки", desc: "С задачами, без задач, просроченные", href: "#/deals", w: 4, see: () => can("deals", "see") },
-  projects: { title: "Проекты", desc: "Сроки, приёмка, просрочка", href: "#/projects", w: 4, see: () => can("projects", "see") },
+  projects: { title: "Внедрение", desc: "Сроки и просрочка по клиентам", href: "#/impl", w: 4, see: () => can("impl", "see") },
   finance: { title: "Финансы", desc: "План и факт: день, неделя, месяц", href: "#/finance", w: 8, see: () => can("finance", "watchAll") },
   docs: { title: "Документы", desc: "Счета к оплате и акты на приёмке", href: "#/contracts/invoices", w: 4, see: () => can("docs", "see") || can("contracts", "see") },
   sales: { title: "План продаж", desc: "Договоры и сумма за месяц", href: "#/analytics", w: 4, see: () => can("analytics", "see") || can("contracts", "see") },
@@ -21,9 +21,9 @@ const W = {
   feed: { title: "Лента событий", desc: "Что произошло в компании", href: "", w: 8, see: () => can("deals", "see") || can("contracts", "see") },
 };
 const PRESETS = {
-  director: { name: "Руководитель", sub: "деньги, сделки, проекты", order: [["today", 8], ["deals", 4], ["finance", 8], ["projects", 4], ["feed", 8], ["docs", 4], ["sales", 4], ["requests", 4]] },
+  director: { name: "Руководитель", sub: "деньги, сделки, внедрение", order: [["today", 8], ["deals", 4], ["finance", 8], ["projects", 4], ["feed", 8], ["docs", 4], ["sales", 4], ["requests", 4]] },
   sales: { name: "Продажи", sub: "сделки и касания", order: [["today", 8], ["deals", 4], ["sales", 4], ["docs", 4], ["feed", 4]] },
-  pm: { name: "Проекты", sub: "работы, приёмка, запросы", order: [["today", 8], ["projects", 4], ["requests", 4], ["feed", 8]] },
+  pm: { name: "Внедрение", sub: "работы, задачи, запросы", order: [["today", 8], ["projects", 4], ["requests", 4], ["feed", 8]] },
 };
 const KEY = () => "tr_dash_v1_" + (S.profile && S.profile.person_id);
 const fresh = (p = "director") => ({ preset: p, lay: Object.keys(W).map((id) => { const o = PRESETS[p].order.find((x) => x[0] === id); return { id, w: o ? o[1] : W[id].w, on: !!o }; }).sort((a, b) => idx(p, a.id) - idx(p, b.id)), period: "day", from: today(), to: addDays(today(), 7), urgent: false, src: "all", scope: S.profile.role === "owner" ? "team" : "mine", f: { deals: "today", projects: "today" }, open: {}, fin: "week" });
@@ -37,7 +37,6 @@ const MON = ["января", "февраля", "марта", "апреля", "м
 const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return n + " " + (m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 10 || h >= 20) ? b : c); };
 const dueD = (t) => (t.due_at ? iso(new Date(t.due_at)) : null);
 const hhmm = (t) => { const x = new Date(t.due_at); return x.getHours() || x.getMinutes() ? x.toTimeString().slice(0, 5) : ""; };
-const initials = (s) => String(s || "?").trim().split(/\s+/).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
 
 export async function dashboard(main) {
   ST = ST || load();
@@ -45,9 +44,9 @@ export async function dashboard(main) {
   const q = (p) => p.then((r) => (r.error ? [] : r.data));
   let [tasks, deals, stages, projects, ops, invs, acts, reqs, cs, cls, dev, cev] = await Promise.all([
     q(sb.from("tasks").select("*").order("due_at", { ascending: true, nullsFirst: false })),
-    q(sb.from("deals").select("id,title,stage_id,pipeline_id,responsible,amount,created_at,fields,direction_id")),
+    q(sb.from("deals").select("id,title,stage_id,pipeline_id,responsible,amount,created_at,fields")),
     q(sb.from("stages").select("id,name,kind,color,pipeline_id")),
-    q(sb.from("projects").select("id,name,kind,status,responsible,end_date,start_date,gpr,direction_id")),
+    q(sb.from("projects").select("id,name,kind,status,end_date,start_date,gpr")),
     can("finance", "watchAll") ? q(sb.from("fin_ops").select("date,type,amount,planned,comment,category_id")) : [],
     q(sb.from("invoices").select("*").in("status", ["issued", "overdue"])),
     q(sb.from("acts").select("*").in("status", ["sent", "accepted_default"])),
@@ -57,10 +56,6 @@ export async function dashboard(main) {
     q(sb.from("deal_events").select("*").order("at", { ascending: false }).limit(30)),
     q(sb.from("contract_events").select("*").order("at", { ascending: false }).limit(30)),
   ]);
-  // выбранное направление: задачи (с учётом проекта/сделки), сделки, проекты
-  tasks = tasks.filter((t) => dirOk(taskDir(t, projects, deals)));
-  deals = deals.filter((x) => dirOk(x.direction_id));
-  projects = projects.filter((x) => dirOk(x.direction_id));
   const D = { tasks, deals, stages, projects, ops, invs, acts, reqs, cs, cls, dev, cev };
   const me = S.profile.person_id, t0 = today();
   const now = new Date();
@@ -69,12 +64,12 @@ export async function dashboard(main) {
 
   /* ---------- задачи ---------- */
   const srcOf = (t) => (t.deal_id ? "deal" : t.project_id ? ((projects.find((p) => p.id === t.project_id) || {}).kind === "dev" ? "dev" : "project") : "none");
-  const SRC = { deal: "Сделки", project: "Проекты", dev: "Развитие", none: "Без привязки" };
+  const SRC = { deal: "Сделки", project: "Внедрение", dev: "Проекты", none: "Без привязки" };
   const parent = (t) => (t.deal_id ? (deals.find((x) => x.id === t.deal_id) || {}).title : t.project_id ? (projects.find((x) => x.id === t.project_id) || {}).name : "") || "";
   const inScope = (t) => (ST.scope === "team" && !onlyOwn("tasks")) || t.assignee === me;
   const late = (t) => t.status !== "done" && t.due_at && new Date(t.due_at) < now;
   const range = () => (ST.period === "day" ? [t0, t0] : ST.period === "week" ? [t0, addDays(t0, 6)] : [ST.from, ST.to]);
-  const urgent = (t) => late(t) || dueD(t) === t0 || t.urgent || t.priority === "high";
+  const urgent = (t) => late(t) || dueD(t) === t0 || t.urgent;
   const taskRows = () => {
     const [a, b] = range();
     return tasks.filter((t) => inScope(t) && (t.status !== "done" ? (late(t) || (dueD(t) && dueD(t) >= a && dueD(t) <= b)) : t.done_at && iso(new Date(t.done_at)) >= a && iso(new Date(t.done_at)) <= b) && (!ST.urgent || urgent(t)));
@@ -85,8 +80,8 @@ export async function dashboard(main) {
     const groups = [["Просрочено", open.filter(late)], ...Object.entries(SRC).map(([k, l]) => [l, open.filter((t) => !late(t) && srcOf(t) === k)]), ["Выполнено", done]].filter((g) => g[1].length);
     const row = (t) => { const lt = late(t), dd = dueD(t); const when = !dd ? "без срока" : lt ? (dd === addDays(t0, -1) ? "вчера" : `${Math.max(1, Math.round((new Date(t0) - new Date(dd)) / 864e5))} дн. назад`) : dd === t0 ? hhmm(t) || "сегодня" : dd === addDays(t0, 1) ? "завтра" : `${+dd.slice(8)} ${MON[+dd.slice(5, 7) - 1]}`;
       return `<div class="wt${t.status === "done" ? " done" : ""}" data-task="${t.id}"><input type="checkbox" data-tdone="${t.id}"${t.status === "done" ? " checked" : ""} aria-label="Выполнено">
-        <div class="wt-m"><div class="wt-t">${t.priority === "high" && t.status !== "done" ? `<b class="wt-pr">!!</b> ` : ""}${esc(t.title)}</div>${parent(t) ? `<div class="wt-p">${esc(SRC[srcOf(t)])}: ${esc(parent(t))}</div>` : ""}</div>
-        <span class="wt-d${lt ? " over" : ""}">${esc(when)}</span><span class="tk-ava" title="${esc(personName(t.assignee))}">${esc(initials(personName(t.assignee)))}</span></div>`; };
+        <div class="wt-m"><div class="wt-t">${t.urgent && t.important && t.status !== "done" ? `<b class="wt-pr" title="Срочно Важно">!!</b> ` : ""}${esc(t.title)}</div>${parent(t) ? `<div class="wt-p">${esc(SRC[srcOf(t)])}: ${esc(parent(t))}</div>` : ""}</div>
+        <span class="wt-d${lt ? " over" : ""}">${esc(when)}</span>${t.assignee ? ava(t.assignee) : ""}</div>`; };
     const cnt = (k) => all.filter((t) => t.status !== "done" && (k === "all" || srcOf(t) === k)).length;
     const [a, b] = range();
     return `<div class="wtb">
@@ -117,10 +112,9 @@ export async function dashboard(main) {
     return listWidget("deals", items, FIL, (x) => `<a class="wl-r" href="#/deals/${x.pipeline_id}" data-deal="${x.id}"><i style="background:${esc(stOf(x.stage_id).color || "#999")}"></i><div class="wl-m"><b>${esc(x.title)}</b><span>${esc(stOf(x.stage_id).name || "")}${Number(x.amount) && can("dashboard", "money") ? " · " + rub(x.amount) : ""}</span></div>${badges(x._s)}</a>`);
   };
   const wProjects = () => {
-    const mine = projects; // какие проекты видны — решает база (sql/13_project_access.sql)
-    const items = mine.filter((p) => p.kind === "client" && !["done", "cancelled"].includes(p.status)).map((p) => { const L = leaves(p.gpr), wait = L.filter((l) => l.x.state === "done").length, ready = L.length ? Math.round((L.filter((l) => ["done", "accepted"].includes(l.x.state)).length / L.length) * 100) : 0; return { ...p, _s: tStat("project_id", p.id), wait, ready, lateEnd: p.end_date && p.end_date < t0 }; });
-    const FIL = [["today", "Сегодня", (x) => x._s.today > 0], ["over", "Просрочено", (x) => x._s.over > 0 || x.lateEnd], ["accept", "Приёмка", (x) => x.wait > 0], ["all", "Все", () => true]];
-    return listWidget("projects", items, FIL, (x) => `<a class="wl-r" href="#/projects/${x.id}${x.wait ? "/accept" : ""}"><i style="background:${x.lateEnd ? "var(--bad)" : x.status === "planned" ? "var(--orange)" : "var(--accent)"}"></i><div class="wl-m"><b>${esc(x.name)}</b><span>готово ${x.ready}%${x.end_date ? " · до " + d(x.end_date).slice(0, 5) : ""}${x.wait ? ` · <span style="color:var(--info)">ждут приёмки ${x.wait}</span>` : ""}</span></div>${badges(x._s)}</a>`);
+    const items = projects.filter((p) => p.kind === "client" && !["done", "cancelled"].includes(p.status)).map((p) => { const g = gprSummary(p.gpr, p.start_date || t0); return { ...p, _s: tStat("project_id", p.id), g, ready: g.n ? Math.round((g.done / g.n) * 100) : 0, lateEnd: g.late > 0 }; });
+    const FIL = [["today", "Сегодня", (x) => x._s.today > 0], ["over", "Просрочено", (x) => x._s.over > 0 || x.lateEnd], ["all", "Все", () => true]];
+    return listWidget("projects", items, FIL, (x) => `<a class="wl-r" href="#/impl/${x.id}"><i style="background:${x.lateEnd ? "var(--bad)" : "var(--accent)"}"></i><div class="wl-m"><b>${esc(x.name)}</b><span>${x.g.n ? `готово ${x.ready}%` : "графика нет"}${x.g.end ? " · до " + d(x.g.end).slice(0, 5) : ""}${x.g.late ? ` · <span style="color:var(--bad)">просрочено работ: ${x.g.late}</span>` : ""}</span></div>${badges(x._s)}</a>`);
   };
   const badges = (s) => `<span class="wl-b">${s.over ? `<em class="over">${s.over}</em>` : ""}${s.today ? `<em class="today">${s.today}</em>` : ""}${!s.all ? `<em class="idle">нет задач</em>` : ""}</span>`;
 
@@ -207,7 +201,7 @@ export async function dashboard(main) {
   $$("[data-f]", main).forEach((b) => (b.onclick = () => set(() => { const [k, v] = b.dataset.f.split(":"); ST.f[k] = v; ST.open[k] = false; })));
   $$("[data-more]", main).forEach((b) => (b.onclick = () => set(() => (ST.open[b.dataset.more] = !ST.open[b.dataset.more]))));
   $$("[data-fin]", main).forEach((b) => (b.onclick = () => set(() => (ST.fin = b.dataset.fin))));
-  const ta = $("[data-tadd]", main); if (ta) ta.onclick = () => taskForm({ assignee: me, due_at: new Date(`${t0}T18:00:00`).toISOString() }, re, projects);
+  const ta = $("[data-tadd]", main); if (ta) ta.onclick = () => taskForm({ assignee: me, urgent: true, important: true, due_at: new Date(`${t0}T18:00:00`).toISOString() }, re, {});
   $$("[data-tdone]", main).forEach((cb) => (cb.onclick = (e) => e.stopPropagation(), cb.onchange = async () => { const r = await sb.from("tasks").update({ status: cb.checked ? "done" : "todo", done_at: cb.checked ? new Date().toISOString() : null }).eq("id", cb.dataset.tdone); if (r.error) return toast(r.error.message, true); if (cb.checked) toast("Задача выполнена"); re(); }));
-  $$("[data-task]", main).forEach((el) => (el.onclick = (e) => { if (e.target.closest("input")) return; taskCanvas(tasks.find((t) => t.id === el.dataset.task), re, projects, deals); }));
+  $$("[data-task]", main).forEach((el) => (el.onclick = (e) => { if (e.target.closest("input")) return; taskCanvas(tasks.find((t) => t.id === el.dataset.task), re, { deals }); }));
 }

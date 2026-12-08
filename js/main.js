@@ -1,24 +1,24 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=19";
-import { esc, toast } from "./ui.js?v=19";
-import * as V from "./views.js?v=19";
-import * as CRM from "./crm.js?v=19";
-import { tasksPage } from "./tasks.js?v=19";
-import { projectsList, projectPage } from "./projects.js?v=19";
-import { offerNew } from "./offers.js?v=19";
-import { financePage } from "./finance.js?v=19";
-import { orgPage } from "./org.js?v=19";
-import { calendarPage, telegramDialog } from "./cal.js?v=19";
-import { dashboard } from "./dash.js?v=19";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=19";
-import { can, NAV_RES, NAV, navSee, applyUi, watchUi, myRole } from "./access.js?v=19";
-import { dirSwitch, setDir } from "./dirs.js?v=19";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=20";
+import { esc, toast, runLeave } from "./ui.js?v=20";
+import * as V from "./views.js?v=20";
+import * as CRM from "./crm.js?v=20";
+import { tasksPage } from "./tasks.js?v=20";
+import { objectsPage, objectPage } from "./objects.js?v=20";
+import { settings } from "./settings.js?v=20";
+import { unreadMap, loadObjMeta } from "./objlib.js?v=20";
+import { ava } from "./people.js?v=20";
+import { offerNew } from "./offers.js?v=20";
+import { financePage } from "./finance.js?v=20";
+import { calendarPage, telegramDialog } from "./cal.js?v=20";
+import { dashboard } from "./dash.js?v=20";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=20";
+import { can, NAV_RES, NAV, navSee, applyUi, watchUi } from "./access.js?v=20";
 
 export const APP_VERSION = "1.0.0";
 const app = document.getElementById("app");
 
 
-// что видно в меню: «Договоры» — если доступна хоть одна их вкладка, «Настройки» — настройки или прайс
 // значки меню (контурные, 24×24)
 const ICONS = {
   dashboard: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -26,17 +26,18 @@ const ICONS = {
   deals: '<path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/>',
   clients: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
   contracts: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
-  projects: '<rect x="3" y="4" width="10" height="4" rx="1.5"/><rect x="8" y="10" width="13" height="4" rx="1.5"/><rect x="5" y="16" width="9" height="4" rx="1.5"/>',
+  impl: '<rect x="3" y="4" width="10" height="4" rx="1.5"/><rect x="8" y="10" width="13" height="4" rx="1.5"/><rect x="5" y="16" width="9" height="4" rx="1.5"/>',
+  projects: '<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   finance: '<path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z"/><circle cx="16.5" cy="14.5" r=".8"/>',
-  dev: '<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   analytics: '<path d="M5 20V10M11 20V4M17 20v-7M2 20h20"/>',
   requests: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h3v3H8z"/>',
-  org: '<rect x="9" y="3" width="6" height="5" rx="1.2"/><rect x="2.5" y="16" width="6" height="5" rx="1.2"/><rect x="15.5" y="16" width="6" height="5" rx="1.2"/><path d="M12 8v4M5.5 16v-4h13v4"/>',
   settings: '<path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17" cy="18" r="2.2"/>',
 };
 const HUB_TAB = { offers: "offers", list: "contracts", invoices: "docs", acts: "docs" };
-const MOVED = { invoices: "#/contracts/invoices", acts: "#/contracts/acts", payouts: "#/finance/salary", price: "#/settings/price", catalog: "#/settings/price" };
+const MOVED = { invoices: "#/contracts/invoices", acts: "#/contracts/acts", payouts: "#/finance/salary", price: "#/settings/company/price", catalog: "#/settings/company/price", org: "#/settings/people" };
+// старые вкладки карточки проекта → новые
+const OBJ_TAB = { schedule: "gpr", money: "fin", members: "people", accept: "gpr", files: "chat", overview: "" };
 
 function loginView(msg = "") { return pinLogin(app, start, (m) => mailLogin(m || msg), msg); }
 function mailLogin(msg = "") {
@@ -73,15 +74,13 @@ function shell() {
   app.innerHTML = `<div class="shell">
     <aside class="side">
       <div class="logo">tropos <span class="pill"></span></div>
-      ${dirSwitch()}
-      ${nav.map(([k, l, h]) => (k === "sep" ? `<div class="nav-sep"></div>` : `<a class="nav" data-k="${k}" href="${h}"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ""}</svg>${l}</a>`)).join("")}
+      ${nav.map(([k, l, h]) => (k === "sep" ? `<div class="nav-sep"></div>` : `<a class="nav" data-k="${k}" href="${h}"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ""}</svg>${l}${k === "impl" || k === "projects" ? `<em class="nav-n" data-nn="${k}" hidden></em>` : ""}</a>`)).join("")}
       <div class="sp"></div>
-      <div class="me"><a href="#/me" class="me-link"><b>${esc(S.profile.name)}</b> · ${isOwner() ? "владелец" : esc((myRole() || {}).name || "сотрудник")}</a><br><a href="#/me" class="me-sm">Профиль</a> · <button id="tgcon">Telegram</button> · <button id="logout">Выйти</button></div>
+      <div class="me">${S.profile.person_id ? `<a href="#/me" class="me-ava">${ava(S.profile.person_id, "m")}</a>` : ""}<div><a href="#/me" class="me-link"><b>${esc(S.profile.name)}</b> · ${isOwner() ? "владелец" : "сотрудник"}</a><br><a href="#/me" class="me-sm">Профиль</a> · <button id="tgcon">Telegram</button> · <button id="logout">Выйти</button></div></div>
     </aside>
     <main id="main"></main>
   </div>`;
   document.getElementById("tgcon").onclick = telegramDialog;
-  const dsw = document.getElementById("dirsw"); if (dsw) dsw.onchange = () => { setDir(dsw.value); route(); };
   document.getElementById("logout").onclick = async () => { await sb.auth.signOut(); location.hash = "#/"; loginView(); };
 }
 
@@ -90,20 +89,23 @@ async function route() {
   const main = document.getElementById("main");
   if (!main) return;
   const h = location.hash.replace(/^#\/?/, "");
-  const [sec = "", id = "", sub = "", sub2 = ""] = h.split("/");
+  const [sec = "", id = "", sub = ""] = h.split("/");
   const key = sec || "dashboard";
+  runLeave(); // отписаться от чата и прочего с прошлого экрана
+  if (key === "dev") return location.replace(`#/projects${id ? "/" + id + (sub ? "/" + (OBJ_TAB[sub] ?? sub) : "") : ""}`);
+  if ((key === "impl" || key === "projects") && sub in OBJ_TAB) return location.replace(`#/${key}/${id}${OBJ_TAB[sub] ? "/" + OBJ_TAB[sub] : ""}`);
   // старые адреса разделов, которые переехали во вкладки
   if (MOVED[key] || (key === "offers" && id !== "new")) return location.replace(MOVED[key] || "#/contracts/offers");
   // «Документация»: КП, договоры, счета, акты; без вкладки в адресе — первая доступная
   const hubTab = key !== "contracts" ? "" : HUB_TAB[id] ? id : !id ? ["offers", "list", "invoices"].find((t) => can(HUB_TAB[t], "see")) || "offers" : "";
   const navKey = key === "pipelines" ? "deals" : key === "offers" ? "contracts" : key;
-  // раздел прав: вкладка «Договоров» — свой, вкладка «Прайс» в настройках — свой
-  const res = hubTab ? HUB_TAB[hubTab] : key === "settings" && id === "finance" ? "finance" : key === "settings" && (id === "price" || !can("settings", "see")) ? (can("price", "see") || id === "price" ? "price" : "finance") : NAV_RES[key];
+  // раздел прав: у вкладки «Документации» — свой; настройки открыты всем (у сотрудника там только «Моё меню»)
+  const res = hubTab ? HUB_TAB[hubTab] : NAV_RES[key];
   document.querySelectorAll(".side a.nav").forEach((a) => a.classList.toggle("on", a.dataset.k === navKey));
   const my = ++routeN; // если пока грузится раздел, человек ушёл в другой — старый не рисуем поверх
   const box = document.createElement("div"); box.innerHTML = `<div class="boot boot-late">Загрузка…</div>`; // надпись — только если раздел грузится дольше 0,3 с
   main.replaceChildren(box);
-  if (res && !can(res, "see")) { box.innerHTML = `<div class="empty">Нет доступа к разделу. Доступ выдаёт владелец в «Настройки → Доступы».</div>`; return; }
+  if (res && !can(res, "see")) { box.innerHTML = `<div class="empty">Нет доступа к разделу. Доступ выдаёт владелец в «Настройки → Люди».</div>`; return; }
   applyUi(res);
   try {
     if (key === "dashboard") await dashboard(box);
@@ -111,24 +113,38 @@ async function route() {
     else if (key === "contracts") id === "new" ? await V.wizard(box, sub) : id && !hubTab ? await V.contractCard(box, id) : await V.contractsHub(box, hubTab);
     else if (key === "finance") await financePage(box, id);
     else if (key === "requests") await V.requests(box);
-    else if (key === "org") await orgPage(box);
     else if (key === "me") await profilePage(box);
     else if (key === "calendar") await calendarPage(box, id);
     else if (key === "deals") await CRM.dealsPage(box, id);
     else if (key === "pipelines") await CRM.pipelinesSettings(box);
     else if (key === "analytics") await CRM.analytics(box);
-    else if (key === "tasks") await tasksPage(box, id || "all");
-    else if (key === "projects") id ? await projectPage(box, id, sub || "schedule", sub2) : await projectsList(box, "client");
-    else if (key === "dev") id ? await projectPage(box, id, sub || "schedule", sub2) : await projectsList(box, "dev");
+    else if (key === "tasks") await tasksPage(box);
+    else if (key === "impl") id ? await objectPage(box, "client", id, sub) : await objectsPage(box, "client");
+    else if (key === "projects") id ? await objectPage(box, "dev", id, sub) : await objectsPage(box, "dev");
     else if (key === "offers") await offerNew(box, sub);
-    else if (key === "settings") await V.settings(box, id || "company");
+    else if (key === "settings") await settings(box, id, sub);
     else box.innerHTML = `<div class="empty">Раздел не найден</div>`;
   } catch (e) {
     console.error(e);
     if (my === routeN) box.innerHTML = `<div class="empty">Не удалось загрузить раздел: ${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">Обновить страницу</button></div>`;
   }
   if (my === routeN) window.scrollTo(0, 0);
+  refreshBadges();
 }
+
+/* непрочитанные сообщения чатов — числа у «Внедрения» и «Проектов» в меню */
+let badgeT = 0;
+async function refreshBadges() {
+  if (Date.now() - badgeT < 3000) return; badgeT = Date.now();
+  try {
+    const [un, meta] = await Promise.all([unreadMap(), loadObjMeta()]);
+    const sum = { impl: 0, projects: 0 };
+    for (const [pid, n] of Object.entries(un)) { const o = meta.objects.find((x) => x.id === pid); if (o) sum[o.kind === "dev" ? "projects" : "impl"] += n; }
+    document.querySelectorAll("[data-nn]").forEach((em) => { const n = sum[em.dataset.nn] || 0; em.hidden = !n; em.textContent = n > 99 ? "99+" : n; em.title = n ? `Непрочитанных сообщений: ${n}` : ""; });
+  } catch (e) { /* значки — не главное */ }
+}
+window.addEventListener("tropos:unread", () => { badgeT = 0; refreshBadges(); });
+setInterval(() => { if (!document.hidden && document.getElementById("main")) refreshBadges(); }, 60000);
 
 // ожидание с пределом: не висеть на «Загрузке» вечно
 const limit = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);

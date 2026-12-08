@@ -1,17 +1,14 @@
 // Экраны программы.
-import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=19";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=19";
-import { today, workdaysUntil, addWorkdays, dmy, DEFAULT_HOLIDAYS } from "./calendar.js?v=19";
-import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=19";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=19";
-import { moneyWords } from "./words.js?v=19";
-import { getSel, setSel, priceList, offersPage } from "./offers.js?v=19";
-import { projectFromContract } from "./projects.js?v=19";
-import { can, NEW_PERSON_PERMS } from "./access.js?v=19";
-import { dirOk, dirOptions, dirDefault, dirTag } from "./dirs.js?v=19";
-import { rolesSettings, accessSettings, directionsSettings, templatesSettings } from "./settings2.js?v=19";
-import { finSetup } from "./finance.js?v=19";
-import { delBtn, delHead, delRec, filePaths } from "./del.js?v=19";
+import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=20";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=20";
+import { today, workdaysUntil, addWorkdays, dmy, DEFAULT_HOLIDAYS } from "./calendar.js?v=20";
+import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=20";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=20";
+import { moneyWords } from "./words.js?v=20";
+import { getSel, setSel, priceList, offersPage } from "./offers.js?v=20";
+import { projectFromContract } from "./objects.js?v=20";
+import { can } from "./access.js?v=20";
+import { delBtn, delHead, delRec, filePaths } from "./del.js?v=20";
 
 const clientLabel = (c) => (c ? partyShort(c) : "—");
 const monthKey = (s) => String(s || "").slice(0, 7);
@@ -89,9 +86,9 @@ export async function clients(main) {
   const cs = check(await sb.from("contracts").select("client_id,status,total"));
   const draw = (q) => {
     q = q.trim().toLowerCase();
-    const rows = list.filter((c) => dirOk(c.direction_id)).filter((c) => !q || [c.name, c.inn, c.contact_name, c.phone, c.email].join(" ").toLowerCase().includes(q));
+    const rows = list.filter((c) => !q || [c.name, c.inn, c.contact_name, c.phone, c.email].join(" ").toLowerCase().includes(q));
     $("#cl", main).innerHTML = rows.length ? `<div class="tw"><table class="t"><tr><th>Клиент</th><th>ИНН</th><th>Контакт</th><th>Телефон</th><th class="n">Договоров</th><th></th></tr>
-      ${rows.map((c) => `<tr class="click" data-href="#/clients/${c.id}"><td><b>${esc(clientLabel(c))}</b> ${dirTag(c.direction_id)}</td><td>${esc(c.inn)}</td><td>${esc(c.contact_name || c.signer_name)}</td><td class="nowrap">${esc(c.contact_phone || c.phone)}</td><td class="n">${cs.filter((x) => x.client_id === c.id).length}</td><td class="n">${delBtn("clients", `data-cdel="${c.id}"`)}</td></tr>`).join("")}</table></div>`
+      ${rows.map((c) => `<tr class="click" data-href="#/clients/${c.id}"><td><b>${esc(clientLabel(c))}</b></td><td>${esc(c.inn)}</td><td>${esc(c.contact_name || c.signer_name)}</td><td class="nowrap">${esc(c.contact_phone || c.phone)}</td><td class="n">${cs.filter((x) => x.client_id === c.id).length}</td><td class="n">${delBtn("clients", `data-cdel="${c.id}"`)}</td></tr>`).join("")}</table></div>`
       : `<div class="empty">${list.length ? "Ничего не найдено" : "Клиентов пока нет. Нажмите «+ Клиент»."}</div>`;
     bindHref(main);
     $$("[data-cdel]", main).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const c = list.find((x) => x.id === b.dataset.cdel); delClient(c, cs.filter((x) => x.client_id === c.id).length, () => clients(main)); }));
@@ -108,7 +105,6 @@ export function clientForm(c, onSaved) {
     <div class="row"><div class="grow">${field("ИНН", "inn", c.inn, { ph: "10 или 12 цифр" })}</div><button class="btn" type="button" data-dadata style="align-self:flex-end">Заполнить по ИНН</button></div>
     <div class="grid3">${field("Тип", "kind", c.kind, { options: ["ИП", "ООО", "другое"] })}${field("ОПФ полностью (для «другое»)", "opf", c.opf, { ph: "Акционерное общество" })}${field("КПП", "kpp", c.kpp)}</div>
     ${field("ФИО (для ИП) или название без кавычек (для организации)", "name", c.name, { req: true })}
-    ${field("Направление", "direction_id", dirDefault(c.id ? c.direction_id : undefined), { options: dirOptions() })}
     <div class="grid2">${field("ОГРН / ОГРНИП", "ogrn", c.ogrn)}${field("Действует на основании", "signer_basis", c.signer_basis, { ph: "листа записи ЕГРИП / Устава" })}</div>
     <div class="sec-t" style="margin:4px 0 -4px">Подписант (для организации)</div>
     <div class="grid2">${field("ФИО подписанта", "signer_name", c.signer_name)}${field("Должность", "signer_post", c.signer_post, { ph: "Генеральный директор" })}
@@ -143,7 +139,6 @@ export function clientForm(c, onSaved) {
         const v = formData(el);
         if (!v.name) return toast("Укажите ФИО или название", true);
         if (!v.signer_basis) v.signer_basis = v.kind === "ИП" ? "листа записи ЕГРИП" : "Устава";
-        v.direction_id = v.direction_id || null;
         busy(e.target, true, "Сохраняю…");
         try {
           const r = c.id ? await sb.from("clients").update(v).eq("id", c.id).select().single() : await sb.from("clients").insert(v).select().single();
@@ -160,9 +155,10 @@ function delClient(c, nContracts, done) {
 }
 export async function clientCard(main, id) {
   const c = check(await sb.from("clients").select("*").eq("id", id).single());
-  const [cs, reqs] = await Promise.all([
+  const [cs, reqs, objs] = await Promise.all([
     sb.from("contracts").select("*").eq("client_id", id).order("date", { ascending: false }),
     sb.from("vs_requests").select("*").eq("client_id", id).order("date", { ascending: false }),
+    sb.from("projects").select("id,name,kind,status").eq("client_id", id).order("created_at", { ascending: false }), // только те, что человеку видны
   ]).then((r) => r.map(check));
   const kv = (k, v) => (v ? `<div><div class="small muted">${k}</div><div>${esc(v)}</div></div>` : "");
   main.innerHTML = `
@@ -184,6 +180,7 @@ export async function clientCard(main, id) {
       <div class="stack">
         <div class="card"><div class="sec-t">Контакт для работы</div>${c.contact_name || c.contact_phone ? `<div>${esc(c.contact_name)}</div><div class="small muted">${esc([c.contact_phone, c.contact_email, c.contact_tz].filter(Boolean).join(" · "))}</div>` : `<div class="muted">Не указан</div>`}
           ${c.comment ? `<div class="small" style="margin-top:10px;white-space:pre-wrap">${esc(c.comment)}</div>` : ""}</div>
+        ${objs.length ? `<div class="card"><div class="sec-t">Внедрение</div><div class="stack" style="gap:6px">${objs.map((o) => `<div><a href="#/${o.kind === "dev" ? "projects" : "impl"}/${o.id}">${esc(o.name)}</a>${o.status === "done" ? ` <span class="st good">завершено</span>` : ""}</div>`).join("")}</div></div>` : ""}
         <div class="card"><div class="row between"><div class="sec-t" style="margin:0">Запросы в ВС</div><button class="btn sm" id="req">+ Запрос</button></div>
           ${reqs.length ? `<div class="stack" style="gap:8px;margin-top:10px">${reqs.map((r) => `<div>${pill("vs", r.status)} ${esc(r.summary)}<div class="small muted">${d(r.date)}${r.blocking ? " · блокирует" : ""}</div></div>`).join("")}</div>` : `<div class="muted" style="margin-top:10px">Нет</div>`}
         </div>
@@ -472,7 +469,7 @@ export async function contractCard(main, id) {
   main.innerHTML = `
     <div class="page-head"><div><a href="#/contracts/list" class="small">← Договоры</a><h1>Договор № ${esc(c.number)} ${pill("contract", c.status)}</h1>
       <div class="muted"><a href="#/clients/${client.id}">${esc(clientLabel(client))}</a> · ${esc(c.package_name || "индивидуальный")} · ${SCHEME_LABEL[c.scheme]} · от ${d(c.date)}</div></div>
-      <div class="row">${c.files && c.files.pdf ? `<button class="btn" data-dl="${esc(c.files.pdf)}" data-name="${esc(c.files.name)}.pdf">Договор PDF</button><button class="btn" data-dl="${esc(c.files.docx)}" data-name="${esc(c.files.name)}.docx">Договор Word</button>` : ""}<button class="btn primary" id="gen">${c.files && c.files.pdf ? "Пересобрать" : "Сформировать"} договор</button><button class="btn" id="proj">Проект и график</button>${delHead("contracts")}</div></div>
+      <div class="row">${c.files && c.files.pdf ? `<button class="btn" data-dl="${esc(c.files.pdf)}" data-name="${esc(c.files.name)}.pdf">Договор PDF</button><button class="btn" data-dl="${esc(c.files.docx)}" data-name="${esc(c.files.name)}.docx">Договор Word</button>` : ""}<button class="btn primary" id="gen">${c.files && c.files.pdf ? "Пересобрать" : "Сформировать"} договор</button><button class="btn" id="proj">Внедрение</button>${delHead("contracts")}</div></div>
     <div class="card"><div class="sec-t">Статус</div><div class="statusbar">${Object.entries(STATUS.contract).map(([k, [l]]) => `<button data-st="${k}" aria-current="${c.status === k}">${l}</button>`).join("")}</div></div>
     <div class="grid4" style="margin-top:14px">
       <div class="card kpi"><div class="small muted">Сумма договора</div><div class="v">${rub(c.total)}</div><div class="s">${Number(c.discount_pct) ? `скидка ${num(c.discount_pct)}% от ${rub(c.price)}` : "без скидки"}</div></div>
@@ -506,7 +503,7 @@ export async function contractCard(main, id) {
 
   // события
   linkify(main);
-  $("#proj", main).onclick = async (e) => { busy(e.target, true, "…"); try { const p = await projectFromContract(c, client); location.hash = `#/projects/${p.id}/schedule`; } catch (err) { toast(err.message, true); busy(e.target, false); } };
+  $("#proj", main).onclick = async (e) => { busy(e.target, true, "…"); try { const p = await projectFromContract(c, client); location.hash = `#/impl/${p.id}/gpr`; } catch (err) { toast(err.message, true); busy(e.target, false); } };
   $("#gen", main).onclick = async (e) => { busy(e.target, true, "Собираю…"); try { await generateContractDocs(c, client, true); toast("Файлы договора сформированы"); reload(); } catch (err) { toast(err.message, true); busy(e.target, false); } };
   $$("[data-st]", main).forEach((b) => (b.onclick = async () => {
     const st = b.dataset.st; if (st === c.status) return;
@@ -584,7 +581,7 @@ function paymentForm(c, invs, inv, done) {
       busy(e.target, true, "…");
       try {
         const upd = await addPayment(c, v);
-        if (!c.first_paid_at) { try { const cl = check(await sb.from("clients").select("*").eq("id", c.client_id).single()); await projectFromContract({ ...c, ...upd }, cl); toast("Оплата сохранена, создан проект с графиком работ"); } catch (e2) { toast("Оплата сохранена"); } }
+        if (!c.first_paid_at) { try { const cl = check(await sb.from("clients").select("*").eq("id", c.client_id).single()); await projectFromContract({ ...c, ...upd }, cl); toast("Оплата сохранена, создано внедрение с графиком работ"); } catch (e2) { toast("Оплата сохранена"); } }
         else toast("Оплата сохранена");
         close(); done();
       } catch (err) { toast(err.message, true); busy(e.target, false); }
@@ -816,76 +813,6 @@ export function packageForm(p, done) {
         try { check(p.id ? await sb.from("packages").update(v).eq("id", p.id) : await sb.from("packages").insert(v)); close(); toast("Сохранено"); done(); } catch (e) { toast(e.message, true); }
       };
       const dl = el.querySelector("#pkdel"); if (dl) dl.onclick = () => delRec({ table: "packages", id: p.id, what: `пакет «${p.name}»`, fkHint: "По пакету уже есть договоры или КП — снимите галочку «Активен», чтобы скрыть его.", done: async () => { close(); await loadRefs(); done(); } });
-    },
-  });
-}
-
-/* ====================== НАСТРОЙКИ ====================== */
-export async function settings(main, tab = "company") {
-  await loadRefs();
-  const st = S.settings, e = st.executor || {}, o = st.options || {};
-  const tpl = (st.templates && st.templates.contract) || CONTRACT_TEMPLATE;
-  const hol = st.holidays && Object.keys(st.holidays).length ? st.holidays : DEFAULT_HOLIDAYS;
-  const TABS = [["company", "Компания"], ["people", "Люди"], ["access", "Доступы"], ["dirs", "Направления"], ["roles", "Должности"], ["price", "Прайс"], ["finance", "Счета и статьи"], ["templates", "Шаблоны задач"], ["docs", "Договор и календарь"]].filter(([k]) => (k === "price" ? can("price", "see") : k === "finance" ? can("finance", "edit") : can("settings", "see")));
-  if (!TABS.some((x) => x[0] === tab)) tab = TABS[0][0];
-  const head = `<div class="page-head"><h1>Настройки</h1></div><div class="set-tabs">${TABS.map(([k, l]) => `<a href="#/settings/${k}" class="${tab === k ? "on" : ""}">${l}</a>`).join("")}</div>`;
-  if (tab === "roles") { main.innerHTML = head + `<div id="sb"></div>`; return rolesSettings($("#sb", main)); }
-  if (tab === "access") { main.innerHTML = head + `<div id="sb"></div>`; return accessSettings($("#sb", main)); }
-  if (tab === "dirs") { main.innerHTML = head + `<div id="sb"></div>`; return directionsSettings($("#sb", main)); }
-  if (tab === "price") { main.innerHTML = head + `<div id="sb" class="hub-sub"></div>`; return priceList($("#sb", main), { serviceForm, packageForm }); }
-  if (tab === "finance") { main.innerHTML = head + `<div id="sb"></div>`; return finSetup($("#sb", main)); }
-  if (tab === "templates") { main.innerHTML = head + `<div id="sb"></div>`; return templatesSettings($("#sb", main), main); }
-  const company = `<div class="card" id="ex"><div class="sec-t">Реквизиты исполнителя</div>
-      <div class="grid2">${field("ФИО", "full_name", e.full_name)}${field("ИНН", "inn", e.inn)}${field("ОГРНИП", "ogrnip", e.ogrnip)}${field("Основание", "basis", e.basis)}</div>
-      <div class="grid2">${field("Юридический адрес", "legal_address", e.legal_address)}${field("Почтовый адрес", "postal_address", e.postal_address)}</div>
-      <div class="grid4">${field("Расчётный счёт", "account", e.account)}${field("Банк", "bank", e.bank)}${field("БИК", "bik", e.bik)}${field("Корр. счёт", "corr_account", e.corr_account)}</div>
-      <div class="grid4">${field("Телефон", "phone", e.phone)}${field("E-mail", "email", e.email)}${field("Сайт", "site", e.site)}${field("Город договоров", "city", e.city)}</div>
-      ${field("Суд для споров (в предложном падеже)", "court", e.court)}${field("Налоговый режим — текст для документов", "tax_text", e.tax_text)}
-      <button class="btn primary" id="saveex" style="margin-top:10px">Сохранить реквизиты</button></div>
-    <div class="card" id="op"><div class="sec-t">Сроки и ключи</div>
-      <div class="grid4">${field("Приёмка акта, раб. дней", "acceptance_days", o.acceptance_days || 5, { type: "number" })}${field("Предоплата, раб. дней", "prepay_days", o.prepay_days || 3, { type: "number" })}${field("Срок оплаты счёта, раб. дней", "invoice_due_days", o.invoice_due_days || 3, { type: "number" })}${field("Ключ DaData (API-ключ)", "dadata_key", st.dadata_key, { hint: "для «Заполнить по ИНН»: dadata.ru → Профиль → API-ключ" })}</div>
-      <button class="btn primary" id="saveop" style="margin-top:10px">Сохранить</button></div>
-    <div class="card" id="sh"><div class="sec-t">Доли по умолчанию для новых договоров</div>
-      <div class="tw"><table class="t">${(st.shares || []).map((s, i) => `<tr><td>${esc(s.label)}</td><td style="width:120px"><input type="number" step="0.5" data-sh="${i}" value="${s.pct}"></td></tr>`).join("")}</table></div>
-      <button class="btn primary" id="savesh" style="margin-top:10px">Сохранить доли</button></div>`;
-  const people = `<div class="card"><div class="sec-t">Люди и доступ</div>
-      <div class="tw"><table class="t"><tr><th>Человек</th><th>Должность</th><th>ИНН</th><th>Вход в программу</th></tr>${S.people.map((p) => { const pr = S.profiles.find((x) => x.person_id === p.id), rl = S.roles.find((r) => r.id === p.role_id); return `<tr class="click" data-pp="${p.id}"><td>${esc(p.name)}</td><td>${rl ? esc(rl.name) : `<span class="muted">—</span>`}</td><td>${esc(p.inn)}</td><td>${pr ? `${esc(pr.name)} · ${pr.role === "owner" ? "владелец" : "сотрудник"}` : `<span class="muted">нет</span>`}</td></tr>`; }).join("")}</table></div>
-      <div class="row" style="margin-top:10px"><button class="btn" id="addpp">+ Человек</button><span class="small muted">Новый вход в программу создаёт разработчик (Claude) — напишите, кому и на какую почту. Что человек видит — вкладка «Доступы»; владелец видит всё.</span></div></div>`;
-  const docs = `<div class="card"><div class="sec-t">Шаблон договора</div>
-      <p class="small muted" style="margin-top:0">Разметка: «# » заголовок, «^ » подзаголовок, «= » раздел, «&lt;&gt; слева || справа». Блоки {{intro}}, {{services}}, {{stages}}, {{payment}}, {{requisites}} собираются автоматически. Переменные: {number}, {date_text}, {city}, {total_words}, {tax_text}, {months_work_text}, {support_sentence}, {acceptance_days_text}, {court}. Жирный — **текст**.</p>
-      <textarea id="tpl" rows="18" style="font:12.5px/1.45 ui-monospace,Consolas,monospace">${esc(tpl)}</textarea>
-      <div class="row" style="margin-top:10px"><button class="btn primary" id="savetpl">Сохранить шаблон</button><button class="btn" id="resettpl">Вернуть исходный</button><span class="small muted">Версия: ${esc((st.templates && st.templates.version) || CONTRACT_TEMPLATE_VERSION)}</span></div></div>
-    <div class="card"><div class="sec-t">Праздники (производственный календарь)</div>
-      <p class="small muted" style="margin-top:0">Нерабочие дни, кроме суббот и воскресений, по годам. 2027 год — проверьте, когда выйдет постановление о переносах.</p>
-      <textarea id="hol" rows="6" style="font:12.5px ui-monospace,Consolas,monospace">${esc(JSON.stringify(hol, null, 1))}</textarea>
-      <button class="btn primary" id="savehol" style="margin-top:10px">Сохранить календарь</button></div>`;
-  main.innerHTML = head + (tab === "people" ? people : tab === "docs" ? docs : company);
-  const on = (sel, fn) => { const el = $(sel, main); if (el) el.onclick = fn; };
-  const save = async (patch, msg = "Сохранено") => { try { check(await sb.from("settings").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", 1)); await loadRefs(); toast(msg); } catch (err) { toast(err.message, true); } };
-  on("#saveex", () => { const v = formData($("#ex", main)); save({ executor: { ...e, ...v, short_name: "ИП " + v.full_name } }); });
-  on("#saveop", () => { const v = formData($("#op", main)); const key = v.dadata_key; delete v.dadata_key; save({ options: { ...o, ...v }, dadata_key: key }); });
-  on("#savesh", () => { const sh = (st.shares || []).map((s, i) => ({ ...s, pct: Number($(`[data-sh="${i}"]`, main).value) || 0 })); const sum = sh.reduce((a, s) => a + s.pct, 0); if (sum !== 100) return toast(`Сумма долей ${sum}%, нужно 100%`, true); save({ shares: sh }); });
-  on("#savetpl", () => save({ templates: { ...(st.templates || {}), contract: $("#tpl", main).value, version: "custom-" + today() } }, "Шаблон сохранён"));
-  on("#resettpl", async () => { if (await confirmBox("Вернуть исходный текст договора? Ваши правки шаблона пропадут.", "Вернуть")) { await save({ templates: {} }, "Возвращён исходный шаблон"); settings(main, "docs"); } });
-  on("#savehol", () => { try { const j = JSON.parse($("#hol", main).value); save({ holidays: j }, "Календарь сохранён"); } catch { toast("Ошибка в формате календаря", true); } });
-  $$("[data-pp]", main).forEach((tr) => (tr.onclick = () => personForm(S.people.find((p) => p.id === tr.dataset.pp), () => settings(main, "people"))));
-  on("#addpp", () => personForm({ status: "selfemployed", active: true }, () => settings(main, "people")));
-}
-async function personForm(p, done) {
-  const pinRow = p.id && isOwner() ? (await sb.from("pins").select("pin").eq("person_id", p.id).maybeSingle()).data : null;
-  modal({
-    title: p.id ? p.name : "Новый человек",
-    body: `${field("ФИО", "name", p.name, { req: true })}${field("Должность", "role_id", p.role_id || "", { options: [["", "— без должности —"], ...S.roles.map((r) => [r.id, r.name])], hint: "Просто подпись: нужна оргсхеме и шаблонам задач. Что человек видит — «Настройки → Доступы»" })}${field("ИНН (для выплат самозанятому)", "inn", p.inn)}<label class="chk"><input type="checkbox" name="active"${p.active !== false ? " checked" : ""}> Активен</label><label class="chk" style="margin-top:6px"><input type="checkbox" name="takes_leads"${p.takes_leads ? " checked" : ""}> Получает новые заявки и встречи (в Telegram, «кто первый взял»)</label>${isOwner() && p.id && S.profiles.some((x) => x.person_id === p.id) ? field("Код для входа (4 цифры)", "pin", pinRow ? pinRow.pin : "", { attrs: 'inputmode="numeric" maxlength="4"', hint: "Человек выбирает себя на экране входа и вводит этот код. Пусто — вход только по почте." }) : ""}`,
-    footer: `${p.id ? delHead("settings", "ppdel") : ""}<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok>Сохранить</button>`,
-    onMount: (el, close) => {
-      const dl = el.querySelector("#ppdel"); if (dl) dl.onclick = () => delRec({ table: "people", id: p.id, what: `«${p.name}»`, fkHint: "У человека есть задачи, сделки, доли или выплаты — снимите галочку «Работает», чтобы скрыть его из списков.", done: async () => { close(); await loadRefs(); done(); } });
-      el.querySelector("[data-ok]").onclick = async () => {
-      const v = formData(el); if (!v.name) return toast("Укажите ФИО", true); v.role_id = v.role_id || null;
-      const pin = "pin" in v ? String(v.pin || "").trim() : null; delete v.pin;
-      if (pin && !/^\d{4}$/.test(pin)) return toast("Код — ровно 4 цифры", true);
-      if (pin !== null && p.id) { const r = pin ? await sb.from("pins").upsert({ person_id: p.id, pin, failed: 0, locked_until: null }) : await sb.from("pins").delete().eq("person_id", p.id); if (r.error) return toast(r.error.message, true); }
-      try { check(p.id ? await sb.from("people").update(v).eq("id", p.id) : await sb.from("people").insert({ ...v, permissions: NEW_PERSON_PERMS })); await loadRefs(); close(); done(); } catch (e) { toast(e.message, true); }
-    };
     },
   });
 }

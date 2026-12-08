@@ -1,9 +1,10 @@
 // Вход по 4-значному коду и личной ссылке; «Профиль» — код, Telegram, уведомления, ссылки для входа. Доступен всем.
-import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=19";
-import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=19";
-import { iso } from "./calendar.js?v=19";
-import { telegramDialog } from "./cal.js?v=19";
-import { NAV, navSee } from "./access.js?v=19";
+import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=20";
+import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=20";
+import { iso } from "./calendar.js?v=20";
+import { telegramDialog } from "./cal.js?v=20";
+import { NAV, navSee } from "./access.js?v=20";
+import { avaRaw, pickAvatar, saveCard } from "./people.js?v=20";
 
 const FN = SB_URL + "/functions/v1/tg";
 const BASE = location.origin + location.pathname;
@@ -69,15 +70,30 @@ const NOTIFY = [["task", "Новая задача мне", "Когда вам с
 const randomToken = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
 const sha = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))), (b) => b.toString(16).padStart(2, "0")).join("");
 
+/** Имя и фото: каждый меняет своё сам (функция set_my_card в базе). Без фото везде показывается имя. */
+export function nameCard(me) {
+  return `<div class="card" id="mycard"><div class="sec-t">Имя и фото</div>
+    <div class="row" style="gap:14px;align-items:center;flex-wrap:nowrap"><button class="ava-pick" data-ava title="Сменить фото" aria-label="Сменить фото">${avaRaw(me.name, me.avatar, "l")}</button>
+      <div class="grow" style="min-width:0"><label class="f">Фамилия и имя<input data-myname value="${esc(me.name)}" maxlength="80" autocomplete="name"></label>
+        <div class="row" style="gap:6px;margin-top:8px"><button class="btn primary sm" data-savename>Сохранить имя</button>${me.avatar ? `<button class="btn sm ghost" data-noava>Убрать фото</button>` : ""}</div></div></div>
+    <p class="small muted" style="margin:8px 0 0">Фото — квадратная картинка, программа сама уменьшит её. Без фото вместо него показывается имя.</p></div>`;
+}
+export function bindNameCard(main, me, re) {
+  const save = async (name, avatar, msg) => { try { await saveCard(me.id, name, avatar); toast(msg); window.dispatchEvent(new Event("tropos:menu")); } catch (e) { toast(e.message, true); } };
+  $("[data-ava]", main).onclick = async () => { const a = await pickAvatar(); if (a) await save(me.name, a, "Фото обновлено"); };
+  $("[data-savename]", main).onclick = () => { const n = $("[data-myname]", main).value.trim(); if (!n) return toast("Введите имя", true); save(n, me.avatar, "Имя сохранено"); };
+  const na = $("[data-noava]", main); if (na) na.onclick = () => save(me.name, "", "Фото убрано");
+}
+
 /** «Моё меню»: каждый сам скрывает ненужные разделы. Доступ не меняется — раздел можно вернуть. */
-function menuCard() {
+export function menuCard() {
   const hidden = new Set(S.profile.menu_hidden || []);
   const items = NAV.filter((n) => n[0] !== "sep" && navSee(n[0]));
   return `<div class="card" id="mymenu"><div class="sec-t">Моё меню</div>
     <p class="small muted" style="margin-top:0">Выключите разделы, которые сейчас не нужны, — они пропадут из меню. Доступ сохранится: включите обратно в любой момент.</p>
     <div class="stack" style="gap:8px">${items.map(([k, l]) => `<label class="ntf"><input type="checkbox" data-mn="${k}"${hidden.has(k) ? "" : " checked"}><span class="wsw-i"></span><span><b>${l}</b></span></label>`).join("")}</div></div>`;
 }
-function bindMenu(main) {
+export function bindMenu(main) {
   $$("[data-mn]", main).forEach((cb) => (cb.onchange = async () => {
     const hidden = new Set(S.profile.menu_hidden || []);
     if (cb.checked) hidden.delete(cb.dataset.mn); else hidden.add(cb.dataset.mn);
@@ -93,12 +109,13 @@ function bindMenu(main) {
 export async function profilePage(main) {
   await loadRefs();
   const me = S.people.find((p) => p.id === S.profile.person_id);
-  if (!me) { main.innerHTML = `<div class="page-head"><h1>Профиль</h1></div><div class="cols"><div class="stack"><div class="note">Ваш вход не связан с человеком в «Настройки → Люди». Напишите владельцу.</div>${menuCard()}</div></div>`; bindMenu(main); return; }
+  if (!me) { main.innerHTML = `<div class="page-head"><h1>Профиль</h1></div><div class="cols"><div class="stack"><div class="note">Ваш вход не связан с человеком в «Настройки → Люди». Напишите владельцу.</div></div></div>`; return; }
   const [pin, links, tg] = await Promise.all([sb.from("pins").select("pin").eq("person_id", me.id).maybeSingle(), sb.from("login_links").select("*").eq("person_id", me.id).order("created_at"), sb.from("tg_links").select("*").eq("person_id", me.id).maybeSingle()]);
   const N = { task: true, done: true, lead: true, meeting: true, remind: true, digest: true, ...(me.notify || {}) };
   const re = () => profilePage(main);
-  main.innerHTML = `<div class="page-head"><div><h1>Профиль</h1><div class="small muted" style="margin-top:4px">${esc(me.name)} · вход, уведомления, Telegram</div></div></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Профиль</h1><div class="small muted" style="margin-top:4px">${esc(me.name)} · вход, уведомления, Telegram. Меню под себя — <a href="#/settings/mine">Настройки → Моё меню</a></div></div></div>
     <div class="cols"><div class="stack">
+      ${nameCard(me)}
       <div class="card"><div class="sec-t">Уведомления в Telegram</div>
         ${tg.data ? "" : `<div class="note" style="margin-bottom:10px">Telegram не подключён — уведомлений не будет. <button class="btn sm" id="tgc">Подключить</button></div>`}
         <div class="stack" style="gap:10px">${NOTIFY.map(([k, l, h]) => `<label class="ntf"><input type="checkbox" data-n="${k}"${N[k] !== false ? " checked" : ""}><span class="wsw-i"></span><span><b>${l}</b><small>${h}</small></span></label>`).join("")}</div>
@@ -110,13 +127,12 @@ export async function profilePage(main) {
       <div class="card"><div class="sec-t">Код для входа</div>
         <div class="pin-show">${pin.data ? `<b data-pin>••••</b><button class="btn sm ghost" id="sp">Показать</button>` : `<span class="muted">не задан</span>`}</div>
         <div class="row" style="margin-top:10px"><input id="np" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="Новый код" style="width:130px;letter-spacing:.3em;text-align:center"><button class="btn primary" id="sv">Сменить код</button></div>
-        <div class="small muted" style="margin-top:8px">4 цифры. После 5 ошибок подряд вход по коду закрывается на 15 минут.</div></div>
+        <div class="small muted" style="margin-top:8px">4 цифры. После 5 ошибок вход по коду закрывается: на 15 минут, потом на час, 4 часа и сутки; владельцу приходит предупреждение в Telegram.</div></div>
       <div class="card"><div class="sec-t">Telegram</div>${tg.data ? `<div>Подключён${tg.data.username ? ` к @${esc(tg.data.username)}` : ""}</div>` : `<div class="muted">Не подключён</div>`}<button class="btn sm" id="tgc2" style="margin-top:8px">${tg.data ? "Настроить" : "Подключить"}</button></div>
-      ${menuCard()}
       <div class="card"><div class="sec-t">Приложение на телефоне</div><p class="small" style="margin:0">iPhone: откройте Tropos в Safari → кнопка «Поделиться» → «На экран „Домой“». Войдите в приложении один раз — дальше оно помнит вход.</p></div>
     </div></div>`;
   $$("[data-n]", main).forEach((cb) => (cb.onchange = async () => { const r = await sb.rpc("set_my_notify", { p: { [cb.dataset.n]: cb.checked } }); if (r.error) return toast(r.error.message, true); toast(cb.checked ? "Включено" : "Выключено"); await loadRefs(); }));
-  bindMenu(main);
+  bindNameCard(main, me, re);
   ["#tgc", "#tgc2"].forEach((s) => { const b = $(s, main); if (b) b.onclick = telegramDialog; });
   const sp = $("#sp", main); if (sp) sp.onclick = () => { const b = $("[data-pin]", main); const open = b.textContent !== "••••"; b.textContent = open ? "••••" : pin.data.pin; sp.textContent = open ? "Показать" : "Скрыть"; };
   $("#sv", main).onclick = async (e) => {

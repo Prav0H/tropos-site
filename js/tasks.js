@@ -1,283 +1,366 @@
-// Задачник в логике «Включи систему»: плитки задач, виды Канбан / Эйзенхауэра / Список / Календарь, карточка задачи.
-import { sb, S, check, personName, uploadFile } from "./db.js?v=19";
-import { esc, d, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=19";
-import { today, iso, addDays } from "./calendar.js?v=19";
-import { onlyOwn, can } from "./access.js?v=19";
-import { delRec } from "./del.js?v=19";
-import { dirOk, taskDir, dirOptions, dirDefault, dirTag } from "./dirs.js?v=19";
+// Задачник: одна доска из 5 столбцов — «Срочно Важно», «Срочно Неважно», «Важно Несрочно», «Неважно Несрочно», «Выполнено» (за 14 дней).
+// Кнопка «Фильтр»: ответственные, период сроков, «Сегодня», «Просрочено», объект; «Запомнить» — у каждого своё (profiles.prefs).
+// Рядом — «Все / Внедрение / Проекты». Та же доска — внутри объекта (вкладка «Задачи»).
+// Плитки перетаскиваются мышью и пальцем (долгое нажатие). Что можно — решает база (task_can), экран лишь прячет кнопки.
+import { sb, S, check } from "./db.js?v=20";
+import { esc, d, $, $$, toast, modal, field, formData } from "./ui.js?v=20";
+import { today, iso, addDays } from "./calendar.js?v=20";
+import { isOwnerP, can } from "./access.js?v=20";
+import { delRec } from "./del.js?v=20";
+import { ava, personOf, firstName } from "./people.js?v=20";
+import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=20";
+import { putFile, openFile, kb } from "./files.js?v=20";
+import { dnd, justDragged } from "./drag.js?v=20";
 
-const ST = { todo: "К выполнению", doing: "В работе", done: "Готово" };
-const ST_COLOR = { todo: "#8d8a83", doing: "#d4af37", done: "#1d7f55" };
-const PR = { high: ["Высокий", "bad", "!!"], medium: ["Средний", "info", "!"], low: ["Низкий", "", "·"] };
-const VIEWS = [["kanban", "Канбан"], ["matrix", "Эйзенхауэра"], ["list", "Список"], ["calendar", "Календарь"]];
-const HEADERS = { contact: "📞 Связаться", meeting: "👥 Встреча", video: "🎥 Видеосвязь" };
+export const COLS = [
+  ["q1", "Срочно Важно", { urgent: true, important: true }],
+  ["q3", "Срочно Неважно", { urgent: true, important: false }],
+  ["q2", "Важно Несрочно", { urgent: false, important: true }],
+  ["q4", "Неважно Несрочно", { urgent: false, important: false }],
+  ["done", "Выполнено", null],
+];
+export const colOf = (t) => (t.status === "done" ? "done" : t.urgent ? (t.important ? "q1" : "q3") : t.important ? "q2" : "q4");
+const HEADERS = { contact: "📞", meeting: "👥", video: "🎥" };
+const DONE_DAYS = 14;
+const kindOne = (p) => (KIND[p && p.kind] || KIND.client).one;
+
+export const dueDate = (t) => (t.due_at ? iso(new Date(t.due_at)) : null);
+const dueTime = (t) => { if (!t.due_at) return ""; const x = new Date(t.due_at); const h = x.getHours(), m = x.getMinutes(); return h === 0 && m === 0 ? "" : `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`; };
+export const isOverdue = (t) => t.status !== "done" && !!t.due_at && new Date(t.due_at) < new Date();
+function whenDay(dd) {
+  const td = today();
+  if (dd === td) return "сегодня"; if (dd === addDays(td, 1)) return "завтра"; if (dd === addDays(td, -1)) return "вчера";
+  return new Date(dd + "T12:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "short" }).replace(".", "");
+}
+function dueLabel(t) {
+  if (t.status === "done") return { text: t.done_at ? "✓ " + whenDay(iso(new Date(t.done_at))) : "✓", cls: "ok" };
+  if (!t.due_at) return { text: "", cls: "" };
+  const dd = dueDate(t), tm = dueTime(t);
+  return { text: whenDay(dd) + (tm && dd === today() ? " " + tm : ""), cls: isOverdue(t) ? "late" : dd === today() ? "today" : "" };
+}
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem("tr_" + k); localStorage.setItem("tr_" + k, v); } catch (e) { return null; } };
 
-const dueDate = (t) => (t.due_at ? iso(new Date(t.due_at)) : null);
-const dueTime = (t) => { if (!t.due_at) return ""; const x = new Date(t.due_at); const h = x.getHours(), m = x.getMinutes(); return h === 0 && m === 0 ? "" : `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`; };
-const isOverdue = (t) => t.status !== "done" && t.due_at && new Date(t.due_at) < new Date();
-const urgentOf = (t) => t.urgent || (t.status !== "done" && t.due_at && dueDate(t) <= addDays(today(), 1));
-const importantOf = (t) => t.important || t.priority === "high";
-const initials = (s) => String(s || "?").trim().split(/\s+/).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
-function dueLabel(t) {
-  if (!t.due_at) return { text: "", cls: "" };
-  const dd = dueDate(t), td = today(), tm = dueTime(t);
-  let text;
-  if (dd === td) text = "Сегодня"; else if (dd === addDays(td, 1)) text = "Завтра"; else if (dd === addDays(td, -1)) text = "Вчера";
-  else text = new Date(t.due_at).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
-  return { text: text + (tm ? " " + tm : ""), cls: t.status === "done" ? "" : isOverdue(t) ? "is-late" : dd === td ? "is-today" : "" };
+/** Источник задачи: объект или сделка. */
+function srcOf(t, deals) {
+  if (t.project_id) { const p = objOf(t.project_id); return p ? { kind: p.kind, name: p.name, obj: p } : { kind: "client", name: "объект скрыт" }; }
+  if (t.deal_id) { const dl = (deals || []).find((x) => x.id === t.deal_id); return { kind: "deal", name: dl ? dl.title || "Сделка" : "Сделка", deal: dl }; }
+  return null;
 }
 
-/** Плитка задачи (как task-card во «Включи систему»). */
-function tile(t, where, opts = {}) {
-  const dl = dueLabel(t), done = t.status === "done";
-  return `<div class="tk${done ? " is-done" : ""}${isOverdue(t) ? " is-late" : ""}${opts.list ? " is-list" : ""}" data-t="${t.id}" draggable="true">
-    <div class="tk-title">${done ? "" : `<span class="tk-pr pr-${t.priority}" title="Приоритет: ${PR[t.priority][0]}">${PR[t.priority][2]}</span>`}${t.header && HEADERS[t.header] ? `<b>${HEADERS[t.header]}:</b> ` : ""}${esc(t.title)}</div>
-    ${t.description && !opts.list ? `<div class="tk-desc">${esc(t.description)}</div>` : ""}
-    <div class="tk-foot"><label class="tk-check" title="${done ? "Вернуть в работу" : "Выполнить"}"><input type="checkbox" data-done="${t.id}"${done ? " checked" : ""}></label>
-      ${dl.text ? `<span class="tk-due ${dl.cls}">🕑 ${esc(dl.text)}</span>` : `<span class="tk-due muted">без срока</span>`}
-      <span class="grow"></span>${where ? `<span class="tk-where" title="${esc(where)}">${esc(where)}</span>` : ""}${t.auto ? `<span class="tk-auto" title="Поставлена автоматически">авто</span>` : ""}
-      <span class="tk-ava" title="${esc(personName(t.assignee))}">${esc(initials(personName(t.assignee)))}</span>${can("tasks", "delete") ? `<button class="tk-del" data-tdel="${t.id}" title="Удалить задачу" aria-label="Удалить задачу">🗑</button>` : ""}</div></div>`;
+/* ====================== фильтр ====================== */
+const EMPTY_F = () => ({ people: [], from: "", to: "", today: false, overdue: false, obj: "", q: "" });
+let SESSION = null; // фильтр общего задачника до перезагрузки страницы
+function savedState() {
+  const p = (S.profile && S.profile.prefs && S.profile.prefs.tasks) || null;
+  return { scope: (p && p.scope) || "all", F: { ...EMPTY_F(), ...((p && p.F) || {}), q: "" } };
 }
+const fCount = (F, embedded) => (F.people.length ? 1 : 0) + (F.from || F.to ? 1 : 0) + (F.today ? 1 : 0) + (F.overdue ? 1 : 0) + (!embedded && F.obj ? 1 : 0);
 
+/* ====================== доска ====================== */
 /**
- * Задачник внутри элемента.
- * opts: { scope: 'all'|'client'|'dev'|'deals'|'general', projectId, dealId }
+ * Задачник внутри элемента. opts: { projectId, members, title } — внутри объекта; без projectId — общий задачник.
+ * @returns {{reload: Function}}
  */
 export async function taskBoard(root, opts = {}) {
-  const st = { view: VIEWS.some((v) => v[0] === pref("view")) ? pref("view") : "kanban", q: "", assignee: "", status: "open", prio: "", due: "", project: "", month: today().slice(0, 7) };
-  if (opts.projectId || opts.dealId) st.status = "all";
-  let tasks = [], projects = [], deals = [];
+  const embedded = !!opts.projectId;
+  const st = embedded ? { scope: "all", F: EMPTY_F() } : (SESSION = SESSION || savedState());
+  let tasks = [], deals = [], meta = null;
+  let openDone = pref("tdone") ? pref("tdone") === "1" : window.innerWidth > 760;
+
   const load = async () => {
-    let q = sb.from("tasks").select("*").order("due_at", { ascending: true, nullsFirst: false });
-    if (opts.projectId) q = q.eq("project_id", opts.projectId);
-    if (opts.dealId) q = q.eq("deal_id", opts.dealId);
-    // во вкладке проекта участник с галочкой «Задачи» видит все задачи проекта (это проверяет база)
-    if (onlyOwn("tasks") && !opts.projectId) q = q.eq("assignee", S.profile.person_id);
-    const [t, p, dl] = await Promise.all([q, sb.from("projects").select("id,name,kind,direction_id"), sb.from("deals").select("id,title,direction_id")]);
-    tasks = check(t); projects = check(p); deals = check(dl);
-    if (!opts.projectId && !opts.dealId) tasks = tasks.filter((x) => dirOk(taskDir(x, projects, deals)));
-    const kindOf = (x) => (projects.find((p) => p.id === x.project_id) || {}).kind;
-    if (opts.scope === "client") tasks = tasks.filter((x) => x.project_id && kindOf(x) === "client");
-    if (opts.scope === "dev") tasks = tasks.filter((x) => x.project_id && kindOf(x) === "dev");
-    if (opts.scope === "deals") tasks = tasks.filter((x) => x.deal_id);
-    if (opts.scope === "general") tasks = tasks.filter((x) => !x.project_id && !x.deal_id);
+    const since = new Date(Date.now() - DONE_DAYS * 864e5).toISOString();
+    let qo = sb.from("tasks").select("*").neq("status", "done").order("due_at", { ascending: true, nullsFirst: false }).limit(3000);
+    let qd = sb.from("tasks").select("*").eq("status", "done").gte("done_at", since).order("done_at", { ascending: false }).limit(500);
+    if (embedded) { qo = qo.eq("project_id", opts.projectId); qd = qd.eq("project_id", opts.projectId); }
+    const [a, b, m] = await Promise.all([qo, qd, loadObjMeta(true)]);
+    tasks = [...check(a), ...check(b)]; meta = m;
+    const dIds = [...new Set(tasks.filter((t) => t.deal_id).map((t) => t.deal_id))];
+    deals = dIds.length ? check(await sb.from("deals").select("id,title,pipeline_id").in("id", dIds)) : [];
   };
-  const where = (t) => {
-    if (opts.projectId || opts.dealId) return "";
-    if (t.project_id) { const p = projects.find((x) => x.id === t.project_id); return p ? p.name : ""; }
-    if (t.deal_id) { const dl = deals.find((x) => x.id === t.deal_id); return dl ? "Сделка: " + (dl.title || "без названия") : ""; }
-    return "";
+  const members = () => opts.members || (meta && meta.members) || [];
+
+  const inScope = (t) => {
+    if (embedded || st.scope === "all") return true;
+    const p = t.project_id && objOf(t.project_id);
+    return !!p && (st.scope === "impl" ? p.kind === "client" : p.kind === "dev");
   };
-  const filtered = () => tasks.filter((t) => {
-    if (st.q && !(t.title + " " + t.description).toLowerCase().includes(st.q.toLowerCase())) return false;
-    if (st.assignee === "me" ? t.assignee !== S.profile.person_id : st.assignee && t.assignee !== st.assignee) return false;
-    if (st.status === "open" && t.status === "done") return false;
-    if (st.status && !["open", "all"].includes(st.status) && t.status !== st.status) return false;
-    if (st.prio && t.priority !== st.prio) return false;
-    if (st.project && t.project_id !== st.project) return false;
-    const dd = dueDate(t), td = today();
-    if (st.due === "overdue" && !isOverdue(t)) return false;
-    if (st.due === "today" && dd !== td) return false;
-    if (st.due === "week" && !(dd && dd >= td && dd <= addDays(td, 7))) return false;
-    if (st.due === "none" && dd) return false;
+  const pass = (t) => {
+    const F = st.F;
+    if (!inScope(t)) return false;
+    if (F.q && !(t.title + " " + (t.description || "")).toLowerCase().includes(F.q.toLowerCase())) return false;
+    if (F.people.length && !F.people.includes(t.assignee || "none")) return false;
+    if (!embedded && F.obj && t.project_id !== F.obj) return false;
+    const dd = dueDate(t);
+    if ((F.from || F.to) && (!dd || (F.from && dd < F.from) || (F.to && dd > F.to))) return false;
+    if (F.today || F.overdue) { const okT = F.today && dd === today(), okO = F.overdue && isOverdue(t); if (!okT && !okO) return false; }
     return true;
-  });
-
-  const viewKanban = (list) => `<div class="tkb">${Object.entries(ST).map(([k, l]) => { const col = list.filter((t) => t.status === k);
-    return `<div class="tkb-col" data-drop="${k}"><div class="dk-h"><div class="dk-ht">${l}</div><div class="dk-sub">${col.length} ${col.length % 10 === 1 && col.length % 100 !== 11 ? "задача" : [2, 3, 4].includes(col.length % 10) && ![12, 13, 14].includes(col.length % 100) ? "задачи" : "задач"}</div><div class="dk-line" style="background:${ST_COLOR[k]}"></div></div>
-      ${k === "todo" ? `<button class="btn sm ghost w100 dk-add" data-quick>+ Задача</button>` : ""}<div class="tkb-list">${col.map((t) => tile(t, where(t))).join("") || `<div class="dk-empty">Перетащите задачу сюда</div>`}</div></div>`; }).join("")}</div>`;
-
-  const viewMatrix = (list) => {
-    const Q = [["q1", "Важно и срочно", "Сделать сейчас", (t) => importantOf(t) && urgentOf(t)], ["q2", "Важно, не срочно", "Запланировать", (t) => importantOf(t) && !urgentOf(t)], ["q3", "Срочно, не важно", "Делегировать", (t) => !importantOf(t) && urgentOf(t)], ["q4", "Не срочно и не важно", "Отложить или убрать", (t) => !importantOf(t) && !urgentOf(t)]];
-    return `<div class="eis">${Q.map(([c, h, s, f]) => { const col = list.filter((t) => t.status !== "done" && f(t)); return `<section class="eis-q ${c}" data-q="${c}"><header><b>${h}</b><span>${s}</span><em>${col.length}</em></header><div class="eis-body">${col.map((t) => tile(t, where(t))).join("") || `<div class="eis-empty">Пусто — перетащите задачу сюда</div>`}</div></section>`; }).join("")}</div>
-      <div class="small muted" style="margin-top:6px">Важное — отметка «важно» или высокий приоритет. Срочное — отметка «срочно» или срок сегодня, завтра, просрочен. Перетащите задачу в другой квадрат — отметки поменяются. Если задачи не помещаются, квадрат листается вправо.</div>`;
   };
 
-  const viewList = (list) => {
-    const td = today(), G = [["Просрочено", (t) => isOverdue(t)], ["Сегодня", (t) => !isOverdue(t) && dueDate(t) === td], ["Завтра", (t) => dueDate(t) === addDays(td, 1)], ["На этой неделе", (t) => dueDate(t) > addDays(td, 1) && dueDate(t) <= addDays(td, 7)], ["Позже", (t) => dueDate(t) > addDays(td, 7)], ["Без срока", (t) => !t.due_at && t.status !== "done"], ["Выполнено", (t) => t.status === "done"]];
-    const used = new Set();
-    const groups = G.map(([h, f]) => { const g = list.filter((t) => !used.has(t.id) && (h === "Выполнено" ? t.status === "done" : t.status !== "done" && f(t))); g.forEach((t) => used.add(t.id)); return [h, g]; }).filter(([, g]) => g.length);
-    return groups.length ? groups.map(([h, g]) => `<div class="tl-g"><div class="tl-h${h === "Просрочено" ? " late" : ""}">${h} <span>${g.length}</span></div><div class="tl-list">${g.map((t) => tile(t, where(t), { list: true })).join("")}</div></div>`).join("") : `<div class="empty">Задач нет</div>`;
+  const tile = (t) => {
+    const dl = dueLabel(t), s = embedded ? null : srcOf(t, deals), edit = taskCan(t, "edit", members());
+    const tip = s ? (s.kind === "deal" ? "Сделка: " : kindOne(s.obj || { kind: s.kind }) + ": ") + s.name : "";
+    return `<div class="tt${t.status === "done" ? " is-done" : ""}${isOverdue(t) ? " is-late" : ""}${edit ? "" : " ro"}" data-t="${t.id}" data-id="${t.id}">
+      <button class="tt-ck" data-done="${t.id}" data-pt="1" title="${t.status === "done" ? "Вернуть в работу" : "Выполнить"}" aria-label="${t.status === "done" ? "Вернуть в работу" : "Выполнить"}"${edit ? "" : " disabled"}></button>
+      <div class="tt-b"><div class="tt-tl">${t.header && HEADERS[t.header] ? HEADERS[t.header] + " " : ""}${esc(t.title)}</div>
+        <div class="tt-f">${dl.text ? `<span class="tt-d ${dl.cls}">${esc(dl.text)}</span>` : ""}${s ? `<span class="tt-s k-${s.kind}" title="${esc(tip)}">${esc(s.name)}</span>` : ""}<span class="grow"></span>${t.assignee ? ava(t.assignee) : ""}</div></div></div>`;
   };
 
-  const viewCalendar = (list) => {
-    const [y, m] = st.month.split("-").map(Number);
-    const first = new Date(y, m - 1, 1), start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
-    const days = []; for (let i = 0; i < 42; i++) { const x = new Date(start); x.setDate(start.getDate() + i); days.push(iso(x)); }
-    const noDue = list.filter((t) => !t.due_at);
-    return `<div class="row" style="margin-bottom:8px"><button class="btn sm" data-mon="-1">←</button><b style="min-width:150px;text-align:center">${first.toLocaleString("ru-RU", { month: "long", year: "numeric" })}</b><button class="btn sm" data-mon="1">→</button><button class="btn sm ghost" data-mon="0">Сегодня</button></div>
-      <div class="cal">${["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((x) => `<div class="cal-h">${x}</div>`).join("")}
-      ${days.map((ds) => { const items = list.filter((t) => dueDate(t) === ds); return `<div class="cal-d${ds.slice(0, 7) !== st.month ? " other" : ""}${ds === today() ? " now" : ""}" data-day="${ds}"><div class="cal-n">${Number(ds.slice(8))}</div>${items.slice(0, 4).map((t) => `<div class="cal-t${t.status === "done" ? " done" : ""}${isOverdue(t) ? " late" : ""}" data-t="${t.id}" draggable="true">${dueTime(t) ? dueTime(t) + " " : ""}${esc(t.title)}</div>`).join("")}${items.length > 4 ? `<div class="small muted">ещё ${items.length - 4}</div>` : ""}</div>`; }).join("")}</div>
-      ${noDue.length ? `<div class="card" style="margin-top:10px"><div class="sec-t">Без срока (${noDue.length}) — перетащите на день</div><div class="row">${noDue.map((t) => `<span class="cal-t" data-t="${t.id}" draggable="true">${esc(t.title)}</span>`).join("")}</div></div>` : ""}`;
-  };
+  const objOpts = () => (meta ? meta.objects : []).filter((p) => p.status !== "done" || p.id === st.F.obj).filter((p) => st.scope === "all" || (st.scope === "impl" ? p.kind === "client" : p.kind === "dev"));
+  const canCreate = () => (embedded ? !!myPerms(opts.projectId, members()).tasks_create : isOwnerP() || can("tasks", "create") || (meta && meta.objects.some((p) => p.status !== "done" && myPerms(p.id, members()).tasks_create)));
 
-  const chip = (key, label, options) => `<select class="fchip${st[key] ? " on" : ""}" data-f="${key}" aria-label="${label}">${options.map(([v, l]) => `<option value="${v}"${st[key] === v ? " selected" : ""}>${l}</option>`).join("")}</select>`;
   const draw = () => {
-    const list = filtered();
-    const projOpts = projects.filter((p) => (opts.scope === "dev" ? p.kind === "dev" : opts.scope === "client" ? p.kind === "client" : true));
-    root.innerHTML = `<div class="tk-toolbar">
-        <div class="dl-search"><input data-f="q" placeholder="Поиск по задачам" value="${esc(st.q)}"></div>
-        ${chip("assignee", "Исполнитель", [["", "Все исполнители"], ["me", "Мои задачи"], ...S.people.map((p) => [p.id, p.name])])}
-        ${chip("due", "Срок", [["", "Любой срок"], ["overdue", "Просроченные"], ["today", "На сегодня"], ["week", "На 7 дней"], ["none", "Без срока"]])}
-        ${chip("prio", "Приоритет", [["", "Любой приоритет"], ["high", "Высокий"], ["medium", "Средний"], ["low", "Низкий"]])}
-        ${!opts.projectId && !opts.dealId && !["deals", "general"].includes(opts.scope) ? chip("project", "Проект", [["", opts.scope === "dev" ? "Все направления" : "Все проекты"], ...projOpts.map((p) => [p.id, p.name])]) : ""}
-        <label class="fchk"><input type="checkbox" data-done-toggle${st.status !== "open" ? " checked" : ""}> выполненные</label>
-        <span class="small muted">${list.length} из ${tasks.length}</span>
-        <span class="grow"></span>
-        <div class="seg">${VIEWS.map(([k, l]) => `<button data-view="${k}" aria-pressed="${st.view === k}">${l}</button>`).join("")}</div>
-        <button class="btn primary" data-new>+ Задача</button></div>
-      <div data-body>${st.view === "kanban" ? viewKanban(list) : st.view === "matrix" ? viewMatrix(list) : st.view === "calendar" ? viewCalendar(list) : viewList(list)}</div>`;
+    const list = tasks.filter(pass);
+    const n = fCount(st.F, embedded);
+    const chips = [];
+    if (st.F.people.length) chips.push(["people", st.F.people.map((id) => (id === "none" ? "без исполнителя" : id === S.profile.person_id ? "я" : firstName((personOf(id) || {}).name))).join(", ")]);
+    if (st.F.from || st.F.to) chips.push(["period", `${st.F.from ? d(st.F.from).slice(0, 5) : "…"} — ${st.F.to ? d(st.F.to).slice(0, 5) : "…"}`]);
+    if (st.F.today) chips.push(["today", "сегодня"]);
+    if (st.F.overdue) chips.push(["overdue", "просрочено"]);
+    if (!embedded && st.F.obj) chips.push(["obj", (objOf(st.F.obj) || {}).name || "объект"]);
+    const createOk = canCreate();
+    root.innerHTML = `<div class="tb-bar">${opts.title ? `<h1 class="tb-h1">${esc(opts.title)}</h1>` : ""}
+        <button class="btn sm tb-fbtn${n ? " on" : ""}" data-filter data-pt="1" aria-haspopup="dialog">Фильтр${n ? ` <em>${n}</em>` : ""}</button>
+        ${embedded ? "" : `<div class="seg sm tb-scope" role="group" aria-label="Какие задачи">${[["all", "Все"], ["impl", "Внедрение"], ["proj", "Проекты"]].map(([k, l]) => `<button data-scope="${k}" data-pt="1" aria-pressed="${st.scope === k}">${l}</button>`).join("")}</div>`}
+        ${chips.map(([k, l]) => `<span class="tb-chip">${esc(l)}<button data-unf="${k}" data-pt="1" aria-label="Убрать условие «${esc(l)}»">✕</button></span>`).join("")}
+        <input class="tb-q" data-q type="search" placeholder="Поиск" value="${esc(st.F.q)}" aria-label="Поиск по задачам">
+        <span class="grow"></span><span class="small muted tb-cnt">${list.filter((t) => t.status !== "done").length} в работе</span>
+        ${createOk ? `<button class="btn primary sm" data-new data-pt="1">+ Задача</button>` : ""}</div>
+      <div class="tb5${openDone ? " done-open" : ""}">${COLS.map(([k, l]) => { const col = list.filter((t) => colOf(t) === k);
+        return `<section class="tb-col c-${k}" data-col="${k}" aria-label="${l}"><header class="tb-ch"><b>${l}</b><em>${col.length}</em>${k === "done" ? `<button class="tb-tg" data-tdone-open data-pt="1" aria-expanded="${openDone}" aria-label="${openDone ? "Свернуть выполненные" : "Показать выполненные"}">${openDone ? "−" : "+"}</button>` : createOk ? `<button class="tb-add" data-add="${k}" data-pt="1" title="Новая задача в «${l}»" aria-label="Новая задача в «${l}»">+</button>` : ""}</header>
+          <div class="tb-list">${col.map(tile).join("") || `<div class="tb-empty">${k === "done" ? `За ${DONE_DAYS} дней пусто` : "Пусто"}</div>`}</div></section>`; }).join("")}</div>`;
     bind();
   };
 
-  const save = async (id, patch) => {
-    const t = tasks.find((x) => x.id === id);
-    if (patch.status === "done") patch.done_at = new Date().toISOString();
-    else if (patch.status) patch.done_at = null;
-    Object.assign(t, patch);
-    const { error } = await sb.from("tasks").update(patch).eq("id", id);
-    if (error) toast(error.message, true);
+  const patchTask = async (t, patch) => {
+    const old = { ...t };
+    if ("status" in patch) patch.done_at = patch.status === "done" ? new Date().toISOString() : null;
+    Object.assign(t, patch); draw();
+    const r = await sb.from("tasks").update(patch).eq("id", t.id).select("id");
+    if (r.error || !r.data || !r.data.length) { Object.assign(t, old); draw(); toast(r.error ? r.error.message : "Нет права менять эту задачу", true); return false; }
+    return true;
+  };
+  const toCol = (t, k) => { if (k === "done") return { status: "done" }; const f = COLS.find((c) => c[0] === k)[2]; return { ...(t.status === "done" ? { status: "todo" } : {}), ...f, priority: f.important ? "high" : "medium" }; };
+
+  const filterPanel = (btn) => {
+    const old = document.querySelector(".tb-pop"); if (old) { old.remove(); return; }
+    const F = { ...st.F, people: [...st.F.people] };
+    const pop = document.createElement("div"); pop.className = "tb-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Фильтр задач");
+    const ppl = embedded ? objPeople(opts.projectId, members()) : S.people.filter((p) => p.active !== false);
+    const me = S.profile.person_id;
+    const ordered = [...ppl.filter((p) => p.id === me), ...ppl.filter((p) => p.id !== me)];
+    const close = () => { pop.remove(); document.removeEventListener("mousedown", outside, true); document.removeEventListener("keydown", onKey); };
+    const outside = (e) => { if (!pop.contains(e.target) && !e.target.closest("[data-filter]")) close(); };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    const render = () => {
+      const oo = objOpts();
+      pop.innerHTML = `<div class="tb-pop-h"><b>Фильтр</b><button class="btn ghost sm" data-x data-pt="1" aria-label="Закрыть">✕</button></div>
+        <div class="sec-t">Ответственные</div><div class="tb-pp">${ordered.map((p) => `<button data-pp="${p.id}" data-pt="1" aria-pressed="${F.people.includes(p.id)}">${ava(p.id)}<span>${p.id === me ? "Я" : esc(firstName(p.name))}</span></button>`).join("")}<button data-pp="none" data-pt="1" aria-pressed="${F.people.includes("none")}"><span class="ava ava-s none">—</span><span>Без исполнителя</span></button></div>
+        <div class="sec-t">Срок</div><div class="row" style="gap:6px"><button class="btn sm" data-fl="today" data-pt="1" aria-pressed="${F.today}">Сегодня</button><button class="btn sm" data-fl="overdue" data-pt="1" aria-pressed="${F.overdue}">Просрочено</button></div>
+        <div class="tb-per"><label>с<input type="date" data-d="from" value="${F.from}"></label><label>по<input type="date" data-d="to" value="${F.to}"></label></div>
+        ${embedded ? "" : `<div class="sec-t">Объект</div><select data-obj aria-label="Объект"><option value="">${st.scope === "impl" ? "Всё внедрение" : st.scope === "proj" ? "Все проекты" : "Все объекты"}</option>${oo.map((p) => `<option value="${p.id}"${F.obj === p.id ? " selected" : ""}>${esc((st.scope === "all" ? kindOne(p) + ": " : "") + p.name)}</option>`).join("")}</select>`}
+        <div class="tb-pop-f"><button class="btn sm ghost" data-reset data-pt="1">Сбросить</button><span class="grow"></span>${embedded ? "" : `<button class="btn sm" data-remember data-pt="1" title="Этот фильтр будет открываться у вас по умолчанию">Запомнить</button>`}<button class="btn sm primary" data-apply data-pt="1">Показать</button></div>`;
+      $("[data-x]", pop).onclick = close;
+      $$("[data-pp]", pop).forEach((b) => (b.onclick = () => { const id = b.dataset.pp; F.people = F.people.includes(id) ? F.people.filter((x) => x !== id) : [...F.people, id]; render(); }));
+      $$("[data-fl]", pop).forEach((b) => (b.onclick = () => { F[b.dataset.fl] = !F[b.dataset.fl]; render(); }));
+      $$("[data-d]", pop).forEach((i) => (i.onchange = () => (F[i.dataset.d] = i.value)));
+      const os = $("[data-obj]", pop); if (os) os.onchange = () => (F.obj = os.value);
+      $("[data-reset]", pop).onclick = () => { Object.assign(F, EMPTY_F(), { q: st.F.q }); render(); };
+      $("[data-apply]", pop).onclick = () => { st.F = { ...F }; close(); draw(); };
+      const rm = $("[data-remember]", pop);
+      if (rm) rm.onclick = async () => {
+        st.F = { ...F };
+        const saved = { scope: st.scope, F: { ...st.F, q: "" } };
+        const r = await sb.rpc("set_my_prefs", { p: { tasks: saved } });
+        if (r.error) return toast(r.error.message, true);
+        S.profile.prefs = { ...(S.profile.prefs || {}), tasks: saved };
+        close(); draw(); toast("Фильтр запомнен — он будет открываться у вас по умолчанию");
+      };
+    };
+    render();
+    document.body.appendChild(pop);
+    if (window.innerWidth > 640) { const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 12)) + "px"; pop.style.top = r.bottom + 6 + "px"; }
+    setTimeout(() => { document.addEventListener("mousedown", outside, true); document.addEventListener("keydown", onKey); }, 0);
   };
 
+  const newTask = (k) => taskForm({ project_id: opts.projectId || st.F.obj || null, assignee: S.profile.person_id, ...(k && k !== "done" ? COLS.find((c) => c[0] === k)[2] : { urgent: false, important: true }) }, reload, { members: members(), scope: embedded ? null : st.scope, fixed: embedded });
   const bind = () => {
-    $$("[data-view]", root).forEach((b) => (b.onclick = () => { st.view = b.dataset.view; pref("view", st.view); draw(); }));
-    $$("[data-f]", root).forEach((el) => (el[el.tagName === "INPUT" ? "oninput" : "onchange"] = () => { st[el.dataset.f] = el.value; const pos = el.selectionStart; draw(); if (el.tagName === "INPUT") { const n = $(`[data-f="${el.dataset.f}"]`, root); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } }));
-    $("[data-done-toggle]", root).onchange = (e) => { st.status = e.target.checked ? "all" : "open"; draw(); };
-    const reload = async () => { await load(); draw(); };
-    $("[data-new]", root).onclick = () => taskForm({ project_id: opts.projectId || null, deal_id: opts.dealId || null, assignee: S.profile.person_id }, reload, projects);
-    const qa = $("[data-quick]", root); if (qa) qa.onclick = () => taskForm({ project_id: opts.projectId || null, deal_id: opts.dealId || null, assignee: S.profile.person_id }, reload, projects);
-    $$("[data-t]", root).forEach((el) => (el.onclick = (e) => { if (e.target.closest("input,label,.tk-del")) return; taskCanvas(tasks.find((x) => x.id === el.dataset.t), reload, projects, deals); }));
-    $$("[data-tdel]", root).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const t = tasks.find((x) => x.id === b.dataset.tdel); delRec({ table: "tasks", id: t.id, what: `задачу «${t.title}»`, done: reload }); }));
-    $$("[data-done]", root).forEach((cb) => (cb.onchange = async () => { await save(cb.dataset.done, { status: cb.checked ? "done" : "todo" }); if (cb.checked) toast("Задача выполнена"); draw(); }));
-    $$("[data-mon]", root).forEach((b) => (b.onclick = () => { const v = Number(b.dataset.mon); if (!v) st.month = today().slice(0, 7); else { const [y, m] = st.month.split("-").map(Number); st.month = iso(new Date(y, m - 1 + v, 1)).slice(0, 7); } draw(); }));
-    $$("[draggable=true]", root).forEach((el) => { el.ondragstart = (e) => { e.dataTransfer.setData("text/plain", el.dataset.t); el.classList.add("drag"); }; el.ondragend = () => el.classList.remove("drag"); });
-    const drop = (sel, fn) => $$(sel, root).forEach((z) => { z.ondragover = (e) => { e.preventDefault(); z.classList.add("over"); }; z.ondragleave = (e) => { if (!z.contains(e.relatedTarget)) z.classList.remove("over"); }; z.ondrop = async (e) => { e.preventDefault(); z.classList.remove("over"); const id = e.dataTransfer.getData("text/plain"); if (id) { await fn(id, z); draw(); } }; });
-    drop("[data-drop]", (id, z) => save(id, { status: z.dataset.drop }));
-    drop("[data-q]", (id, z) => { const q = z.dataset.q; return save(id, { important: q === "q1" || q === "q2", urgent: q === "q1" || q === "q3", priority: q === "q1" || q === "q2" ? "high" : "medium" }); });
-    drop("[data-day]", (id, z) => { const t = tasks.find((x) => x.id === id); const tm = dueTime(t) || "18:00"; return save(id, { due_at: new Date(`${z.dataset.day}T${tm}:00`).toISOString() }); });
-    // колёсико мыши листает квадраты Эйзенхауэра вправо
-    $$(".eis-body", root).forEach((b) => (b.onwheel = (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && b.scrollWidth > b.clientWidth) { b.scrollLeft += e.deltaY; e.preventDefault(); } }));
+    $("[data-filter]", root).onclick = (e) => filterPanel(e.currentTarget);
+    $$("[data-scope]", root).forEach((b) => (b.onclick = () => { st.scope = b.dataset.scope; const o = st.F.obj && objOf(st.F.obj); if (o && st.scope !== "all" && (st.scope === "impl") !== (o.kind === "client")) st.F.obj = ""; draw(); }));
+    $$("[data-unf]", root).forEach((b) => (b.onclick = () => { const k = b.dataset.unf; if (k === "people") st.F.people = []; else if (k === "period") { st.F.from = ""; st.F.to = ""; } else if (k === "obj") st.F.obj = ""; else st.F[k] = false; draw(); }));
+    const q = $("[data-q]", root);
+    q.oninput = () => { st.F.q = q.value; clearTimeout(q.t); q.t = setTimeout(() => { const pos = q.selectionStart; draw(); const n = $("[data-q]", root); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} }, 200); };
+    const nb = $("[data-new]", root); if (nb) nb.onclick = () => newTask(null);
+    $$("[data-add]", root).forEach((b) => (b.onclick = () => newTask(b.dataset.add)));
+    const tg = $("[data-tdone-open]", root); if (tg) tg.onclick = () => { openDone = !openDone; pref("tdone", openDone ? "1" : "0"); draw(); };
+    $$("[data-done]", root).forEach((b) => (b.onclick = async (e) => { e.stopPropagation(); const t = tasks.find((x) => x.id === b.dataset.done); if ((await patchTask(t, { status: t.status === "done" ? "todo" : "done" })) && t.status === "done") toast("Задача выполнена"); }));
+    $$("[data-t]", root).forEach((el) => (el.onclick = (e) => { if (justDragged() || e.target.closest("button")) return; const t = tasks.find((x) => x.id === el.dataset.t); taskCanvas(t, reload, { members: members(), deals }); }));
   };
+  const reload = async () => { await load(); if (root.isConnected) draw(); };
 
+  dnd(root, {
+    item: ".tt", zone: ".tb-col", scroll: ".tb-list", hscroll: ".tb5",
+    canDrag: (el) => !el.classList.contains("ro"),
+    onDrop: async (el, zone) => { const t = tasks.find((x) => x.id === el.dataset.id), k = zone.dataset.col; if (!t || colOf(t) === k) return; if ((await patchTask(t, toCol(t, k))) && k === "done") toast("Задача выполнена"); },
+  });
   await load();
   draw();
-  return { reload: async () => { await load(); draw(); } };
+  return { reload };
 }
 
-/** Новая задача — короткая форма; существующая — полноэкранная карточка. */
-export function taskForm(t, done, projects = []) {
-  if (t.id) return taskCanvas(t, done, projects);
+/* ====================== новая задача ====================== */
+/**
+ * Короткая форма новой задачи. t — заготовка (project_id, deal_id, assignee, urgent, important, due_at).
+ * o: { members, scope, fixed } — fixed: объект не меняется (задача из карточки объекта).
+ */
+export async function taskForm(t, done, o = {}) {
+  if (t.id) return taskCanvas(t, done, o);
+  const meta = await loadObjMeta();
+  const members = (o && o.members) || meta.members;
+  const canObj = (p) => p.status !== "done" && (isOwnerP() || !!myPerms(p.id, members).tasks_create);
+  const scope = o && o.scope;
+  const objs = t.deal_id || (o && o.fixed) ? [] : meta.objects.filter(canObj).filter((p) => !scope || scope === "all" || (scope === "impl" ? p.kind === "client" : p.kind === "dev"));
+  const freeOk = isOwnerP() || can("tasks", "create");
+  const peopleFor = (pid) => (pid ? objPeople(pid, members) : S.people.filter((p) => p.active !== false));
+  const due0 = t.due_at ? dueDate(t) : addDays(today(), 1);
+  const fixedObj = o && o.fixed && t.project_id ? objOf(t.project_id) : null;
   modal({
     title: "Новая задача",
-    body: `${field("Задача", "title", "", { req: true })}${field("Описание", "description", "", { rows: 3 })}
-      <div class="grid4">${field("Срок", "due", addDays(today(), 1), { type: "date" })}${field("Время", "time", "12:00", { type: "time" })}${field("Исполнитель", "assignee", t.assignee || "", { options: [["", "—"], ...S.people.map((p) => [p.id, p.name])] })}${field("Приоритет", "priority", "medium", { options: Object.entries(PR).map(([k, [l]]) => [k, l]) })}</div>
-      ${!t.deal_id && !t.project_id ? field("Направление", "direction_id", dirDefault(), { options: dirOptions(), hint: "Задаче в проекте или сделке направление достаётся от них" }) : ""}
-      ${!t.deal_id ? field("Проект / развитие", "project_id", t.project_id || "", { options: [["", "—"], ...projects.map((p) => [p.id, (p.kind === "dev" ? "Развитие: " : "") + p.name])] }) : ""}
-      <div class="row"><label class="chk"><input type="checkbox" name="important"> Важно</label><label class="chk"><input type="checkbox" name="urgent"> Срочно</label></div>`,
-    footer: `<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok>Создать</button>`,
-    onMount: (el, close) => (el.querySelector("[data-ok]").onclick = async () => {
-      const v = formData(el); if (!v.title) return toast("Введите название задачи", true);
-      const row = { title: v.title, description: v.description, assignee: v.assignee || null, priority: v.priority, important: v.important, urgent: v.urgent, project_id: v.project_id || t.project_id || null, deal_id: t.deal_id || null, direction_id: v.direction_id || null, due_at: v.due ? new Date(`${v.due}T${v.time || "00:00"}:00`).toISOString() : null };
-      const r = await sb.from("tasks").insert(row); if (r.error) return toast(r.error.message, true);
-      close(); done && done();
-    }),
+    body: `${field("Задача", "title", "", { req: true, attrs: 'maxlength="300" autocomplete="off"' })}${field("Описание", "description", "", { rows: 3 })}
+      <div class="grid3">${field("Срок", "due", due0, { type: "date" })}${field("Время", "time", "18:00", { type: "time" })}<label class="f">Исполнитель<select name="assignee" data-who></select></label></div>
+      ${t.deal_id ? "" : fixedObj ? `<div class="small muted">${esc(kindOne(fixedObj))}: ${esc(fixedObj.name)}</div>` : `<label class="f">Источник<select name="project_id" data-obj>${freeOk ? `<option value="">— без привязки —</option>` : ""}${objs.map((p) => `<option value="${p.id}"${p.id === t.project_id ? " selected" : ""}>${esc(kindOne(p) + ": " + p.name)}</option>`).join("")}</select></label>`}
+      <div class="row tq-flags"><label class="chk"><input type="checkbox" name="urgent"${t.urgent ? " checked" : ""}> Срочно</label><label class="chk"><input type="checkbox" name="important"${t.important ? " checked" : ""}> Важно</label><span class="small muted" data-col></span></div>`,
+    footer: `<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok data-pt="1">Создать</button>`,
+    onMount: (el, close) => {
+      const who = $("[data-who]", el), obj = $("[data-obj]", el);
+      const fillWho = () => { const pid = obj ? obj.value : t.project_id; const list = peopleFor(pid || null); const cur = who.value || t.assignee || ""; who.innerHTML = `<option value="">—</option>${list.map((p) => `<option value="${p.id}"${p.id === cur ? " selected" : ""}>${esc(p.name)}</option>`).join("")}`; };
+      const colTxt = () => { const u = el.querySelector("[name=urgent]").checked, i = el.querySelector("[name=important]").checked; $("[data-col]", el).textContent = "→ «" + COLS.find((c) => c[0] === colOf({ urgent: u, important: i }))[1] + "»"; };
+      fillWho(); colTxt();
+      if (obj) obj.onchange = fillWho;
+      $$("[name=urgent],[name=important]", el).forEach((c) => (c.onchange = colTxt));
+      const ok = el.querySelector("[data-ok]");
+      const submit = async () => {
+        const v = formData(el); if (!v.title) return toast("Введите название задачи", true);
+        const row = { title: v.title.slice(0, 300), description: v.description, assignee: v.assignee || null, urgent: !!v.urgent, important: !!v.important, priority: v.important ? "high" : "medium",
+          project_id: (obj ? v.project_id : t.project_id) || null, deal_id: t.deal_id || null, due_at: v.due ? new Date(`${v.due}T${v.time || "18:00"}:00`).toISOString() : null };
+        ok.disabled = true;
+        const r = await sb.from("tasks").insert(row);
+        ok.disabled = false;
+        if (r.error) return toast(/policy|security/i.test(r.error.message) ? "Нет права ставить задачи сюда" : r.error.message, true);
+        close(); toast("Задача создана"); done && done();
+      };
+      ok.onclick = submit;
+      el.querySelector("[name=title]").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } };
+    },
   });
 }
 
-/** Карточка задачи (полноэкранная, как во «Включи систему»): слева параметры, справа комментарии. */
-export async function taskCanvas(t, done, projects, deals) {
-  if (!projects || !projects.length) projects = check(await sb.from("projects").select("id,name,kind"));
-  if (!deals) deals = check(await sb.from("deals").select("id,title"));
+/* ====================== карточка задачи ====================== */
+/** Полноэкранная карточка: слева параметры, справа комментарии, отчёты и файлы. o: { members, deals } */
+export async function taskCanvas(t, done, o = {}) {
+  const meta = await loadObjMeta();
+  const members = (o && !Array.isArray(o) && o.members) || meta.members;
+  let deals = (o && !Array.isArray(o) && o.deals) || [];
+  if (t.deal_id && !deals.some((x) => x.id === t.deal_id)) { const r = await sb.from("deals").select("id,title,pipeline_id").eq("id", t.deal_id); deals = r.error ? [] : r.data; }
   const root = document.getElementById("modalRoot");
   const wrap = document.createElement("div"); wrap.className = "dcv-scrim"; root.appendChild(wrap);
   const close = () => { wrap.remove(); document.removeEventListener("keydown", onKey); done && done(); };
-  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const onKey = (e) => { if (e.key === "Escape" && !e.target.closest("input,textarea,select")) close(); };
   document.addEventListener("keydown", onKey);
   let notes = [];
   const loadNotes = async () => { const r = await sb.from("task_notes").select("*").eq("task_id", t.id).order("created_at"); notes = r.error ? [] : r.data; };
   await loadNotes();
-  const save = async (patch) => { const r = await sb.from("tasks").update(patch).eq("id", t.id); if (r.error) return toast(r.error.message, true); Object.assign(t, patch); };
-  const row = (key, label, display) => `<div class="dcv-f" data-fk="${key}"><div class="dcv-fl">${label}</div><div class="dcv-fv${display ? "" : " is-empty"}">${display || "—"}</div></div>`;
+  const E = () => taskCan(t, "edit", members), DEL = () => taskCan(t, "delete", members);
+  const save = async (patch) => {
+    const r = await sb.from("tasks").update(patch).eq("id", t.id).select("id");
+    if (r.error || !r.data || !r.data.length) { toast(r.error ? r.error.message : "Нет права менять эту задачу", true); return false; }
+    Object.assign(t, patch); return true;
+  };
+  const row = (key, label, display, editable) => `<div class="dcv-f${editable ? "" : " ro"}" ${editable ? `data-fk="${key}" tabindex="0" role="button"` : ""}><div class="dcv-fl">${label}</div><div class="dcv-fv${display ? "" : " is-empty"}">${display || "—"}</div></div>`;
   const render = () => {
-    const proj = projects.find((p) => p.id === t.project_id), deal = deals.find((x) => x.id === t.deal_id), dl = dueLabel(t);
-    const comments = Array.isArray(t.comments) ? t.comments : [];
+    const prev = wrap.querySelector("#ctext"), draft = prev ? prev.value : "";
+    const s = srcOf(t, deals), dl = dueLabel(t), e = E(), comments = Array.isArray(t.comments) ? t.comments : [];
+    const srcHtml = !s ? "Без привязки" : s.obj ? `<span class="tc-src k-${s.kind}">${esc(kindOne(s.obj))}</span> ${esc(s.name)} <button class="btn sm" data-open-obj data-pt="1">Открыть ↗</button>` : s.kind === "deal" && s.deal ? `<span class="tc-src k-deal">Сделка</span> ${esc(s.name)} <button class="btn sm" data-open-deal data-pt="1">Открыть ↗</button>` : esc(s.name);
+    const feed = [...comments.map((c) => ({ at: c.at, who: c.user, text: c.text })), ...notes.map((n) => ({ at: n.created_at, who: (personOf(n.person_id) || {}).name || "—", pid: n.person_id, text: n.text, n }))].sort((a, b) => String(a.at).localeCompare(String(b.at)));
     wrap.innerHTML = `<div class="dcv" role="dialog" aria-label="Задача">
       <aside class="dcv-left" style="flex-basis:46%">
-        <div class="tc-grad"></div>
-        <header class="dcv-head light"><div class="grow" style="min-width:0"><div class="dcv-title"><span data-title class="dcv-title-t" title="Нажмите, чтобы изменить">${t.header && HEADERS[t.header] ? HEADERS[t.header] + ": " : ""}${esc(t.title)}</span>${t.status === "done" ? `<span class="st good">выполнена</span>` : ""}</div>
-          <div class="dcv-sub">${proj ? `<a href="#/${proj.kind === "dev" ? "dev" : "projects"}/${proj.id}" data-nav>${esc(proj.name)}</a>` : deal ? `Сделка: ${esc(deal.title || "")}` : "Без привязки"} · создана ${d(iso(new Date(t.created_at)))}${t.auto ? " · автозадача" : ""}</div></div>
-          ${can("tasks", "delete") ? `<button class="dcv-hbtn danger" data-del title="Удалить">🗑</button>` : ""}<button class="dcv-hbtn" data-close title="Закрыть (Esc)">✕</button></header>
-        <div class="tc-status">${Object.entries(ST).map(([k, l]) => `<button data-st="${k}" class="${t.status === k ? "on" : ""}" style="--c:${ST_COLOR[k]}">${l}</button>`).join("")}</div>
+        <header class="dcv-head"><div class="grow" style="min-width:0"><div class="dcv-title"><span ${e ? `data-title tabindex="0" role="button" title="Нажмите, чтобы изменить"` : ""} class="dcv-title-t">${t.header && HEADERS[t.header] ? HEADERS[t.header] + " " : ""}${esc(t.title)}</span>${t.status === "done" ? `<span class="st good">выполнена</span>` : isOverdue(t) ? `<span class="st bad">просрочена</span>` : ""}</div>
+          <div class="dcv-sub">создана ${d(iso(new Date(t.created_at)))}${t.created_person ? " · поставил(а) " + esc(firstName((personOf(t.created_person) || {}).name)) : ""}${t.auto ? " · автозадача" : ""}</div></div>
+          ${DEL() ? `<button class="dcv-hbtn danger" data-del data-pt="1" title="Удалить задачу" aria-label="Удалить задачу">🗑</button>` : ""}<button class="dcv-hbtn" data-close data-pt="1" title="Закрыть (Esc)" aria-label="Закрыть">✕</button></header>
+        <div class="tc-quad" role="group" aria-label="Столбец">${COLS.slice(0, 4).map(([k, l, f]) => `<button data-q="${k}" data-pt="1" class="c-${k}" aria-pressed="${t.urgent === f.urgent && t.important === f.important}"${e ? "" : " disabled"}>${l}</button>`).join("")}</div>
         <div class="dcv-fields">
-          ${row("assignee", "Исполнитель", t.assignee ? esc(personName(t.assignee)) : "")}
-          ${row("due", "Срок", t.due_at ? `<span class="tk-due ${dl.cls}">${esc(new Date(t.due_at).toLocaleString("ru-RU", { day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" }))}</span>` : "")}
-          ${row("priority", "Приоритет", `<span class="tk-pr pr-${t.priority}">${PR[t.priority][2]}</span> ${PR[t.priority][0]}`)}
-          ${row("flags", "Матрица Эйзенхауэра", [t.important ? "важно" : "", t.urgent ? "срочно" : ""].filter(Boolean).join(", ") || "")}
-          ${t.deal_id ? "" : row("project", "Проект / развитие", proj ? esc(proj.name) : "")}
-          ${row("direction", "Направление", dirTag(taskDir(t, projects, deals)) + (!t.direction_id && taskDir(t, projects, deals) ? ' <span class="small muted">от проекта/сделки</span>' : ""))}
-          ${t.stage_name ? `<div class="dcv-f"><div class="dcv-fl">Этап шаблона</div><div class="dcv-fv">${esc(t.stage_name)}${t.step ? ` · шаг ${t.step}` : ""}</div></div>` : ""}
-          ${Array.isArray(t.checklist) && t.checklist.length ? `<div class="tc-desc"><div class="dcv-fl" style="margin-bottom:4px">Чек-лист · ${t.checklist.filter((c) => c.done).length}/${t.checklist.length}</div><div class="tk-cl">${t.checklist.map((c, i) => `<label class="${c.done ? "done" : ""}"><input type="checkbox" data-cl="${i}"${c.done ? " checked" : ""}><span>${esc(c.t)}</span></label>`).join("")}</div></div>` : ""}
-          <div class="tc-desc"><div class="dcv-fl" style="margin-bottom:6px">Описание</div><textarea id="tdesc" rows="6" placeholder="Подробности, ссылки, чек-лист…">${esc(t.description)}</textarea></div>
+          ${row("assignee", "Исполнитель", t.assignee ? `${ava(t.assignee)} ${esc((personOf(t.assignee) || {}).name || "")}` : "", e)}
+          ${row("due", "Срок", t.due_at ? `<span class="tt-d ${dl.cls}">${esc(new Date(t.due_at).toLocaleString("ru-RU", { day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" }))}</span>` : "", e)}
+          <div class="dcv-f ro"><div class="dcv-fl">Источник</div><div class="dcv-fv">${srcHtml}</div></div>
+          ${t.stage_name ? `<div class="dcv-f ro"><div class="dcv-fl">Этап</div><div class="dcv-fv">${esc(t.stage_name)}${t.step ? ` · шаг ${esc(t.step)}` : ""}</div></div>` : ""}
+          ${Array.isArray(t.checklist) && t.checklist.length ? `<div class="tc-desc"><div class="dcv-fl" style="margin-bottom:4px">Чек-лист · ${t.checklist.filter((c) => c.done).length}/${t.checklist.length}</div><div class="tk-cl">${t.checklist.map((c, i) => `<label class="${c.done ? "done" : ""}"><input type="checkbox" data-cl="${i}"${c.done ? " checked" : ""}${e ? "" : " disabled"}><span>${esc(c.t)}</span></label>`).join("")}</div></div>` : ""}
+          <div class="tc-desc"><div class="dcv-fl" style="margin-bottom:6px">Описание</div>${e ? `<textarea id="tdesc" rows="6" placeholder="Подробности, ссылки…">${esc(t.description)}</textarea>` : `<div class="dcv-fv" style="white-space:pre-wrap">${esc(t.description) || `<span class="muted">—</span>`}</div>`}</div>
         </div>
-        <div class="dcv-contact"><label class="chk" style="font-weight:600"><input type="checkbox" data-complete${t.status === "done" ? " checked" : ""}> ${t.status === "done" ? "Выполнена " + (t.done_at ? d(iso(new Date(t.done_at))) : "") : "Отметить выполненной"}</label></div>
+        <div class="dcv-contact"><label class="chk" style="font-weight:600"><input type="checkbox" data-complete${t.status === "done" ? " checked" : ""}${e ? "" : " disabled"}> ${t.status === "done" ? "Выполнена " + (t.done_at ? d(iso(new Date(t.done_at))) : "") : "Отметить выполненной"}</label></div>
       </aside><div class="dcv-split"></div>
       <section class="dcv-right"><div class="dcv-feed" id="tfeed">
-          <div class="dcv-day"><span>Комментарии, отчёты и файлы · ${comments.length + notes.length}</span></div>
-          ${[...comments.map((c) => ({ at: c.at, who: c.user, text: c.text })), ...notes.map((n) => ({ at: n.created_at, who: personName(n.person_id), text: n.text, n }))].sort((a, b) => String(a.at).localeCompare(String(b.at))).map((c) => `<div class="dcv-note${c.n && c.n.via === "telegram" ? " tg" : ""}"><div class="dcv-note-h"><b>${esc(c.who)}</b>${c.n && c.n.via === "telegram" ? `<span class="tg-b">Telegram</span>` : ""}<span class="muted">${new Date(c.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></div>${c.text ? `<div class="dcv-note-t">${esc(c.text)}</div>` : ""}${c.n && c.n.file_path ? `<button class="tn-file" data-nf="${c.n.id}">📎 ${esc(c.n.file_name || "файл")}${c.n.file_size ? ` <span class="muted">· ${Math.max(1, Math.round(c.n.file_size / 1024))} КБ</span>` : ""}</button>` : ""}</div>`).join("") || `<div class="muted small" style="text-align:center;padding:30px">Комментариев пока нет</div>`}</div>
-        <div class="dcv-composer"><div class="dcv-pill"><button class="dcv-clip" id="cfile" title="Прикрепить файл">📎</button><textarea id="ctext" rows="1" placeholder="Напишите комментарий или отчёт"></textarea><button class="dcv-send" id="csend" title="Отправить (Ctrl+Enter)">➤</button></div></div></section></div>`;
+          <div class="dcv-day"><span>Комментарии, отчёты и файлы · ${feed.length}</span></div>
+          ${feed.map((c) => `<div class="dcv-note${c.n && c.n.via === "telegram" ? " tg" : ""}"><div class="dcv-note-h">${c.pid ? ava(c.pid) : ""}<b>${esc(c.who)}</b>${c.n && c.n.via === "telegram" ? `<span class="tg-b">Telegram</span>` : ""}<span class="muted">${new Date(c.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></div>${c.text ? `<div class="dcv-note-t">${esc(c.text)}</div>` : ""}${c.n && c.n.file_path ? `<button class="tn-file" data-nf="${c.n.id}" data-pt="1">📎 ${esc(c.n.file_name || "файл")}${c.n.file_size ? ` <span class="muted">· ${kb(c.n.file_size)}</span>` : ""}</button>` : ""}</div>`).join("") || `<div class="muted small" style="text-align:center;padding:30px">Комментариев пока нет</div>`}</div>
+        <div class="dcv-composer"><div class="dcv-pill"><button class="dcv-clip" id="cfile" data-pt="1" title="Прикрепить файл" aria-label="Прикрепить файл">📎</button><textarea id="ctext" rows="1" placeholder="Комментарий или отчёт" maxlength="4000" aria-label="Комментарий"></textarea><button class="dcv-send" id="csend" data-pt="1" title="Отправить (Ctrl+Enter)" aria-label="Отправить">➤</button></div></div></section></div>`;
     bind();
+    if (draft) $("#ctext", wrap).value = draft;
     const f = $("#tfeed", wrap); f.scrollTop = f.scrollHeight;
   };
   const edit = (rowEl) => {
     const key = rowEl.dataset.fk, box = rowEl.querySelector(".dcv-fv");
+    if (box.querySelector("input,select")) return;
     let html;
-    if (key === "assignee") html = `<select><option value="">—</option>${S.people.map((p) => `<option value="${p.id}"${p.id === t.assignee ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select>`;
-    else if (key === "priority") html = `<select>${Object.entries(PR).map(([k, [l]]) => `<option value="${k}"${t.priority === k ? " selected" : ""}>${l}</option>`).join("")}</select>`;
-    else if (key === "project") html = `<select><option value="">—</option>${projects.map((p) => `<option value="${p.id}"${p.id === t.project_id ? " selected" : ""}>${esc((p.kind === "dev" ? "Развитие: " : "") + p.name)}</option>`).join("")}</select>`;
-    else if (key === "direction") html = `<select>${dirOptions().map(([k, l]) => `<option value="${k}"${k === (t.direction_id || "") ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
-    else if (key === "due") html = `<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="date" value="${t.due_at ? dueDate(t) : ""}"><input type="time" value="${dueTime(t)}"></div>`;
-    else if (key === "flags") html = `<div class="row"><label class="chk"><input type="checkbox" data-fl="important"${t.important ? " checked" : ""}> важно</label><label class="chk"><input type="checkbox" data-fl="urgent"${t.urgent ? " checked" : ""}> срочно</label></div>`;
+    if (key === "assignee") { const list = t.project_id ? objPeople(t.project_id, members) : S.people.filter((p) => p.active !== false || p.id === t.assignee); html = `<select aria-label="Исполнитель"><option value="">—</option>${list.map((p) => `<option value="${p.id}"${p.id === t.assignee ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select>`; }
+    else html = `<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="date" aria-label="Дата" value="${t.due_at ? dueDate(t) : ""}"><input type="time" aria-label="Время" value="${dueTime(t)}"></div>`;
     box.classList.remove("is-empty"); box.innerHTML = html;
-    if (key === "flags") { $$("[data-fl]", box).forEach((cb) => (cb.onchange = async () => { await save({ [cb.dataset.fl]: cb.checked }); })); box.onmouseleave = render; return; }
     if (key === "due") {
       const [di, ti] = box.querySelectorAll("input"); di.focus();
-      const commit = async () => { setTimeout(async () => { if (box.contains(document.activeElement)) return; await save({ due_at: di.value ? new Date(`${di.value}T${ti.value || "00:00"}:00`).toISOString() : null }); render(); }, 0); };
+      const commit = () => setTimeout(async () => { if (box.contains(document.activeElement)) return; const v = di.value ? new Date(`${di.value}T${ti.value || "18:00"}:00`).toISOString() : null; if (v !== t.due_at) await save({ due_at: v }); render(); }, 0);
       di.onblur = ti.onblur = commit; return;
     }
     const inp = box.firstElementChild; inp.focus();
-    inp.onchange = async () => { const v = inp.value || null; await save(key === "assignee" ? { assignee: v } : key === "priority" ? { priority: v } : key === "direction" ? { direction_id: v } : { project_id: v }); render(); };
-    inp.onblur = () => setTimeout(render, 150);
+    inp.onchange = async () => { await save({ assignee: inp.value || null }); render(); };
+    inp.onblur = () => setTimeout(() => { if (wrap.isConnected && box.contains(inp)) render(); }, 150);
   };
   const bind = () => {
     $$("[data-close]", wrap).forEach((b) => (b.onclick = close));
-    $$("[data-nav]", wrap).forEach((a) => a.addEventListener("click", () => { wrap.remove(); document.removeEventListener("keydown", onKey); }));
-    $$("[data-fk]", wrap).forEach((r) => (r.onclick = (e) => { if (e.target.closest("input,select")) return; edit(r); }));
-    $$("[data-st]", wrap).forEach((b) => (b.onclick = async () => { const s = b.dataset.st; await save({ status: s, done_at: s === "done" ? new Date().toISOString() : null }); render(); }));
-    $("[data-complete]", wrap).onchange = async (e) => { await save({ status: e.target.checked ? "done" : "todo", done_at: e.target.checked ? new Date().toISOString() : null }); render(); };
-    $$("[data-cl]", wrap).forEach((cb) => (cb.onchange = async () => { const cl = t.checklist.map((c, i) => (i === +cb.dataset.cl ? { ...c, done: cb.checked } : c)); await save({ checklist: cl }); render(); }));
-    $("#tdesc", wrap).onchange = async (e) => { await save({ description: e.target.value }); toast("Описание сохранено"); };
-    $("[data-title]", wrap).onclick = (e) => {
-      const sp = e.currentTarget, inp = document.createElement("input"); inp.className = "dcv-title-in light"; inp.value = t.title; sp.replaceWith(inp); inp.focus();
+    $$("[data-fk]", wrap).forEach((r) => { r.onclick = (e) => { if (e.target.closest("input,select")) return; edit(r); }; r.onkeydown = (e) => { if (e.key === "Enter" && e.target === r) edit(r); }; });
+    $$("[data-q]", wrap).forEach((b) => (b.onclick = async () => { const f = COLS.find((c) => c[0] === b.dataset.q)[2]; if (await save({ ...f, priority: f.important ? "high" : "medium" })) render(); }));
+    $("[data-complete]", wrap).onchange = async (e) => { const on = e.target.checked; if (!(await save({ status: on ? "done" : "todo", done_at: on ? new Date().toISOString() : null }))) e.target.checked = !on; render(); };
+    $$("[data-cl]", wrap).forEach((cb) => (cb.onchange = async () => { const cl = t.checklist.map((c, i) => (i === +cb.dataset.cl ? { ...c, done: cb.checked } : c)); if (await save({ checklist: cl })) render(); }));
+    const td = $("#tdesc", wrap);
+    if (td) { const saved = t.description; td.onchange = async () => { const v = td.value; t.description = v; if (!(await save({ description: v }))) t.description = saved; else toast("Описание сохранено"); }; }
+    const tt = $("[data-title]", wrap);
+    const editTitle = (sp) => {
+      const inp = document.createElement("input"); inp.className = "dcv-title-in"; inp.value = t.title; inp.maxLength = 300; inp.setAttribute("aria-label", "Название задачи"); sp.replaceWith(inp); inp.focus();
       inp.onkeydown = (ev) => { if (ev.key === "Enter") inp.blur(); if (ev.key === "Escape") { inp.onblur = null; render(); } };
       inp.onblur = async () => { const v = inp.value.trim(); if (v && v !== t.title) await save({ title: v }); render(); };
     };
-    const tdl = $("[data-del]", wrap); if (tdl) tdl.onclick = () => delRec({ table: "tasks", id: t.id, what: `задачу «${t.title}»`, done: close });
+    if (tt) { tt.onclick = (e) => editTitle(e.currentTarget); tt.onkeydown = (e) => { if (e.key === "Enter") editTitle(e.currentTarget); }; }
+    const oo = $("[data-open-obj]", wrap); if (oo) oo.onclick = () => window.open(objHref(objOf(t.project_id)), "_blank", "noopener");
+    const od = $("[data-open-deal]", wrap); if (od) od.onclick = () => { const dl = deals.find((x) => x.id === t.deal_id); window.open(location.origin + location.pathname + `#/deals/${dl.pipeline_id}`, "_blank", "noopener"); };
+    const tdl = $("[data-del]", wrap); if (tdl) tdl.onclick = () => delRec({ table: "tasks", id: t.id, what: `задачу «${t.title}»`, files: notes.map((n) => n.file_path).filter(Boolean), done: close });
     const ta = $("#ctext", wrap);
-    const send = async () => { const text = ta.value.trim(); if (!text) return; const comments = [...(t.comments || []), { at: new Date().toISOString(), user: S.profile.name, text }]; await save({ comments }); render(); $("#ctext", wrap).focus(); };
+    const send = async () => {
+      const text = ta.value.trim(); if (!text) return;
+      const b = $("#csend", wrap); b.disabled = true;
+      const r = await sb.from("task_notes").insert({ task_id: t.id, person_id: S.profile.person_id, text: text.slice(0, 4000), via: "app" });
+      b.disabled = false;
+      if (r.error) return toast(r.error.message, true);
+      ta.value = ""; await loadNotes(); render(); $("#ctext", wrap).focus();
+    };
     ta.oninput = () => { ta.style.height = "auto"; ta.style.height = Math.min(160, ta.scrollHeight) + "px"; };
     ta.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); };
     $("#csend", wrap).onclick = send;
-    $$("[data-nf]", wrap).forEach((b) => (b.onclick = async () => { const n = notes.find((x) => x.id === b.dataset.nf); const { data } = await sb.storage.from("docs").createSignedUrl(n.file_path, 3600, { download: n.file_name || true }); if (data) window.open(data.signedUrl, "_blank"); }));
+    $$("[data-nf]", wrap).forEach((b) => (b.onclick = () => { const n = notes.find((x) => x.id === b.dataset.nf); openFile(n.file_path, n.file_name); }));
     $("#cfile", wrap).onclick = () => {
       const i = document.createElement("input"); i.type = "file"; i.multiple = true;
       i.onchange = async () => {
+        let ok = 0;
         for (const f of i.files) {
-          const ext = (f.name.split(".").pop() || "bin").replace(/[^A-Za-z0-9]/g, "").slice(0, 8) || "bin";
-          const path = `tasks/${t.id}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
-          try { await uploadFile(path, f, f.type || "application/octet-stream"); check(await sb.from("task_notes").insert({ task_id: t.id, person_id: S.profile.person_id, text: "", file_path: path, file_name: f.name, file_size: f.size, via: "app" })); } catch (e) { toast(e.message, true); }
+          try { const up = await putFile(`tasks/${t.id}`, f); check(await sb.from("task_notes").insert({ task_id: t.id, person_id: S.profile.person_id, text: "", file_path: up.path, file_name: up.name, file_size: up.size, via: "app" })); ok++; }
+          catch (e) { toast(e.message, true); }
         }
-        await loadNotes(); render(); toast("Файл прикреплён");
+        await loadNotes(); render(); if (ok) toast(ok > 1 ? `Прикреплено файлов: ${ok}` : "Файл прикреплён");
       };
       i.click();
     };
@@ -286,10 +369,8 @@ export async function taskCanvas(t, done, projects, deals) {
   render();
 }
 
-/** Раздел «Задачи»: вкладки по видам. */
-export async function tasksPage(main, scope = "all") {
-  const TABS = [["all", "Все задачи"], ["client", "По проектам"], ["dev", "По развитию"], ["deals", "По сделкам"], ["general", "Без привязки"]];
-  main.innerHTML = `<div class="dl-title" style="margin-bottom:10px"><h1>Задачи</h1></div>
-    <div class="tabs">${TABS.map(([k, l]) => `<a href="#/tasks/${k}" class="${scope === k ? "on" : ""}">${l}</a>`).join("")}</div><div id="tb"></div>`;
-  await taskBoard($("#tb", main), { scope });
+/** Раздел «Задачи». */
+export async function tasksPage(main) {
+  main.innerHTML = `<div class="tb-page" id="tb"></div>`;
+  await taskBoard($("#tb", main), { title: "Задачи" });
 }
