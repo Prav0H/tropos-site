@@ -1,6 +1,6 @@
 // Подключение к базе и общая бизнес-логика.
-import { today, nextWorkday, addWorkdays, addMonths, dmyShort, setCalendar } from "./calendar.js?v=21.2";
-import { computeTranches, computeStages } from "./docs.js?v=21.2";
+import { today, nextWorkday, addWorkdays, addMonths, dmyShort, setCalendar } from "./calendar.js?v=21.3";
+import { computeTranches, computeStages } from "./docs.js?v=21.3";
 
 export const SB_URL = "https://evmqihsukrbasnoyaduv.supabase.co";
 export const SB_KEY = "sb_publishable_m0mzaiDkpVLo2rBEeKZhIQ_wDY0FM9W";
@@ -147,9 +147,14 @@ export async function sendAct(act, c, sentAt, via) {
   return data;
 }
 
-/** Акты, у которых прошёл срок приёмки без отказа -> «принят по умолчанию». */
+/** Акты, у которых прошёл срок приёмки без отказа -> «принят по умолчанию».
+ *  Срок меняется раз в сутки — проверяем один раз в день, а не при каждом показе стола. */
+let autoAcceptDay = "";
 export async function autoAcceptActs() {
-  const r = await sb.from("acts").update({ status: "accepted_default" }).eq("status", "sent").lt("deadline", today()).select("id,contract_id,number");
+  const day = today();
+  if (autoAcceptDay === day) return;
+  const r = await sb.from("acts").update({ status: "accepted_default" }).eq("status", "sent").lt("deadline", day).select("id,contract_id,number");
+  if (!r.error) autoAcceptDay = day;
   if (r.data) for (const a of r.data) await logEvent(a.contract_id, `Акт № ${a.number} принят по умолчанию: срок приёмки истёк`);
 }
 

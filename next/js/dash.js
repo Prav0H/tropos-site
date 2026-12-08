@@ -2,13 +2,13 @@
 // главный — «Задачи» (период день / неделя / даты, «Срочные», вкладки по источнику, мои / команда);
 // списки сделок и проектов — верх по срочным и сегодняшним задачам, однословные фильтры, «Ещё / Свернуть»;
 // финансы план / факт за день / неделю / месяц; лента событий. «Настроить стол»: перетаскивание, ширина, скрыть, добавить.
-import { sb, S, check, personName, autoAcceptActs } from "./db.js?v=21.2";
-import { esc, rub, d, $, $$, toast } from "./ui.js?v=21.2";
-import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=21.2";
-import { can, onlyOwn } from "./access.js?v=21.2";
-import { taskCanvas, taskForm } from "./tasks.js?v=21.2";
-import { gprSummary } from "./gpr.js?v=21.2";
-import { ava } from "./people.js?v=21.2";
+import { sb, S, check, personName, autoAcceptActs } from "./db.js?v=21.3";
+import { esc, rub, d, $, $$, toast } from "./ui.js?v=21.3";
+import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=21.3";
+import { can, onlyOwn } from "./access.js?v=21.3";
+import { taskCanvas, taskForm } from "./tasks.js?v=21.3";
+import { gprSummary } from "./gpr.js?v=21.3";
+import { ava } from "./people.js?v=21.3";
 
 const W = {
   today: { title: "Задачи", desc: "Из сделок, внедрения и проектов", href: "#/tasks", w: 8, see: () => can("tasks", "see") },
@@ -38,11 +38,12 @@ const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return n + " " +
 const dueD = (t) => (t.due_at ? iso(new Date(t.due_at)) : null);
 const hhmm = (t) => { const x = new Date(t.due_at); return x.getHours() || x.getMinutes() ? x.toTimeString().slice(0, 5) : ""; };
 
-export async function dashboard(main) {
+// D0 — уже загруженные данные: смена вида (период, вкладки, ширина виджетов) рисует из них, без новых запросов
+export async function dashboard(main, D0) {
   ST = ST || load();
-  await autoAcceptActs();
+  if (!D0) await autoAcceptActs();
   const q = (p) => p.then((r) => (r.error ? [] : r.data));
-  let [tasks, deals, stages, projects, ops, invs, acts, reqs, cs, cls, dev, cev] = await Promise.all([
+  const [tasks, deals, stages, projects, ops, invs, acts, reqs, cs, cls, dev, cev] = D0 ? D0.all : await Promise.all([
     q(sb.from("tasks").select("*").order("due_at", { ascending: true, nullsFirst: false })),
     q(sb.from("deals").select("id,title,stage_id,pipeline_id,responsible,amount,created_at,fields")),
     q(sb.from("stages").select("id,name,kind,color,pipeline_id")),
@@ -56,10 +57,11 @@ export async function dashboard(main) {
     q(sb.from("deal_events").select("*").order("at", { ascending: false }).limit(30)),
     q(sb.from("contract_events").select("*").order("at", { ascending: false }).limit(30)),
   ]);
-  const D = { tasks, deals, stages, projects, ops, invs, acts, reqs, cs, cls, dev, cev };
+  const D = { tasks, deals, stages, projects, ops, invs, acts, reqs, cs, cls, dev, cev, all: [tasks, deals, stages, projects, ops, invs, acts, reqs, cs, cls, dev, cev] };
   const me = S.profile.person_id, t0 = today();
   const now = new Date();
-  const re = () => dashboard(main);
+  const re = () => dashboard(main); // данные изменились — загрузить заново
+  const redraw = () => dashboard(main, D); // изменился только вид
   let editing = main.dataset.edit === "1";
 
   /* ---------- задачи ---------- */
@@ -177,8 +179,8 @@ export async function dashboard(main) {
     ${editing && shelf.length ? `<div class="dash-shelf"><div class="sec-t">Добавить на стол</div><div class="row">${shelf.map((l) => `<button class="dash-add" data-show="${l.id}"><b>+ ${W[l.id].title}</b><span>${W[l.id].desc}</span></button>`).join("")}</div></div>` : ""}`;
 
   /* ---------- события ---------- */
-  const set = (fn) => { fn(); save(); re(); };
-  $$("[data-edit]", main).forEach((b) => (b.onclick = () => { main.dataset.edit = editing ? "" : "1"; re(); }));
+  const set = (fn) => { fn(); save(); redraw(); };
+  $$("[data-edit]", main).forEach((b) => (b.onclick = () => { main.dataset.edit = editing ? "" : "1"; redraw(); }));
   $$("[data-pre]", main).forEach((b) => (b.onclick = () => set(() => { const k = b.dataset.pre, keep = { ...ST }; ST = { ...fresh(k), scope: keep.scope, f: keep.f }; })));
   $$("[data-wd]", main).forEach((b) => (b.onclick = () => set(() => { const [id, dv] = b.dataset.wd.split(":"), l = ST.lay.find((x) => x.id === id), steps = [4, 6, 8, 12], i = steps.indexOf(l.w); l.w = steps[Math.max(0, Math.min(3, (i < 0 ? 0 : i) + +dv))]; })));
   $$("[data-hide]", main).forEach((b) => (b.onclick = () => set(() => (ST.lay.find((x) => x.id === b.dataset.hide).on = false))));

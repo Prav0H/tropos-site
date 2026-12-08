@@ -4,8 +4,8 @@
 // Шкала — рабочие дни от даты начала проекта (выходные и праздники пропускаются).
 // v20: режим «только просмотр» (readOnly), вид «Работы / Этапы», отметка «выполнено», просроченные работы красным,
 // дата начала в шапке (onStart), суммы — только тем, кому видны финансы (money).
-import { esc, rub, d, toast, confirmBox } from "./ui.js?v=21.2";
-import { today, nextWorkday, isWorkday } from "./calendar.js?v=21.2";
+import { esc, rub, d, toast, confirmBox } from "./ui.js?v=21.3";
+import { today, nextWorkday, isWorkday } from "./calendar.js?v=21.3";
 
 const ROW_H = 38, LEFT_W = 600, HEAD_H = 46, PX = { day: 28, week: 9 };
 const nid = () => "r" + Math.random().toString(36).slice(2, 9);
