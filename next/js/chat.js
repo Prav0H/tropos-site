@@ -2,10 +2,10 @@
 // Новые сообщения приходят сразу (Supabase Realtime — доступ проверяют те же правила базы, что и для чтения).
 // Безопасность: текст всегда экранируется; кликабельны только ссылки http(s), они открываются в новой вкладке без доступа к программе;
 // файлы лежат в закрытом хранилище (chat/<объект>/…), ссылки на них временные; HTML и прочее открывается только скачиванием.
-import { sb, S } from "./db.js?v=22.2";
-import { esc, $, $$, toast, confirmBox, onLeave } from "./ui.js?v=22.2";
-import { ava, personOf, firstName } from "./people.js?v=22.2";
-import { putFile, openFile, thumbUrls, isImage, kb } from "./files.js?v=22.2";
+import { sb, S } from "./db.js?v=22.3";
+import { esc, $, $$, toast, confirmBox, onLeave } from "./ui.js?v=22.3";
+import { ava, personOf, firstName } from "./people.js?v=22.3";
+import { putFile, openFile, thumbUrls, isImage, kb } from "./files.js?v=22.3";
 
 const URL_RE = /\bhttps?:\/\/[^\s<>"'`]+/gi;
 /** Текст сообщения → безопасный HTML: всё экранировано, ссылки http(s) — кликабельные. */

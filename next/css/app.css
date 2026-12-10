@@ -1308,4 +1308,8 @@ select.ob-stsel{width:auto;font-size:12px;padding:5px 26px 5px 10px;border:0;cur
   .ob-hrow{flex-direction:row;flex-wrap:wrap;align-items:center}
   .ob-meta{gap:8px 18px}
   .gp-bulk>b{width:100%}
+  .ob-list{min-height:0}
+  .ob-list:empty{display:none}
+  .pl-main{flex:1 1 calc(100% - 40px)}
+  .pl-row .ob-dt{margin-left:auto}
 }

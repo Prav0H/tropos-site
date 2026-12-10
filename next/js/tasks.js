@@ -2,15 +2,15 @@
 // Кнопка «Фильтр»: ответственные, период сроков, «Сегодня», «Просрочено», объект; «Запомнить» — у каждого своё (profiles.prefs).
 // Рядом — «Все / Внедрение / Проекты». Та же доска — внутри объекта (вкладка «Задачи»).
 // Плитки перетаскиваются мышью и пальцем (долгое нажатие). Что можно — решает база (task_can), экран лишь прячет кнопки.
-import { sb, S, check } from "./db.js?v=22.2";
-import { esc, d, $, $$, toast, modal, field, formData } from "./ui.js?v=22.2";
-import { today, iso, addDays } from "./calendar.js?v=22.2";
-import { isOwnerP, can } from "./access.js?v=22.2";
-import { delRec } from "./del.js?v=22.2";
-import { ava, personOf, firstName } from "./people.js?v=22.2";
-import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=22.2";
-import { putFile, openFile, kb } from "./files.js?v=22.2";
-import { dnd, justDragged } from "./drag.js?v=22.2";
+import { sb, S, check } from "./db.js?v=22.3";
+import { esc, d, $, $$, toast, modal, field, formData } from "./ui.js?v=22.3";
+import { today, iso, addDays } from "./calendar.js?v=22.3";
+import { isOwnerP, can } from "./access.js?v=22.3";
+import { delRec } from "./del.js?v=22.3";
+import { ava, personOf, firstName } from "./people.js?v=22.3";
+import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=22.3";
+import { putFile, openFile, kb } from "./files.js?v=22.3";
+import { dnd, justDragged } from "./drag.js?v=22.3";
 
 export const COLS = [
   ["q1", "Срочно Важно", { urgent: true, important: true }],
