@@ -2,15 +2,15 @@
 // Кнопка «Фильтр»: ответственные, период сроков, «Сегодня», «Просрочено», объект; «Запомнить» — у каждого своё (profiles.prefs).
 // Рядом — «Все / Внедрение / Проекты». Та же доска — внутри объекта (вкладка «Задачи»).
 // Плитки перетаскиваются мышью и пальцем (долгое нажатие). Что можно — решает база (task_can), экран лишь прячет кнопки.
-import { sb, S, check } from "./db.js?v=23.2";
-import { esc, d, $, $$, toast, modal, field, formData } from "./ui.js?v=23.2";
-import { today, iso, addDays } from "./calendar.js?v=23.2";
-import { isOwnerP, can } from "./access.js?v=23.2";
-import { delRec } from "./del.js?v=23.2";
-import { ava, personOf, firstName } from "./people.js?v=23.2";
-import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=23.2";
-import { putFile, openFile, kb } from "./files.js?v=23.2";
-import { dnd, justDragged } from "./drag.js?v=23.2";
+import { sb, S, check } from "./db.js?v=23.3";
+import { esc, d, $, $$, toast, modal, field, formData } from "./ui.js?v=23.3";
+import { today, iso, addDays } from "./calendar.js?v=23.3";
+import { isOwnerP, can } from "./access.js?v=23.3";
+import { delRec } from "./del.js?v=23.3";
+import { ava, personOf, firstName } from "./people.js?v=23.3";
+import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=23.3";
+import { putFile, openFile, kb } from "./files.js?v=23.3";
+import { dnd, justDragged } from "./drag.js?v=23.3";
 
 export const COLS = [
   ["q1", "Срочно Важно", { urgent: true, important: true }],
@@ -137,6 +137,8 @@ export async function taskBoard(root, opts = {}) {
     Object.assign(t, patch); draw();
     const r = await sb.from("tasks").update(patch).eq("id", t.id).select("id");
     if (r.error || !r.data || !r.data.length) { Object.assign(t, old); draw(); toast(r.error ? r.error.message : "Нет права менять эту задачу", true); return false; }
+    // задача из шаблона выполнена — база могла поставить задачи следующего шага: перечитать
+    if (t.run_id && patch.status === "done" && old.status !== "done") reload();
     return true;
   };
   const toCol = (t, k) => { if (k === "done") return { status: "done" }; const f = COLS.find((c) => c[0] === k)[2]; return { ...(t.status === "done" ? { status: "todo" } : {}), ...f, priority: f.important ? "high" : "medium" }; };
@@ -195,7 +197,7 @@ export async function taskBoard(root, opts = {}) {
     $$("[data-done]", root).forEach((b) => (b.onclick = async (e) => { e.stopPropagation(); const t = tasks.find((x) => x.id === b.dataset.done); if ((await patchTask(t, { status: t.status === "done" ? "todo" : "done" })) && t.status === "done") toast("Задача выполнена"); }));
     $$("[data-t]", root).forEach((el) => (el.onclick = (e) => { if (justDragged() || e.target.closest("button")) return; const t = tasks.find((x) => x.id === el.dataset.t); taskCanvas(t, reload, { members: members(), deals }); }));
   };
-  const reload = async () => { await load(); if (root.isConnected) draw(); };
+  const reload = async () => { await load(); if (root.isConnected) draw(); if (opts.onReload) opts.onReload(); };
 
   dnd(root, {
     item: ".tt", zone: ".tb-col", scroll: ".tb-list", hscroll: ".tb5",

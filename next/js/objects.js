@@ -1,19 +1,19 @@
 // «Внедрение» — доска этапов (клиенты и договоры) и «Проекты» — внутренние, списком.
 // Карточка объекта: График, Задачи, Чат, Финансы, Участники. Что видно — галочки участника (objlib.js; в базе — obj_can).
 // Менять объект, этапы и участников может только владелец; участник с галочкой «График: редактировать» — только график.
-import { sb, S, check } from "./db.js?v=23.2";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=23.2";
-import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=23.2";
-import { isOwnerP } from "./access.js?v=23.2";
-import { taskBoard } from "./tasks.js?v=23.2";
-import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=23.2";
-import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta } from "./objlib.js?v=23.2";
-import { ava, personOf, firstName } from "./people.js?v=23.2";
-import { dnd, justDragged } from "./drag.js?v=23.2";
-import { chatView } from "./chat.js?v=23.2";
-import { delRec } from "./del.js?v=23.2";
-import { applyTemplateDialog, runBar } from "./settings2.js?v=23.2";
-import { gprCopy } from "./gprtpl.js?v=23.2";
+import { sb, S, check } from "./db.js?v=23.3";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=23.3";
+import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=23.3";
+import { isOwnerP } from "./access.js?v=23.3";
+import { taskBoard } from "./tasks.js?v=23.3";
+import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=23.3";
+import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta } from "./objlib.js?v=23.3";
+import { ava, personOf, firstName } from "./people.js?v=23.3";
+import { dnd, justDragged } from "./drag.js?v=23.3";
+import { chatView } from "./chat.js?v=23.3";
+import { delRec } from "./del.js?v=23.3";
+import { applyTemplateDialog, runBar } from "./settings2.js?v=23.3";
+import { gprCopy } from "./gprtpl.js?v=23.3";
 
 const owner = () => isOwnerP();
 const clientLabel = (c) => (c ? `${c.kind === "ИП" ? "ИП" : c.kind || ""} ${c.name}`.trim() : "");
@@ -407,8 +407,9 @@ export async function objectPage(main, kind, id, tab) {
     const canTpl = own && S.ttpls.length;
     box.innerHTML = `<div class="ob-tbar small muted" data-rb${canTpl ? "" : " hidden"}><span class="grow" data-run></span>${canTpl ? `<button class="btn sm" data-tpl data-pt="1">Задачи из шаблона…</button>` : ""}</div><div data-tb></div>`;
     const tb = $("[data-tpl]", box); if (tb) tb.onclick = () => applyTemplateDialog(p, re);
-    runBar($("[data-run]", box), p, re);
-    return taskBoard($("[data-tb]", box), { projectId: id, members });
+    const rb = () => runBar($("[data-run]", box), p, re);
+    rb();
+    return taskBoard($("[data-tb]", box), { projectId: id, members, onReload: rb });
   }
   if (tab === "chat") return chatView(box, p, perms, () => { const em = $('[data-tn="chat"]', main); if (em) em.remove(); unreadChanged(); });
   if (tab === "fin") return finTab(box, p, perms, contract);

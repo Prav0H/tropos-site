@@ -3,11 +3,11 @@
 // номеров вручную нет. Задачи ставятся по шагам: первый — сразу, следующий ставит сама база, когда выполнены все задачи
 // текущего шага — из программы или из бота (sql/20_v23.sql: apply_task_template, task_runs, триггер tasks_run_advance).
 // Срок задачи = день постановки + её рабочие дни. Ответственный по умолчанию — владелец.
-import { sb, S, check, loadRefs } from "./db.js?v=23.2";
-import { esc, $, $$, toast, modal, confirmBox, field, busy, plural } from "./ui.js?v=23.2";
-import { isOwnerP } from "./access.js?v=23.2";
-import { resetObjMeta } from "./objlib.js?v=23.2";
-import { dnd } from "./drag.js?v=23.2";
+import { sb, S, check, loadRefs } from "./db.js?v=23.3";
+import { esc, $, $$, toast, modal, confirmBox, field, busy, plural } from "./ui.js?v=23.3";
+import { isOwnerP } from "./access.js?v=23.3";
+import { resetObjMeta } from "./objlib.js?v=23.3";
+import { dnd } from "./drag.js?v=23.3";
 
 const nid = (p = "t") => p + Math.random().toString(36).slice(2, 9);
 const activePeople = () => S.people.filter((x) => x.active !== false).sort((a, b) => a.name.localeCompare(b.name, "ru"));
@@ -181,10 +181,10 @@ export async function applyTemplateDialog(project, done) {
 /** Ход шаблонов в объекте: «Шаблон «…»: шаг 3 из 12 · Остановить» (останавливает владелец). Пусто — ничего не рисует. */
 export async function runBar(host, project, re) {
   const r = await sb.from("task_runs").select("id,name,cur,steps").eq("project_id", project.id).is("done_at", null).order("created_at");
-  if (!host.isConnected || r.error || !r.data.length) return;
+  if (!host || !host.isConnected || r.error) return;
   const own = isOwnerP();
   host.innerHTML = r.data.map((x) => { const st = x.steps || [], s = st[x.cur] || {}; return `<span class="ob-run">Шаблон «${esc(x.name)}»: шаг ${Math.min(x.cur + 1, st.length)} из ${st.length}${s.name ? ` · ${esc(s.name)}` : ""}${own ? ` <button class="btn sm ghost" data-rstop="${x.id}">Остановить</button>` : ""}</span>`; }).join("");
-  const bar = host.closest("[data-rb]"); if (bar) bar.hidden = false;
+  const bar = host.closest("[data-rb]"); if (bar) bar.hidden = !r.data.length && !bar.querySelector("[data-tpl]");
   $$("[data-rstop]", host).forEach((b) => (b.onclick = async () => {
     if (!(await confirmBox("Остановить шаблон? Уже поставленные задачи останутся, следующие шаги ставиться не будут.", "Остановить"))) return;
     const d = await sb.from("task_runs").delete().eq("id", b.dataset.rstop).select("id");
