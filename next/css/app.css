@@ -1337,28 +1337,28 @@ select.ob-stsel{width:auto;font-size:12px;padding:5px 26px 5px 10px;border:0;cur
 .ts-tl{min-height:38px;padding:4px 0}
 .ts-tl:empty::before{content:"Задач нет";display:block;padding:8px 14px;font-size:12.5px;color:var(--muted)}
 .ts-f{padding:4px 10px 8px}
-.tt{display:grid;grid-template-columns:18px minmax(0,1fr) 78px 170px 26px;gap:8px;align-items:start;padding:6px 10px;border-top:1px solid var(--line)}
-.tt:first-child{border-top:0}
-.tt .dh{padding-top:7px}
-.tt input,.tt select,.tt textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:5px 7px;font:13px var(--body);background:var(--surface);color:var(--ink)}
-.tt textarea{resize:vertical;min-height:30px}
-.tt .x,.ts-h .x{border:0;background:none;cursor:pointer;opacity:.45;padding:4px;color:inherit}
-.tt .x:hover,.ts-h .x:hover{opacity:1}
-.tt-det summary{font-size:12px;color:var(--muted);cursor:pointer;padding:3px 2px 0;list-style:none;width:max-content}
-.tt-det summary::-webkit-details-marker{display:none}
-.tt-det summary::before{content:"▸ "}
-.tt-det[open] summary::before{content:"▾ "}
-.tt-det .tt-more{margin-top:6px}
-.tt-days{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
-.tt-days input{text-align:center;padding:5px 2px}
-.ts.dnd-ghost,.tt.dnd-ghost{background:var(--surface)}
+.tpt{display:grid;grid-template-columns:18px minmax(0,1fr) 78px 170px 26px;gap:8px;align-items:start;padding:6px 10px;border-top:1px solid var(--line)}
+.tpt:first-child{border-top:0}
+.tpt .dh{padding-top:7px}
+.tpt input,.tpt select,.tpt textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:5px 7px;font:13px var(--body);background:var(--surface);color:var(--ink)}
+.tpt textarea{resize:vertical;min-height:30px}
+.tpt .x,.ts-h .x{border:0;background:none;cursor:pointer;opacity:.45;padding:4px;color:inherit}
+.tpt .x:hover,.ts-h .x:hover{opacity:1}
+.tpt-det summary{font-size:12px;color:var(--muted);cursor:pointer;padding:3px 2px 0;list-style:none;width:max-content}
+.tpt-det summary::-webkit-details-marker{display:none}
+.tpt-det summary::before{content:"▸ "}
+.tpt-det[open] summary::before{content:"▾ "}
+.tpt-det .tt-more{margin-top:6px}
+.tpt-days{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
+.tpt-days input{text-align:center;padding:5px 2px}
+.ts.dnd-ghost,.tpt.dnd-ghost{background:var(--surface)}
 .ob-run{display:inline-flex;align-items:center;gap:6px;margin-right:12px}
 .tpl-help summary{cursor:pointer;width:max-content}
 @media (max-width:760px){
-  .tt{grid-template-columns:18px minmax(0,1fr) 26px;row-gap:6px}
-  .tt-main{grid-column:2/3}
-  .tt>.x,.tt>span:last-child{grid-column:3;grid-row:1}
-  .tt-days{grid-column:2/3}
-  .tt select{grid-column:2/3}
+  .tpt{grid-template-columns:18px minmax(0,1fr) 26px;row-gap:6px}
+  .tpt-main{grid-column:2/3}
+  .tpt>.x,.tpt>span:last-child{grid-column:3;grid-row:1}
+  .tpt-days{grid-column:2/3}
+  .tpt select{grid-column:2/3}
   .ts-h input.nm{min-width:0;flex-basis:100%;order:3}
 }

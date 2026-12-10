@@ -3,11 +3,11 @@
 // номеров вручную нет. Задачи ставятся по шагам: первый — сразу, следующий ставит сама база, когда выполнены все задачи
 // текущего шага — из программы или из бота (sql/20_v23.sql: apply_task_template, task_runs, триггер tasks_run_advance).
 // Срок задачи = день постановки + её рабочие дни. Ответственный по умолчанию — владелец.
-import { sb, S, check, loadRefs } from "./db.js?v=23.1";
-import { esc, $, $$, toast, modal, confirmBox, field, busy, plural } from "./ui.js?v=23.1";
-import { isOwnerP } from "./access.js?v=23.1";
-import { resetObjMeta } from "./objlib.js?v=23.1";
-import { dnd } from "./drag.js?v=23.1";
+import { sb, S, check, loadRefs } from "./db.js?v=23.2";
+import { esc, $, $$, toast, modal, confirmBox, field, busy, plural } from "./ui.js?v=23.2";
+import { isOwnerP } from "./access.js?v=23.2";
+import { resetObjMeta } from "./objlib.js?v=23.2";
+import { dnd } from "./drag.js?v=23.2";
 
 const nid = (p = "t") => p + Math.random().toString(36).slice(2, 9);
 const activePeople = () => S.people.filter((x) => x.active !== false).sort((a, b) => a.name.localeCompare(b.name, "ru"));
@@ -46,12 +46,12 @@ function templateEditor(root, main, src) {
   const who = (k) => (personOk(k.person_id) ? k.person_id : me0);
   const whoOpts = (v) => activePeople().map((x) => `<option value="${x.id}"${x.id === v ? " selected" : ""}>${esc(x.name)}</option>`).join("");
   const detTxt = (k) => [k.description ? "описание" : "", (k.checklist || []).length ? `чек-лист ${(k.checklist || []).length}` : ""].filter(Boolean).join(" · ") || "описание и чек-лист";
-  const taskRow = (k, ti) => `<div class="tt" data-ti="${ti}">
+  const taskRow = (k, ti) => `<div class="tpt" data-ti="${ti}">
       ${owner ? `<span class="dh" title="Перетащите задачу" aria-hidden="true">⋮⋮</span>` : `<span></span>`}
-      <div class="tt-main"><input data-tf="title" value="${esc(k.title || "")}" placeholder="Задача" aria-label="Задача"${dis}>
-        <details class="tt-det"><summary>${esc(detTxt(k))}</summary><div class="tt-more"><textarea data-tf="description" rows="2" placeholder="Описание" aria-label="Описание"${dis}>${esc(k.description || "")}</textarea><textarea data-tf="checklist" rows="2" placeholder="Чек-лист: пункт на строку" aria-label="Чек-лист"${dis}>${esc((k.checklist || []).join("\n"))}</textarea></div>
+      <div class="tpt-main"><input data-tf="title" value="${esc(k.title || "")}" placeholder="Задача" aria-label="Задача"${dis}>
+        <details class="tpt-det"><summary>${esc(detTxt(k))}</summary><div class="tt-more"><textarea data-tf="description" rows="2" placeholder="Описание" aria-label="Описание"${dis}>${esc(k.description || "")}</textarea><textarea data-tf="checklist" rows="2" placeholder="Чек-лист: пункт на строку" aria-label="Чек-лист"${dis}>${esc((k.checklist || []).join("\n"))}</textarea></div>
           ${k.result ? `<div class="small muted" style="margin-top:4px">Результат: ${esc(k.result)}</div>` : ""}</details></div>
-      <label class="tt-days" title="Срок: рабочих дней с момента, когда задача поставлена. Пусто — без срока"><input type="number" min="0" max="365" data-tf="days" value="${k.days ?? ""}" placeholder="—" aria-label="Срок, рабочих дней"${dis}><span>дн.</span></label>
+      <label class="tpt-days" title="Срок: рабочих дней с момента, когда задача поставлена. Пусто — без срока"><input type="number" min="0" max="365" data-tf="days" value="${k.days ?? ""}" placeholder="—" aria-label="Срок, рабочих дней"${dis}><span>дн.</span></label>
       <select data-tf="person_id" title="Ответственный" aria-label="Ответственный"${dis}>${whoOpts(who(k))}</select>
       ${owner ? `<button class="x" data-tdel title="Удалить задачу" aria-label="Удалить задачу">🗑</button>` : `<span></span>`}</div>`;
   const stepHtml = (s, si) => `<div class="ts" data-si="${si}">
@@ -122,7 +122,7 @@ function templateEditor(root, main, src) {
     };
     // перетаскивание: шаг целиком (за шапку) и задачи — внутри шага и между шагами
     dnd($("[data-steps]", root), {
-      item: ".ts", zone: "[data-steps]", sort: true, ignore: "input,select,textarea,button,a,label,summary,details,[data-nodrag],.tt",
+      item: ".ts", zone: "[data-steps]", sort: true, ignore: "input,select,textarea,button,a,label,summary,details,[data-nodrag],.tpt",
       onDrop: (el, zone, before) => {
         const s = T.steps[+el.dataset.si], tgt = before ? T.steps[+before.dataset.si] : null;
         if (tgt === s) return;
@@ -131,7 +131,7 @@ function templateEditor(root, main, src) {
       },
     });
     dnd(root, {
-      item: ".tt", zone: "[data-tl]", sort: true, ignore: "input,select,textarea,button,a,label,summary,details,[data-nodrag]",
+      item: ".tpt", zone: "[data-tl]", sort: true, ignore: "input,select,textarea,button,a,label,summary,details,[data-nodrag]",
       onDrop: (el, zone, before) => {
         const fs = T.steps[+el.closest("[data-si]").dataset.si], ts = T.steps[+zone.closest("[data-si]").dataset.si];
         const k = fs.tasks[+el.dataset.ti], tgt = before ? ts.tasks[+before.dataset.ti] : null;

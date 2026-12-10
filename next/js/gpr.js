@@ -7,8 +7,8 @@
 // v22: настройки вида под одной кнопкой (этапы/все работы, недели/дни, столбцы, связать/отвязать все), выбор нескольких
 // строк и действия над ними, полосы без подписей, подсказки работ из прайса при вводе названия (opts.services).
 // v23: режим шаблона (opts.tpl) — без дат: недели и рабочие дни по номерам, без отметок «выполнено» и линии «сегодня».
-import { esc, rub, d, toast, confirmBox } from "./ui.js?v=23.1";
-import { today, nextWorkday, isWorkday } from "./calendar.js?v=23.1";
+import { esc, rub, d, toast, confirmBox } from "./ui.js?v=23.2";
+import { today, nextWorkday, isWorkday } from "./calendar.js?v=23.2";
 
 const ROW_H = 38, HEAD_H = 46, PX = { day: 28, week: 9 };
 const nid = () => "r" + Math.random().toString(36).slice(2, 9);
