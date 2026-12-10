@@ -1,7 +1,7 @@
 // Люди: имя и фото. Должностей и оргсхемы нет. Без фото показываем имя без фамилии (имя хранится как «Фамилия Имя Отчество»).
 // Своё имя и фото меняет каждый (функция set_my_card), чужие — только владелец («Настройки → Люди»).
-import { sb, S, check, loadRefs } from "./db.js?v=23.3";
-import { esc, toast } from "./ui.js?v=23.3";
+import { sb, S, check, loadRefs } from "./db.js?v=23.4";
+import { esc, toast } from "./ui.js?v=23.4";
 
 export const personOf = (id) => S.people.find((p) => p.id === id) || null;
 export const firstName = (name) => { const a = String(name || "").trim().split(/\s+/).filter(Boolean); return a.length >= 2 ? a[1] : a[0] || "—"; };

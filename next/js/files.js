@@ -1,7 +1,7 @@
 // Файлы в хранилище: загрузка с безопасным именем и открытие по временной ссылке.
 // Картинки и PDF открываются для просмотра, всё остальное — только скачиванием (чужой HTML или скрипт не откроется в браузере).
-import { sb, check } from "./db.js?v=23.3";
-import { toast } from "./ui.js?v=23.3";
+import { sb, check } from "./db.js?v=23.4";
+import { toast } from "./ui.js?v=23.4";
 
 export const MAX_FILE = 25 * 1024 * 1024;
 const VIEW = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", pdf: "application/pdf" };

@@ -1355,10 +1355,10 @@ select.ob-stsel{width:auto;font-size:12px;padding:5px 26px 5px 10px;border:0;cur
 .ob-run{display:inline-flex;align-items:center;gap:6px;margin-right:12px}
 .tpl-help summary{cursor:pointer;width:max-content}
 @media (max-width:760px){
-  .tpt{grid-template-columns:18px minmax(0,1fr) 26px;row-gap:6px}
-  .tpt-main{grid-column:2/3}
-  .tpt>.x,.tpt>span:last-child{grid-column:3;grid-row:1}
-  .tpt-days{grid-column:2/3}
-  .tpt select{grid-column:2/3}
+  .tpt{grid-template-columns:18px 76px minmax(0,1fr) 26px;row-gap:6px}
+  .tpt-main{grid-column:2/4}
+  .tpt>.x,.tpt>span:last-child{grid-column:4;grid-row:1}
+  .tpt-days{grid-column:2/3;grid-row:2}
+  .tpt select{grid-column:3/4;grid-row:2}
   .ts-h input.nm{min-width:0;flex-basis:100%;order:3}
 }
