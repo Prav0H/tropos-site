@@ -1,10 +1,10 @@
 // Прайс (выбор услуг кликом) и коммерческие предложения (фирменный PDF + ссылка).
-import { sb, S, check, isOwner, loadRefs, uploadFile } from "./db.js?v=22";
-import { esc, rub, d, $, $$, toast, modal, field, formData, busy, needPdf } from "./ui.js?v=22";
-import { today, addDays, dateText } from "./calendar.js?v=22";
-import { moneyWords } from "./words.js?v=22";
-import { SCHEME_LABEL } from "./docs.js?v=22";
-import { delBtn, delRec } from "./del.js?v=22";
+import { sb, S, check, isOwner, loadRefs, uploadFile } from "./db.js?v=23";
+import { esc, rub, d, $, $$, toast, modal, field, formData, busy, needPdf } from "./ui.js?v=23";
+import { today, addDays, dateText } from "./calendar.js?v=23";
+import { moneyWords } from "./words.js?v=23";
+import { SCHEME_LABEL } from "./docs.js?v=23";
+import { delBtn, delRec } from "./del.js?v=23";
 
 const SEL_KEY = "tr_sel";
 export const getSel = () => { try { return JSON.parse(sessionStorage.getItem(SEL_KEY) || "null"); } catch (e) { return null; } };
@@ -21,7 +21,6 @@ export async function priceList(main, editFns) {
     const total = pk ? Number(pk.price) : chosen.reduce((a, s) => a + Number(s.price || 0), 0);
     const days = chosen.reduce((a, s) => a + Number(s.days || 0), 0);
     main.innerHTML = `<div class="page-head"><h1>Прайс и услуги</h1>${isOwner() ? `<div class="row"><button class="btn" id="addpk">+ Пакет</button><button class="btn" id="addsv">+ Услуга</button></div>` : ""}</div>
-      <div class="note info" style="margin-bottom:14px">Здесь настраиваются пакеты и услуги: цена, срок, состав. Изменить — значок ✎. КП и договор теперь делаются из сделки и из раздела «Договоры» — услуги выбираются прямо там. Отсюда тоже можно: нажмите на пакет или услуги и кнопку справа.</div>
       <div class="cols"><div class="stack">
         <div class="card"><div class="sec-t">Пакеты</div><div class="pick">${S.packages.filter((p) => p.active).map((p) => `<button data-pk="${p.id}" aria-pressed="${sel.package_id === p.id}"><div class="row between"><b>${esc(p.name)}</b>${isOwner() ? `<span class="small" data-epk="${p.id}" title="Изменить">✎</span>` : ""}</div><span class="price">${rub(p.price)}</span><span class="small muted">${esc(p.term_text || `${p.months_work} мес. работ`)}${Number(p.months_support) ? ` + ${p.months_support} мес. сопровождения` : ""}</span></button>`).join("")}</div></div>
         ${cats().map((c) => `<div class="card"><div class="sec-t">${esc(c)}</div><div class="stack" style="gap:6px">${S.services.filter((s) => s.active && (s.category || "Прочее") === c).map((s) => `<div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)">

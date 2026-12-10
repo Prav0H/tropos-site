@@ -1,7 +1,7 @@
 // Права доступа у каждого человека — по образцу «Включи систему» (RoleResourceEnum):
 // раздел → набор галочек, у каждой галочки «implies» (включает нужные ей). Владелец видит всё.
 // Галочки проверяет и база (has_perm, sql/16_objects_security.sql). Объекты «Внедрение» и «Проекты» — по участникам (obj_can).
-import { S } from "./db.js?v=22";
+import { S } from "./db.js?v=23";
 
 const W = (t = "Просмотр") => ({ key: "watch", title: t });
 const OWN = (t) => ({ key: "watchOwn", title: t });
@@ -44,6 +44,12 @@ export const NAV = [
   ["sep"],
   ["settings", "Настройки", "#/settings"],
 ];
+// свой порядок разделов («Моё меню» → profiles.prefs.menu_order); разделов нет в списке — в конце; «Настройки» сюда не входят (всегда внизу)
+export function navOrdered(order) {
+  const items = NAV.filter((n) => n[0] !== "sep" && n[0] !== "settings"), ord = Array.isArray(order) ? order : [];
+  const pos = (k) => { const i = ord.indexOf(k); return i < 0 ? 1000 + items.findIndex((n) => n[0] === k) : i; };
+  return [...items].sort((a, b) => pos(a[0]) - pos(b[0]));
+}
 // что видно в меню: «Документация» — если доступна хоть одна её вкладка; «Настройки» — всем (у сотрудника там только «Моё меню»)
 export const navSee = (k) => (k === "contracts" ? ["contracts", "offers", "docs"].some((r) => can(r, "see")) : k === "settings" ? true : can(NAV_RES[k], "see"));
 

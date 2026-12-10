@@ -1,6 +1,6 @@
 // Подключение к базе и общая бизнес-логика.
-import { today, nextWorkday, addWorkdays, addMonths, dmyShort, setCalendar } from "./calendar.js?v=22";
-import { computeTranches, computeStages } from "./docs.js?v=22";
+import { today, nextWorkday, addWorkdays, addMonths, dmyShort } from "./calendar.js?v=23";
+import { computeTranches, computeStages } from "./docs.js?v=23";
 
 export const SB_URL = "https://evmqihsukrbasnoyaduv.supabase.co";
 export const SB_KEY = "sb_publishable_m0mzaiDkpVLo2rBEeKZhIQ_wDY0FM9W";
@@ -48,7 +48,7 @@ export async function loadRefs() {
     sb.from("packages").select("*").order("sort"),
     sb.from("services").select("*").order("sort"),
     sb.from("profiles").select("*"),
-    sb.from("task_templates").select("id,name,description,source,stages,sort").order("sort"),
+    sb.from("task_templates").select("id,name,description,source,steps,sort").order("sort"),
     sb.from("impl_stages").select("*").order("sort"),
   ]);
   S.ttpls = tt.error ? [] : tt.data || [];
@@ -59,7 +59,6 @@ export async function loadRefs() {
   S.services = check(sv) || [];
   S.profiles = check(pf) || [];
   S.profile = S.profiles.find((p) => p.id === S.user.id) || null;
-  if (S.settings.holidays && Object.keys(S.settings.holidays).length) setCalendar(S.settings.holidays, S.settings.holidays.__work || null);
 }
 
 export const personName = (id) => (S.people.find((p) => p.id === id) || {}).name || "—";

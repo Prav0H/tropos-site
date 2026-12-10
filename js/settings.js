@@ -1,24 +1,26 @@
-// Настройки. Владелец: «Люди» (люди, вход, фото, доступы к разделам), «Компания» (реквизиты, прайс, договор и календарь),
-// «Рабочие настройки» (этапы внедрения, счета и статьи, шаблоны задач, воронки, резервная копия). У всех — «Моё меню».
-import { sb, S, check, loadRefs, isOwner } from "./db.js?v=22";
-import { esc, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=22";
-import { today, DEFAULT_HOLIDAYS } from "./calendar.js?v=22";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=22";
-import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=22";
-import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=22";
-import { nameCard, bindNameCard, menuCard, bindMenu } from "./me.js?v=22";
-import { templatesSettings } from "./settings2.js?v=22";
-import { finSetup } from "./finance.js?v=22";
-import { priceList } from "./offers.js?v=22";
-import { serviceForm, packageForm } from "./views.js?v=22";
-import { implStagesDialog } from "./objects.js?v=22";
-import { delRec } from "./del.js?v=22";
+// Настройки. Владелец: «Люди» (люди, вход, фото, доступы к разделам), «Компания» (реквизиты, прайс, шаблон договора),
+// «Рабочие настройки» (этапы внедрения, счета и статьи, шаблоны задач и графиков, воронки, резервная копия). У всех — «Моё меню».
+// v23: производственного календаря больше нет (праздники встроены в js/calendar.js), лишние пояснения убраны.
+import { sb, S, check, loadRefs, isOwner } from "./db.js?v=23";
+import { esc, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=23";
+import { today } from "./calendar.js?v=23";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=23";
+import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=23";
+import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=23";
+import { nameCard, bindNameCard, menuCard, bindMenu } from "./me.js?v=23";
+import { templatesSettings } from "./settings2.js?v=23";
+import { gprTemplates } from "./gprtpl.js?v=23";
+import { finSetup } from "./finance.js?v=23";
+import { priceList } from "./offers.js?v=23";
+import { serviceForm, packageForm } from "./views.js?v=23";
+import { implStagesDialog } from "./objects.js?v=23";
+import { delRec } from "./del.js?v=23";
 
 // старые адреса вкладок → новые
 const OLD = { access: ["people"], roles: ["people"], dirs: ["people"], price: ["company", "price"], docs: ["company", "docs"], finance: ["work", "finance"], templates: ["work", "templates"] };
 const SUB = {
-  company: [["req", "Реквизиты и сроки"], ["price", "Прайс"], ["docs", "Договор и календарь"]],
-  work: [["stages", "Этапы внедрения"], ["finance", "Счета и статьи"], ["templates", "Шаблоны задач"], ["sales", "Воронки продаж"], ["backup", "Резервная копия"]],
+  company: [["req", "Реквизиты и сроки"], ["price", "Прайс"], ["docs", "Шаблон договора"]],
+  work: [["stages", "Этапы внедрения"], ["finance", "Счета и статьи"], ["templates", "Шаблоны задач"], ["gpr", "Шаблоны графиков"], ["sales", "Воронки продаж"], ["backup", "Резервная копия"]],
 };
 
 export async function settings(main, tab, sub) {
@@ -42,7 +44,8 @@ export async function settings(main, tab, sub) {
   }
   if (sub === "finance") return finSetup(box);
   if (sub === "templates") return templatesSettings(box, main);
-  if (sub === "sales") { box.innerHTML = `<div class="card"><div class="sec-t">Воронки продаж</div><p class="small muted" style="margin-top:0">Этапы воронок, обязательные поля и автозадачи на этапах.</p><a class="btn" href="#/pipelines">Открыть настройки воронок →</a></div>`; return; }
+  if (sub === "gpr") return gprTemplates(box);
+  if (sub === "sales") { box.innerHTML = `<div class="card"><div class="sec-t">Воронки продаж</div><a class="btn" href="#/pipelines">Открыть настройки воронок →</a></div>`; return; }
   if (sub === "backup") return backupTab(box);
   return stagesTab(box, re);
 }
@@ -67,18 +70,16 @@ async function peopleTab(box, selId) {
     const isOwn = cur && ownerIds.has(cur.id), perms = cur ? closePerms(cur.permissions) : {};
     const groups = [...new Set(RESOURCES.map((r) => r.group))];
     box.innerHTML = `<div class="rl"><div><div class="rl-list">${list.map((p) => `<button data-p="${p.id}" class="${cur && cur.id === p.id ? "on" : ""}${p.active === false ? " off" : ""}">${ava(p.id)}<span class="grow">${esc(p.name)}<small>${ownerIds.has(p.id) ? "владелец · видит всё" : `${p.active === false ? "не работает · " : ""}${sections(p)} разд.${login(p.id) ? " · есть вход" : ""}`}</small></span></button>`).join("")}</div>
-        <button class="btn sm" data-add style="margin-top:10px">+ Человек</button>
-        <p class="small muted">Вход в программу (почта и пароль) создаёт Claude по просьбе Левона. Код для входа и галочки — здесь.</p></div>
+        <button class="btn sm" data-add style="margin-top:10px">+ Человек</button></div>
       <div class="card">${cur ? `<div class="pc-h"><button class="ava-pick" data-ava title="Сменить фото" aria-label="Сменить фото">${avaRaw(cur.name, cur.avatar, "l")}</button>
           <div class="grow" style="min-width:0"><label class="f">Фамилия и имя<input data-name value="${esc(cur.name)}" maxlength="80"></label>
             <div class="row" style="gap:6px;margin-top:6px"><button class="btn primary sm" data-save>Сохранить</button>${cur.avatar ? `<button class="btn sm ghost" data-noava>Убрать фото</button>` : ""}</div></div></div>
         <div class="pc-opts"><label class="chk"><input type="checkbox" data-f="active"${cur.active !== false ? " checked" : ""}${isOwn ? " disabled" : ""}> Работает</label>
           <label class="chk"><input type="checkbox" data-f="takes_leads"${cur.takes_leads ? " checked" : ""}> Получает новые заявки и встречи в Telegram («кто первый взял»)</label></div>
-        ${login(cur.id) ? `<div class="pc-pin"><label class="f">Код для входа (4 цифры)<input data-pin inputmode="numeric" maxlength="4" value="${esc(pin ? pin.pin : "")}" style="width:120px;letter-spacing:.3em" autocomplete="off"></label><button class="btn sm" data-savepin>Сохранить код</button><span class="small muted">Человек выбирает себя на экране входа и вводит код. Пусто — вход только по почте.</span></div>` : `<p class="small muted">Входа в программу нет — человек может быть исполнителем и участником, но сам не заходит.</p>`}
+        ${login(cur.id) ? `<div class="pc-pin"><label class="f">Код для входа (4 цифры)<input data-pin inputmode="numeric" maxlength="4" value="${esc(pin ? pin.pin : "")}" style="width:120px;letter-spacing:.3em" autocomplete="off"></label><button class="btn sm" data-savepin>Сохранить код</button></div>` : `<p class="small muted">Входа в программу нет</p>`}
         ${isOwn ? `<div class="note" style="margin-top:12px">Владелец видит и меняет всё — галочки ему не нужны.</div>` : `
         <div class="row between" style="margin-top:14px"><div class="sec-t" style="margin:0">Разделы в меню</div>
           <div class="row" style="gap:6px">${list.filter((p) => p.id !== cur.id && !ownerIds.has(p.id)).length ? `<select data-copy style="width:auto" aria-label="Скопировать доступы"><option value="">Скопировать от…</option>${list.filter((p) => p.id !== cur.id && !ownerIds.has(p.id)).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>` : ""}<button class="btn sm ghost" data-none>Снять все</button></div></div>
-        <p class="small muted" style="margin:6px 0 0">Галочка включает и то, без чего она не работает. Сохраняется сразу. «Внедрение» и «Проекты» — только пункт меню: какие объекты человек видит и что в них, решается в самом объекте (вкладка «Участники»).</p>
         ${groups.map((g) => `<div class="pm-g">${g}</div>${RESOURCES.filter((r) => r.group === g).map((r) => `<div class="pm"><div><b>${r.title}</b><small>${r.desc}</small></div>
           <div class="pm-c">${r.perms.map((p) => { const on = !!(perms[r.key] || {})[p.key]; return `<label class="${on ? "on" : ""}"><input type="checkbox" data-res="${r.key}" data-key="${p.key}"${on ? " checked" : ""}>${on ? "✓ " : ""}${p.title}</label>`; }).join("")}</div></div>`).join("")}`).join("")}
         <div class="row" style="margin-top:16px"><button class="btn sm ghost danger" data-del>Удалить человека</button></div>`}` : `<div class="empty">Людей нет</div>`}</div></div>`;
@@ -88,7 +89,7 @@ async function peopleTab(box, selId) {
   const bind = () => {
     $$("[data-p]", box).forEach((b) => (b.onclick = () => { cur = list.find((p) => p.id === b.dataset.p); draw(); }));
     $("[data-add]", box).onclick = () => modal({
-      title: "Новый человек", body: `${field("Фамилия и имя", "name", "", { req: true, attrs: 'maxlength="80"' })}<p class="small muted" style="margin:0">Сначала у него свои задачи, рабочий стол, календарь и пункты «Внедрение» и «Проекты» в меню. Остальное — галочками.</p>`,
+      title: "Новый человек", body: `${field("Фамилия и имя", "name", "", { req: true, attrs: 'maxlength="80"' })}`,
       footer: `<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok>Добавить</button>`,
       onMount: (el, close) => (el.querySelector("[data-ok]").onclick = async () => {
         const name = formData(el).name; if (!name) return toast("Введите имя", true);
@@ -130,7 +131,7 @@ function reqTab(box) {
       ${field("Суд для споров (в предложном падеже)", "court", e.court)}${field("Налоговый режим — текст для документов", "tax_text", e.tax_text)}
       <button class="btn primary" id="saveex" style="margin-top:10px">Сохранить реквизиты</button></div>
     <div class="card" id="op"><div class="sec-t">Сроки и ключи</div>
-      <div class="grid4">${field("Приёмка акта, раб. дней", "acceptance_days", o.acceptance_days || 5, { type: "number" })}${field("Предоплата, раб. дней", "prepay_days", o.prepay_days || 3, { type: "number" })}${field("Срок оплаты счёта, раб. дней", "invoice_due_days", o.invoice_due_days || 3, { type: "number" })}${field("Ключ DaData (API-ключ)", "dadata_key", st.dadata_key, { type: "password", attrs: 'autocomplete="off"', hint: "для «Заполнить по ИНН»: dadata.ru → Профиль → API-ключ" })}</div>
+      <div class="grid4">${field("Приёмка акта, раб. дней", "acceptance_days", o.acceptance_days || 5, { type: "number" })}${field("Предоплата, раб. дней", "prepay_days", o.prepay_days || 3, { type: "number" })}${field("Срок оплаты счёта, раб. дней", "invoice_due_days", o.invoice_due_days || 3, { type: "number" })}${field("Ключ DaData (API-ключ)", "dadata_key", st.dadata_key, { type: "password", attrs: 'autocomplete="off"' })}</div>
       <button class="btn primary" id="saveop" style="margin-top:10px">Сохранить</button></div>
     <div class="card" id="sh"><div class="sec-t">Доли по умолчанию для новых договоров</div>
       <div class="tw"><table class="t">${(st.shares || []).map((s, i) => `<tr><td>${esc(s.label)}</td><td style="width:120px"><input type="number" step="0.5" data-sh="${i}" value="${s.pct}" aria-label="Доля, %"></td></tr>`).join("")}</table></div>
@@ -141,27 +142,20 @@ function reqTab(box) {
 }
 async function saveSettings(patch, msg = "Сохранено") { try { check(await sb.from("settings").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", 1)); await loadRefs(); toast(msg); return true; } catch (err) { toast(err.message, true); return false; } }
 
-/* ---------- Компания: шаблон договора и праздники ---------- */
+/* ---------- Компания: шаблон договора ---------- */
 function docsTab(box, re) {
   const st = S.settings, tpl = (st.templates && st.templates.contract) || CONTRACT_TEMPLATE;
-  const hol = st.holidays && Object.keys(st.holidays).length ? st.holidays : DEFAULT_HOLIDAYS;
   box.innerHTML = `<div class="card"><div class="sec-t">Шаблон договора</div>
-      <p class="small muted" style="margin-top:0">Разметка: «# » заголовок, «^ » подзаголовок, «= » раздел, «&lt;&gt; слева || справа». Блоки {{intro}}, {{services}}, {{stages}}, {{payment}}, {{requisites}} собираются автоматически. Переменные: {number}, {date_text}, {city}, {total_words}, {tax_text}, {months_work_text}, {support_sentence}, {acceptance_days_text}, {court}. Жирный — **текст**.</p>
-      <textarea id="tpl" rows="18" style="font:12.5px/1.45 ui-monospace,Consolas,monospace">${esc(tpl)}</textarea>
-      <div class="row" style="margin-top:10px"><button class="btn primary" id="savetpl">Сохранить шаблон</button><button class="btn" id="resettpl">Вернуть исходный</button><span class="small muted">Версия: ${esc((st.templates && st.templates.version) || CONTRACT_TEMPLATE_VERSION)}</span></div></div>
-    <div class="card"><div class="sec-t">Праздники (производственный календарь)</div>
-      <p class="small muted" style="margin-top:0">Нерабочие дни, кроме суббот и воскресений, по годам. 2027 год — проверьте, когда выйдет постановление о переносах.</p>
-      <textarea id="hol" rows="6" style="font:12.5px ui-monospace,Consolas,monospace">${esc(JSON.stringify(hol, null, 1))}</textarea>
-      <button class="btn primary" id="savehol" style="margin-top:10px">Сохранить календарь</button></div>`;
+      <details class="tpl-help"><summary class="small muted">Разметка шаблона</summary><p class="small muted" style="margin:6px 0 0">«# » заголовок, «^ » подзаголовок, «= » раздел, «&lt;&gt; слева || справа». Блоки {{intro}}, {{services}}, {{stages}}, {{payment}}, {{requisites}} собираются автоматически. Переменные: {number}, {date_text}, {city}, {total_words}, {tax_text}, {months_work_text}, {support_sentence}, {acceptance_days_text}, {court}. Жирный — **текст**.</p></details>
+      <textarea id="tpl" rows="18" style="font:12.5px/1.45 ui-monospace,Consolas,monospace;margin-top:8px">${esc(tpl)}</textarea>
+      <div class="row" style="margin-top:10px"><button class="btn primary" id="savetpl">Сохранить шаблон</button><button class="btn" id="resettpl">Вернуть исходный</button><span class="small muted">Версия: ${esc((st.templates && st.templates.version) || CONTRACT_TEMPLATE_VERSION)}</span></div></div>`;
   $("#savetpl", box).onclick = () => saveSettings({ templates: { ...(st.templates || {}), contract: $("#tpl", box).value, version: "custom-" + today() } }, "Шаблон сохранён");
   $("#resettpl", box).onclick = async () => { if (await confirmBox("Вернуть исходный текст договора? Ваши правки шаблона пропадут.", "Вернуть")) { await saveSettings({ templates: {} }, "Возвращён исходный шаблон"); re(); } };
-  $("#savehol", box).onclick = () => { let j; try { j = JSON.parse($("#hol", box).value); } catch (e) { return toast("Ошибка в формате календаря", true); } saveSettings({ holidays: j }, "Календарь сохранён"); };
 }
 
 /* ---------- Рабочие настройки: этапы внедрения ---------- */
 function stagesTab(box, re) {
   box.innerHTML = `<div class="card"><div class="row between"><div class="sec-t" style="margin:0">Этапы внедрения</div><button class="btn sm" data-ed>Изменить этапы</button></div>
-    <p class="small muted">Колонки доски «Внедрение». Плитку клиента переносят мышкой с этапа на этап; на телефоне — выбором этапа на плитке. Цикл ручной: после последнего этапа плитку можно вернуть на первый.</p>
     <div class="stg-view">${S.implStages.map((s, i) => `<span class="ob-pill" style="--sc:${esc(s.color)}">${i + 1}. ${esc(s.name)}</span>`).join("") || `<span class="muted">Этапов нет</span>`}</div></div>`;
   $("[data-ed]", box).onclick = () => implStagesDialog(re);
 }
@@ -169,12 +163,11 @@ function stagesTab(box, re) {
 /* ---------- Рабочие настройки: резервная копия ---------- */
 const BACKUP = ["settings", "people", "profiles", "pins", "clients", "contracts", "contract_events", "invoices", "acts", "payments", "payouts", "offers", "packages", "services",
   "pipelines", "stages", "stage_tasks", "deal_fields", "deals", "deal_events", "tasks", "task_notes", "task_templates", "projects", "project_members", "impl_stages", "obj_messages", "obj_money",
-  "fin_accounts", "fin_categories", "fin_ops", "fin_budget", "meetings", "busy", "vs_requests", "login_links", "tg_links"];
+  "fin_accounts", "fin_categories", "fin_ops", "fin_budget", "meetings", "busy", "vs_requests", "login_links", "tg_links", "task_runs", "gpr_templates"];
 function backupTab(box) {
   box.innerHTML = `<div class="card"><div class="sec-t">Резервная копия</div>
-    <p class="small" style="margin-top:0">Скачивает все данные программы одним файлом (JSON): клиенты, договоры, задачи, внедрения, финансы, чаты. Файлы (PDF, сканы, вложения) в копию не входят — они лежат в закрытом хранилище.</p>
-    <div class="note">В файле — личные данные клиентов и сотрудников. Храните его у себя (например, на отдельном диске), никому не пересылайте и не кладите в общие папки.</div>
-    <button class="btn primary" data-bk style="margin-top:10px">Скачать копию</button> <span class="small muted" data-bks></span></div>`;
+    <p class="small" style="margin-top:0">Все данные программы одним файлом, без вложенных файлов.</p>
+    <button class="btn primary" data-bk>Скачать копию</button> <span class="small muted" data-bks></span></div>`;
   $("[data-bk]", box).onclick = async (e) => {
     busy(e.target, true, "Собираю…");
     const out = { made_at: new Date().toISOString(), source: "Tropos", tables: {} }, skipped = [];

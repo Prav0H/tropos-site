@@ -1,18 +1,19 @@
 // «Внедрение» — доска этапов (клиенты и договоры) и «Проекты» — внутренние, списком.
 // Карточка объекта: График, Задачи, Чат, Финансы, Участники. Что видно — галочки участника (objlib.js; в базе — obj_can).
 // Менять объект, этапы и участников может только владелец; участник с галочкой «График: редактировать» — только график.
-import { sb, S, check } from "./db.js?v=22";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=22";
-import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=22";
-import { isOwnerP } from "./access.js?v=22";
-import { taskBoard } from "./tasks.js?v=22";
-import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=22";
-import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta } from "./objlib.js?v=22";
-import { ava, personOf, firstName } from "./people.js?v=22";
-import { dnd, justDragged } from "./drag.js?v=22";
-import { chatView } from "./chat.js?v=22";
-import { delRec } from "./del.js?v=22";
-import { applyTemplateDialog } from "./settings2.js?v=22";
+import { sb, S, check } from "./db.js?v=23";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=23";
+import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=23";
+import { isOwnerP } from "./access.js?v=23";
+import { taskBoard } from "./tasks.js?v=23";
+import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=23";
+import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta } from "./objlib.js?v=23";
+import { ava, personOf, firstName } from "./people.js?v=23";
+import { dnd, justDragged } from "./drag.js?v=23";
+import { chatView } from "./chat.js?v=23";
+import { delRec } from "./del.js?v=23";
+import { applyTemplateDialog, runBar } from "./settings2.js?v=23";
+import { gprCopy } from "./gprtpl.js?v=23";
 
 const owner = () => isOwnerP();
 const clientLabel = (c) => (c ? `${c.kind === "ИП" ? "ИП" : c.kind || ""} ${c.name}`.trim() : "");
@@ -176,7 +177,7 @@ export function implStagesDialog(done) {
   let list = S.implStages.map((s) => ({ ...s }));
   modal({
     title: "Этапы внедрения",
-    body: `<p class="small muted" style="margin-top:0">Колонки доски «Внедрение» слева направо. Плитки переносят мышкой, на телефоне — выбором этапа на плитке.</p><div class="stg-list" data-sl></div><button class="btn sm" data-add>+ Этап</button>`,
+    body: `<div class="stg-list" data-sl></div><button class="btn sm" data-add>+ Этап</button>`,
     footer: `<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok>Сохранить</button>`,
     onMount: (el, close) => {
       const draw = () => {
@@ -215,7 +216,8 @@ export function implStagesDialog(done) {
 /* ====================== создать / изменить ====================== */
 export async function objForm(p0, done) {
   const kind = p0.kind, isNew = !p0.id, isImpl = kind === "client";
-  const [cls, cts] = (await Promise.all([sb.from("clients").select("id,kind,name").order("name"), sb.from("contracts").select("id,number,date,client_id,total,services,start_date,plan_end,package_name").order("date", { ascending: false })])).map((r) => (r.error ? [] : r.data));
+  const [cls, cts, gts] = (await Promise.all([sb.from("clients").select("id,kind,name").order("name"), sb.from("contracts").select("id,number,date,client_id,total,services,start_date,plan_end,package_name").order("date", { ascending: false }),
+    isNew ? sb.from("gpr_templates").select("id,name,gpr").order("sort").order("created_at") : null])).map((r) => (!r || r.error ? [] : r.data));
   const ow = ownerPeople(), people = S.people.filter((x) => x.active !== false && !ow.has(x.id));
   const byGpr = !!(p0.gpr && leaves(p0.gpr).length); // срок окончания считает график
   const second = isImpl && S.implStages.length
@@ -228,18 +230,24 @@ export async function objForm(p0, done) {
       <div class="grid2"><label class="f">Клиент<select name="client_id" data-cl><option value="">— без клиента —</option>${cls.map((c) => `<option value="${c.id}"${c.id === p0.client_id ? " selected" : ""}>${esc(clientLabel(c))}</option>`).join("")}</select></label><label class="f">Договор<select name="contract_id" data-ct></select></label></div>
       <div class="grid2">${field("Начало работ", "start_date", p0.start_date || "", { type: "date" })}${field("Завершение работ", "end_date", p0.end_date || "", { type: "date", attrs: byGpr ? 'disabled title="Срок окончания считается по графику"' : "" })}</div>
       ${field("Описание", "description", p0.description || "", { rows: 3 })}
-      ${isNew && people.length ? `<div class="f">Участники<div data-mem></div></div>` : ""}
-      ${isNew && isImpl ? `<label class="chk" data-buildw hidden><input type="checkbox" name="build" checked> Собрать график работ из услуг договора</label>` : ""}`,
+      ${isNew ? `<div class="grid2">${people.length ? `<div class="f">Участники<div data-mem></div></div>` : ""}<label class="f" data-gsw hidden>График работ<select name="gsrc" data-gsrc></select></label></div>` : ""}`,
     footer: `${!isNew ? `<button class="btn danger" data-del>Удалить</button>` : ""}<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok>${isNew ? "Создать" : "Сохранить"}</button>`,
     onMount: (el, close) => {
-      const cl = $("[data-cl]", el), ct = $("[data-ct]", el), nm = el.querySelector("[name=name]"), bw = $("[data-buildw]", el), mh = $("[data-mem]", el);
+      const cl = $("[data-cl]", el), ct = $("[data-ct]", el), nm = el.querySelector("[name=name]"), gw = $("[data-gsw]", el), gs = $("[data-gsrc]", el), mh = $("[data-mem]", el);
       const mem = mh ? msel(mh, { label: "Участники", opts: people.map((x) => [x.id, x.name]), text: (s, names) => (names.length ? names.join(", ") : "— выбрать —") }) : null;
       const fillCt = () => {
         const list = cts.filter((c) => !cl.value || c.client_id === cl.value);
         ct.innerHTML = `<option value="">— без договора —</option>${list.map((c) => `<option value="${c.id}"${c.id === p0.contract_id ? " selected" : ""}>№ ${esc(c.number)} от ${d(c.date)}${c.package_name ? " · " + esc(c.package_name) : ""}</option>`).join("")}`;
         syncBuild();
       };
-      const syncBuild = () => { if (!bw) return; const c = cts.find((x) => x.id === ct.value); bw.hidden = !(c && (c.services || []).length); };
+      // график нового объекта: пустой, из услуг договора (внедрение с договором) или из шаблона графика
+      const syncBuild = () => {
+        if (!gs) return;
+        const c = cts.find((x) => x.id === ct.value), svc = isImpl && !!c && (c.services || []).length > 0, was = gs.value;
+        gs.innerHTML = `<option value="">Пустой</option>${svc ? `<option value="contract">Из услуг договора</option>` : ""}${gts.map((t) => `<option value="t:${t.id}">Шаблон: ${esc(t.name)}</option>`).join("")}`;
+        gs.value = was && [...gs.options].some((o) => o.value === was) ? was : svc ? "contract" : "";
+        gw.hidden = gs.options.length < 2;
+      };
       fillCt();
       cl.onchange = () => { fillCt(); if (isNew && !nm.value.trim()) { const c = cls.find((x) => x.id === cl.value); if (c) nm.value = clientLabel(c); } };
       ct.onchange = () => {
@@ -267,8 +275,9 @@ export async function objForm(p0, done) {
             p = check(await sb.from("projects").insert({ status: "planned", ...row, kind, sort: ((mn.data && mn.data[0] && mn.data[0].sort) || 1) - 1 }).select().single());
             const rows = (mem ? mem.get() : []).map((pid) => ({ project_id: p.id, person_id: pid, perms: PRESETS.worker.perms }));
             if (rows.length) check(await sb.from("project_members").insert(rows));
-            const c = cts.find((x) => x.id === row.contract_id);
-            if (v.build && c && (c.services || []).length) await buildSchedule(p, c);
+            const c = cts.find((x) => x.id === row.contract_id), gt = gts.find((t) => v.gsrc === "t:" + t.id);
+            if (v.gsrc === "contract" && c && (c.services || []).length) await buildSchedule(p, c);
+            else if (gt) { let st = p.start_date || nextWorkday(today()); if (!isWorkday(st)) st = nextWorkday(st); await saveGpr(p, gprCopy(gt.gpr), st, isOwnerP()); }
           } else {
             p = check(await sb.from("projects").update(row).eq("id", p0.id).select().single());
           }
@@ -395,10 +404,12 @@ export async function objectPage(main, kind, id, tab) {
   if (!TABS.length) { box.innerHTML = `<div class="note">Вам пока не открыт ни один раздел этого объекта. Если нужен доступ — напишите Левону.</div>`; return; }
   if (tab === "gpr") return gprTab(box, p, contract, perms, members, { re, dates: () => { const el = $("[data-dates]", main); if (el) el.innerHTML = datesInner(); } });
   if (tab === "tasks") {
-    const tp = S.ttpls.find((t) => t.id === p.template_id);
-    box.innerHTML = `${own || perms.tasks_create ? `<div class="ob-tbar small muted">${tp ? `Шаблон задач: <b>${esc(tp.name)}</b>` : ""}<span class="grow"></span>${own && S.ttpls.length ? `<button class="btn sm" data-tpl data-pt="1">Задачи из шаблона…</button>` : ""}</div>` : ""}<div data-tb></div>`;
-    const tb = $("[data-tpl]", box); if (tb) tb.onclick = () => applyTemplateDialog(p, re, members);
-    return taskBoard($("[data-tb]", box), { projectId: id, members });
+    const canTpl = own && S.ttpls.length;
+    box.innerHTML = `<div class="ob-tbar small muted" data-rb${canTpl ? "" : " hidden"}><span class="grow" data-run></span>${canTpl ? `<button class="btn sm" data-tpl data-pt="1">Задачи из шаблона…</button>` : ""}</div><div data-tb></div>`;
+    const tb = $("[data-tpl]", box); if (tb) tb.onclick = () => applyTemplateDialog(p, re);
+    const rb = () => runBar($("[data-run]", box), p, re);
+    rb();
+    return taskBoard($("[data-tb]", box), { projectId: id, members, onReload: rb });
   }
   if (tab === "chat") return chatView(box, p, perms, () => { const em = $('[data-tn="chat"]', main); if (em) em.remove(); unreadChanged(); });
   if (tab === "fin") return finTab(box, p, perms, contract);
@@ -453,8 +464,7 @@ async function finTab(box, p, perms, contract) {
         <div class="card kpi"><div class="small muted">Итог сейчас</div><div class="v">${sgn(fi - fo)}</div><div class="s">приход минус расход</div></div>
         <div class="card kpi"><div class="small muted">Итог с планом</div><div class="v">${sgn(fi + pi - fo - po)}</div><div class="s">${contract && contract.total ? "по договору " + rub(contract.total) : "если всё пройдёт по плану"}</div></div></div>
       <div class="row fin-bar"><div class="seg sm" role="group" aria-label="Какие операции">${[["all", "Все"], ["fact", "Факт"], ["plan", "План"]].map(([k, l]) => `<button data-f="${k}" data-pt="1" aria-pressed="${flt === k}">${l}</button>`).join("")}</div><span class="grow"></span>${perms.fin_add ? `<button class="btn primary sm" data-new data-pt="1">+ Операция</button>` : ""}</div>
-      <div class="card flush">${list.length ? `<div class="tw"><table class="t fin-t"><tr><th>Дата</th><th>Операция</th><th>Статья</th><th>Комментарий</th><th class="n">Сумма</th></tr>${list.map((r) => `<tr class="${perms.fin_add || owner() ? "click" : ""}" data-op="${r.id}"><td class="nowrap">${d(r.date)}</td><td>${r.type === "in" ? `<span class="st good">приход</span>` : r.type === "out" ? `<span class="st bad">расход</span>` : `<span class="st">перевод</span>`}${r.planned ? ` <span class="st warn">план</span>` : ""}</td><td>${esc(catName(r.category_id))}</td><td class="small">${esc(r.comment)}</td><td class="n nowrap ${r.type === "in" ? "pos" : "neg"}">${rub(r.amount)}</td></tr>`).join("")}</table></div>` : `<div class="empty" style="border:0">${rows.length ? "Таких операций нет" : "Операций пока нет." + (perms.fin_add ? " Внесите плановые платежи и фактические расходы — здесь сразу будет видно, сходится ли." : "")}</div>`}</div>
-      <p class="small muted">Операции объекта видны и в разделе «Финансы» (у тех, кому он открыт). Оплаты клиента по договору появляются здесь сами.</p>`;
+      <div class="card flush">${list.length ? `<div class="tw"><table class="t fin-t"><tr><th>Дата</th><th>Операция</th><th>Статья</th><th>Комментарий</th><th class="n">Сумма</th></tr>${list.map((r) => `<tr class="${perms.fin_add || owner() ? "click" : ""}" data-op="${r.id}"><td class="nowrap">${d(r.date)}</td><td>${r.type === "in" ? `<span class="st good">приход</span>` : r.type === "out" ? `<span class="st bad">расход</span>` : `<span class="st">перевод</span>`}${r.planned ? ` <span class="st warn">план</span>` : ""}</td><td>${esc(catName(r.category_id))}</td><td class="small">${esc(r.comment)}</td><td class="n nowrap ${r.type === "in" ? "pos" : "neg"}">${rub(r.amount)}</td></tr>`).join("")}</table></div>` : `<div class="empty" style="border:0">${rows.length ? "Таких операций нет" : "Операций пока нет." + (perms.fin_add ? " Внесите плановые платежи и фактические расходы — здесь сразу будет видно, сходится ли." : "")}</div>`}</div>`;
     $$("[data-f]", box).forEach((b) => (b.onclick = () => { flt = b.dataset.f; pref("finflt", flt); draw(); }));
     const nb = $("[data-new]", box); if (nb) nb.onclick = () => opForm({ type: "out", date: today(), planned: false }, p, C, A, perms, () => finTab(box, p, perms, contract));
     $$("[data-op]", box).forEach((tr) => (tr.onclick = () => { if (!(perms.fin_add || owner())) return; opForm(rows.find((r) => r.id === tr.dataset.op), p, C, A, perms, () => finTab(box, p, perms, contract)); }));
@@ -515,7 +525,6 @@ function peopleTab(box, p, members, perms, re) {
       ${showPerms ? `<div class="pmc-g">${PERM_GROUPS.map(([, title, keys]) => `<fieldset><legend>${title}</legend>${keys.map(([k, l]) => `<label class="chk"><input type="checkbox" data-k="${k}"${c[k] ? " checked" : ""}${own ? "" : " disabled"}> ${l}</label>`).join("")}</fieldset>`).join("")}</div>` : ""}</div>`;
   };
   box.innerHTML = `${none && !own ? `<div class="note">Вам пока не открыт ни один подраздел этого объекта. Если нужен доступ — напишите Левону.</div>` : ""}
-    <p class="small muted" style="margin-top:0">${own ? "Участник видит объект у себя в списке, даже если все галочки сняты. Галочки — что ему открыто внутри; сохраняются сразу. Владелец видит всё." : "Кто работает над этим объектом. Доступы меняет владелец."}</p>
     <div class="pm-list">${members.map(card).join("") || `<div class="empty">Участников пока нет</div>`}</div>
     ${own ? (free.length ? `<div class="pm-add"><select data-np aria-label="Сотрудник">${free.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select><select data-npre aria-label="Набор доступов">${Object.entries(PRESETS).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join("")}</select><button class="btn primary sm" data-add data-pt="1">+ Добавить участника</button></div>` : `<p class="small muted">Все сотрудники уже участвуют. Новых людей добавляют в «Настройки → Люди».</p>`) : ""}`;
   if (!own) return;

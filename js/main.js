@@ -1,19 +1,19 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=22";
-import { esc, toast, runLeave } from "./ui.js?v=22";
-import * as V from "./views.js?v=22";
-import * as CRM from "./crm.js?v=22";
-import { tasksPage } from "./tasks.js?v=22";
-import { objectsPage, objectPage } from "./objects.js?v=22";
-import { settings } from "./settings.js?v=22";
-import { unreadMap, loadObjMeta } from "./objlib.js?v=22";
-import { ava } from "./people.js?v=22";
-import { offerNew } from "./offers.js?v=22";
-import { financePage } from "./finance.js?v=22";
-import { calendarPage, telegramDialog } from "./cal.js?v=22";
-import { dashboard } from "./dash.js?v=22";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=22";
-import { can, NAV_RES, NAV, navSee, applyUi, watchUi } from "./access.js?v=22";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=23";
+import { esc, toast, runLeave } from "./ui.js?v=23";
+import * as V from "./views.js?v=23";
+import * as CRM from "./crm.js?v=23";
+import { tasksPage } from "./tasks.js?v=23";
+import { objectsPage, objectPage } from "./objects.js?v=23";
+import { settings } from "./settings.js?v=23";
+import { unreadMap, loadObjMeta } from "./objlib.js?v=23";
+import { ava } from "./people.js?v=23";
+import { offerNew } from "./offers.js?v=23";
+import { financePage } from "./finance.js?v=23";
+import { calendarPage, telegramDialog } from "./cal.js?v=23";
+import { dashboard } from "./dash.js?v=23";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=23";
+import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=23";
 
 export const APP_VERSION = "1.0.0";
 const app = document.getElementById("app");
@@ -70,7 +70,8 @@ function mailLogin(msg = "") {
 
 function shell() {
   const hidden = new Set(S.profile.menu_hidden || []);
-  const nav = NAV.filter((n) => n[0] === "sep" || (navSee(n[0]) && !hidden.has(n[0]))).filter((n, i, a) => !(n[0] === "sep" && (i === 0 || i === a.length - 1 || a[i - 1][0] === "sep")));
+  const top = navOrdered((S.profile.prefs || {}).menu_order).filter((n) => navSee(n[0]) && !hidden.has(n[0]));
+  const nav = [...top, ...(top.length ? [["sep"]] : []), NAV.find((n) => n[0] === "settings")];
   app.innerHTML = `<div class="shell">
     <aside class="side">
       <div class="logo">tropos <span class="pill"></span></div>

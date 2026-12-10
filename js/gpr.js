@@ -6,8 +6,9 @@
 // дата начала в шапке (onStart), суммы — только тем, кому видны финансы (money).
 // v22: настройки вида под одной кнопкой (этапы/все работы, недели/дни, столбцы, связать/отвязать все), выбор нескольких
 // строк и действия над ними, полосы без подписей, подсказки работ из прайса при вводе названия (opts.services).
-import { esc, rub, d, toast, confirmBox } from "./ui.js?v=22";
-import { today, nextWorkday, isWorkday } from "./calendar.js?v=22";
+// v23: режим шаблона (opts.tpl) — без дат: недели и рабочие дни по номерам, без отметок «выполнено» и линии «сегодня».
+import { esc, rub, d, toast, confirmBox } from "./ui.js?v=23";
+import { today, nextWorkday, isWorkday } from "./calendar.js?v=23";
 
 const ROW_H = 38, HEAD_H = 46, PX = { day: 28, week: 9 };
 const nid = () => "r" + Math.random().toString(36).slice(2, 9);
@@ -107,7 +108,7 @@ export function gprEditor(root, opts) {
   if (cleanup) cleanup();
   const T = opts.gpr && opts.gpr.stages ? opts.gpr : { stages: [] };
   T.stages.forEach((s) => { s.works = s.works || []; });
-  const RO = !!opts.readOnly, MONEY = opts.money !== false, narrow = window.innerWidth < 700;
+  const RO = !!opts.readOnly, MONEY = opts.money !== false, narrow = window.innerWidth < 700, TPL = !!opts.tpl;
   const lsGet = (k, def) => { try { return localStorage.getItem(k) || def; } catch (e) { return def; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   // вид у каждого свой (на этом устройстве); по умолчанию — этапы и недели
@@ -155,7 +156,7 @@ export function gprEditor(root, opts) {
     const seg = (key, items, cur) => `<div class="seg sm" role="group">${items.map(([v, l]) => `<button type="button" data-${key}="${v}" aria-pressed="${cur === v}">${l}</button>`).join("")}</div>`;
     return `<div class="gp-cfg-r"><span>Показывать</span>${seg("v", [["stages", "Этапы"], ["works", "Все работы"]], ui.view)}</div>
       <div class="gp-cfg-r"><span>Шкала</span>${seg("s", [["week", "Недели"], ["day", "Дни"]], ui.scale)}</div>
-      ${RO ? `<div class="gp-cfg-r"><span>Начало работ</span><b>${d(opts.start)}</b></div>` : `<label class="gp-cfg-r"><span>Начало работ</span><input type="date" data-start value="${esc(opts.start || "")}"></label>`}
+      ${TPL ? "" : RO ? `<div class="gp-cfg-r"><span>Начало работ</span><b>${d(opts.start)}</b></div>` : `<label class="gp-cfg-r"><span>Начало работ</span><input type="date" data-start value="${esc(opts.start || "")}"></label>`}
       ${narrow ? "" : `<div class="gp-cfg-r"><span>Столбцы</span><div class="gp-cfg-c"><label class="chk"><input type="checkbox" data-col="who"${ui.cols.who ? " checked" : ""}> Ответственный</label>${MONEY ? `<label class="chk"><input type="checkbox" data-col="amt"${ui.cols.amt ? " checked" : ""}> Сумма</label>` : ""}</div></div>`}
       ${RO ? "" : `<div class="sep"></div><button type="button" class="gp-cfg-b" data-linkall>🔗 Связать все сроки</button><button type="button" class="gp-cfg-b" data-unlinkall>⛓ Отвязать все сроки</button>${(opts.actions || []).map((a, i) => `<button type="button" class="gp-cfg-b" data-act2="${i}">${esc(a.label)}</button>`).join("")}
         <div class="sep"></div><p class="small muted gp-cfg-h">Полосу тащите мышкой — сдвиг, правый край — срок, кружок справа — связь с другой строкой, правый клик — привязка и ответственный на весь этап. Строки слева перетаскиваются, «+ работа / + этап» — на границе строк. Несколько строк — кнопка «Выбрать» или щелчок с Ctrl.</p>`}`;
@@ -183,7 +184,7 @@ export function gprEditor(root, opts) {
     if (!ui.picking) { bulk.hidden = true; bulk.innerHTML = ""; return; }
     const n = pickedLeaves().length, dis = n ? "" : " disabled";
     bulk.hidden = false;
-    bulk.innerHTML = `<b>Выбрано работ: ${n}</b><button class="btn sm" data-bk="done"${dis}>✓ Выполнено</button><button class="btn sm" data-bk="undone"${dis}>Не выполнено</button><button class="btn sm" data-bk="link"${dis}>🔗 Связать</button><button class="btn sm" data-bk="unlink"${dis}>⛓ Отвязать</button>${people.length ? `<select data-bkwho aria-label="Ответственный для выбранных"${dis}><option value="">Ответственный…</option>${people.map((p) => `<option value="${p.id}">${esc(short(p.name))}</option>`).join("")}<option value="-">— убрать —</option></select>` : ""}<span class="grow"></span><button class="btn sm ghost" data-bk="all">Выбрать все</button>${n ? `<button class="btn sm ghost" data-bk="none">Снять выбор</button>` : ""}<button class="btn sm" data-bk="exit">Готово</button>`;
+    bulk.innerHTML = `<b>Выбрано работ: ${n}</b>${TPL ? "" : `<button class="btn sm" data-bk="done"${dis}>✓ Выполнено</button><button class="btn sm" data-bk="undone"${dis}>Не выполнено</button>`}<button class="btn sm" data-bk="link"${dis}>🔗 Связать</button><button class="btn sm" data-bk="unlink"${dis}>⛓ Отвязать</button>${people.length ? `<select data-bkwho aria-label="Ответственный для выбранных"${dis}><option value="">Ответственный…</option>${people.map((p) => `<option value="${p.id}">${esc(short(p.name))}</option>`).join("")}<option value="-">— убрать —</option></select>` : ""}<span class="grow"></span><button class="btn sm ghost" data-bk="all">Выбрать все</button>${n ? `<button class="btn sm ghost" data-bk="none">Снять выбор</button>` : ""}<button class="btn sm" data-bk="exit">Готово</button>`;
   }
   function bulkAct(a) {
     if (a === "enter") { ui.picking = true; renderGrid(); return renderBulk(); }
@@ -211,13 +212,14 @@ export function gprEditor(root, opts) {
     // шкала: группы по календарным неделям
     let wk = "", dy = "", g = null, wl = "";
     const wkKey = (s) => { const x = new Date(s); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toDateString(); };
-    dates.forEach((s, i) => { const k = wkKey(s); if (!g || g.k !== k) { if (g) wl += `<div class="wkl" style="left:${LW + i * pd}px"></div>`; if (g) wk += `<div class="wk" style="width:${g.n * pd}px">${g.n * pd >= 34 ? d(g.s).slice(0, 5) : ""}</div>`; g = { k, s, n: 0 }; } g.n++; if (ui.scale === "day") dy += `<div class="dy${s === today() ? " now" : ""}" title="${d(s)}">${+s.slice(8)}</div>`; });
-    if (g) wk += `<div class="wk" style="width:${g.n * pd}px">${g.n * pd >= 34 ? d(g.s).slice(0, 5) : ""}</div>`;
+    const wkLbl = (g) => (TPL ? `нед. ${g.w}` : d(g.s).slice(0, 5));
+    dates.forEach((s, i) => { const k = wkKey(s); if (!g || g.k !== k) { if (g) wl += `<div class="wkl" style="left:${LW + i * pd}px"></div>`; if (g) wk += `<div class="wk" style="width:${g.n * pd}px">${g.n * pd >= 34 ? wkLbl(g) : ""}</div>`; g = { k, s, n: 0, w: (g ? g.w : 0) + 1 }; } g.n++; if (ui.scale === "day") dy += TPL ? `<div class="dy">${i + 1}</div>` : `<div class="dy${s === today() ? " now" : ""}" title="${d(s)}">${+s.slice(8)}</div>`; });
+    if (g) wk += `<div class="wk" style="width:${g.n * pd}px">${g.n * pd >= 34 ? wkLbl(g) : ""}</div>`;
     let h = `<div class="gr ghead"><div class="gl"><div class="c ck"></div><div class="c title">${ui.view === "stages" ? "Этапы" : "Этапы и работы"}</div><div class="c who">${RO ? "Кто" : "Ответственный"}</div>${MONEY ? `<div class="c amt">Сумма</div>` : ""}${RO ? "" : `<div class="c lnk"></div><div class="c del"></div>`}</div><div class="grt"><div class="weeks">${wk}</div><div class="days">${dy}</div></div></div>`;
-    const trange = (r) => (r.dur ? `${d(dates[r.start] || "").slice(0, 5)}–${d(dates[r.end - 1] || "").slice(0, 5)}` : "");
+    const trange = (r) => (!r.dur ? "" : TPL ? `дни ${r.start + 1}–${r.end}` : `${d(dates[r.start] || "").slice(0, 5)}–${d(dates[r.end - 1] || "").slice(0, 5)}`);
     rows.forEach((row) => {
       const r = res[row.ref.id], x = row.ref, isS = row.kind === "stage", leafRow = !isS || !x.works.length;
-      const late = !x.done && r.dur > 0 && endOf(r) < td && (leafRow || x.works.some((w) => !w.done && res[w.id] && endOf(res[w.id]) < td));
+      const late = !TPL && !x.done && r.dur > 0 && endOf(r) < td && (leafRow || x.works.some((w) => !w.done && res[w.id] && endOf(res[w.id]) < td));
       let amt;
       if (!MONEY) amt = "";
       else if (isS && worksHaveAmounts(x)) { const a = stageAmount(x, totalSum); amt = `<span class="calc-t">Σ ${a.rub ? rub(a.rub) : ""}${totalSum ? " · " + fmtP(a.pct) : ""}</span>`; }
@@ -239,7 +241,7 @@ export function gprEditor(root, opts) {
         ? `<div class="ins">${row.si > 0 ? `<button class="ib" data-insw="${T.stages[row.si - 1].id}:${T.stages[row.si - 1].works.length}">+ работа</button>` : ""}<button class="ib" data-inss="${row.si}">+ этап</button></div>`
         : `<div class="ins"><button class="ib" data-insw="${row.stage.id}:${row.wi}">+ работа</button></div>`;
       const nDone = isS ? x.works.filter((w) => w.done).length : 0;
-      const ck = ui.picking ? `<input type="checkbox" class="pk" data-pick="${x.id}"${ui.pick.has(x.id) ? " checked" : ""} aria-label="Выбрать: ${esc(x.title || "строка")}">` : leafRow ? `<input type="checkbox" data-f="done" data-id="${x.id}"${x.done ? " checked" : ""}${RO ? " disabled" : ""} aria-label="Выполнено: ${esc(x.title || "работа")}" title="${x.done ? "Выполнено" : "Отметить выполненной"}">` : `<span class="ck-n${nDone === x.works.length ? " ok" : ""}" title="Выполнено работ">${nDone}/${x.works.length}</span>`;
+      const ck = ui.picking ? `<input type="checkbox" class="pk" data-pick="${x.id}"${ui.pick.has(x.id) ? " checked" : ""} aria-label="Выбрать: ${esc(x.title || "строка")}">` : TPL ? (isS && x.works.length ? `<span class="ck-n" title="Работ в этапе">${x.works.length}</span>` : "") : leafRow ? `<input type="checkbox" data-f="done" data-id="${x.id}"${x.done ? " checked" : ""}${RO ? " disabled" : ""} aria-label="Выполнено: ${esc(x.title || "работа")}" title="${x.done ? "Выполнено" : "Отметить выполненной"}">` : `<span class="ck-n${nDone === x.works.length ? " ok" : ""}" title="Выполнено работ">${nDone}/${x.works.length}</span>`;
       const who = isS && x.works.length ? "" : RO ? `<span class="who-t">${esc(nameOf(x.who))}</span>` : `<select data-f="who" data-id="${x.id}" class="${x.who ? "" : "none"}" title="Кто отвечает за работу" aria-label="Ответственный"><option value="">— кто?</option>${people.map((p) => `<option value="${p.id}"${x.who === p.id ? " selected" : ""}>${esc(short(p.name))}</option>`).join("")}</select>`;
       h += `<div class="gr ${row.kind}${ui.sel === x.id ? " sel" : ""}${ui.pick.has(x.id) ? " picked" : ""}${x.done ? " is-done" : ""}${late ? " is-late" : ""}" data-row="${x.id}" data-kind="${row.kind}">
         <div class="gl">${RO ? "" : ins}<div class="c ck">${ck}</div><div class="c title"><span class="ttl ${x.title ? "" : "ph"}" title="${esc(x.title)}" ${RO ? "" : `data-edit="${x.id}"`}>${esc(x.title) || (isS ? "Название этапа" : "Название работы")}</span>${late ? `<span class="late-m" title="Просрочено: план закончился, работа не выполнена" aria-label="просрочено">!</span>` : ""}${warn[x.id] && !RO ? `<span class="st warn" title="${esc(warn[x.id])}">!</span>` : ""}<span class="dt">${trange(r)}</span></div>
@@ -249,8 +251,8 @@ export function gprEditor(root, opts) {
     if (rows.length && !RO) { const ls = T.stages[T.stages.length - 1]; h += `<div class="gr" style="height:14px"><div class="gl" style="border-bottom:0;cursor:default"><div class="ins last">${ui.view === "stages" ? "" : `<button class="ib" data-insw="${ls.id}:${ls.works.length}">+ работа</button>`}<button class="ib" data-inss="${T.stages.length}">+ этап</button></div></div><div class="grt" style="border-bottom:0;background-image:none"></div></div>`; }
     h += wl;
     const ti = dates.indexOf(today());
-    if (ti >= 0) h += `<div class="todayline" style="left:${LW + ti * pd + pd / 2}px"></div>`;
-    h += `<div class="endline" style="left:${LW + total * pd}px"><span>конец: ${total ? d(dates[total - 1]) : ""}</span></div>`;
+    if (ti >= 0 && !TPL) h += `<div class="todayline" style="left:${LW + ti * pd + pd / 2}px"></div>`;
+    h += `<div class="endline" style="left:${LW + total * pd}px"><span>${TPL ? (total ? daysText(total) : "") : `конец: ${total ? d(dates[total - 1]) : ""}`}</span></div>`;
     if (!rows.length) h = `<div class="empty" style="margin:20px">Графика пока нет.${RO ? "" : ` <button class="btn primary" data-addstage>+ Добавить первый этап</button>`}</div>`;
     body.innerHTML = h;
     if (rows.length) drawConnectors(res, rows, pd);

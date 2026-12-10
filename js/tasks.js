@@ -2,15 +2,15 @@
 // Кнопка «Фильтр»: ответственные, период сроков, «Сегодня», «Просрочено», объект; «Запомнить» — у каждого своё (profiles.prefs).
 // Рядом — «Все / Внедрение / Проекты». Та же доска — внутри объекта (вкладка «Задачи»).
 // Плитки перетаскиваются мышью и пальцем (долгое нажатие). Что можно — решает база (task_can), экран лишь прячет кнопки.
-import { sb, S, check } from "./db.js?v=22";
-import { esc, d, $, $$, toast, modal, field, formData } from "./ui.js?v=22";
-import { today, iso, addDays } from "./calendar.js?v=22";
-import { isOwnerP, can } from "./access.js?v=22";
-import { delRec } from "./del.js?v=22";
-import { ava, personOf, firstName } from "./people.js?v=22";
-import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=22";
-import { putFile, openFile, kb } from "./files.js?v=22";
-import { dnd, justDragged } from "./drag.js?v=22";
+import { sb, S, check } from "./db.js?v=23";
+import { esc, d, $, $$, toast, modal, field, formData } from "./ui.js?v=23";
+import { today, iso, addDays } from "./calendar.js?v=23";
+import { isOwnerP, can } from "./access.js?v=23";
+import { delRec } from "./del.js?v=23";
+import { ava, personOf, firstName } from "./people.js?v=23";
+import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=23";
+import { putFile, openFile, kb } from "./files.js?v=23";
+import { dnd, justDragged } from "./drag.js?v=23";
 
 export const COLS = [
   ["q1", "Срочно Важно", { urgent: true, important: true }],
@@ -137,6 +137,8 @@ export async function taskBoard(root, opts = {}) {
     Object.assign(t, patch); draw();
     const r = await sb.from("tasks").update(patch).eq("id", t.id).select("id");
     if (r.error || !r.data || !r.data.length) { Object.assign(t, old); draw(); toast(r.error ? r.error.message : "Нет права менять эту задачу", true); return false; }
+    // задача из шаблона выполнена — база могла поставить задачи следующего шага: перечитать
+    if (t.run_id && patch.status === "done" && old.status !== "done") reload();
     return true;
   };
   const toCol = (t, k) => { if (k === "done") return { status: "done" }; const f = COLS.find((c) => c[0] === k)[2]; return { ...(t.status === "done" ? { status: "todo" } : {}), ...f, priority: f.important ? "high" : "medium" }; };
@@ -195,7 +197,7 @@ export async function taskBoard(root, opts = {}) {
     $$("[data-done]", root).forEach((b) => (b.onclick = async (e) => { e.stopPropagation(); const t = tasks.find((x) => x.id === b.dataset.done); if ((await patchTask(t, { status: t.status === "done" ? "todo" : "done" })) && t.status === "done") toast("Задача выполнена"); }));
     $$("[data-t]", root).forEach((el) => (el.onclick = (e) => { if (justDragged() || e.target.closest("button")) return; const t = tasks.find((x) => x.id === el.dataset.t); taskCanvas(t, reload, { members: members(), deals }); }));
   };
-  const reload = async () => { await load(); if (root.isConnected) draw(); };
+  const reload = async () => { await load(); if (root.isConnected) draw(); if (opts.onReload) opts.onReload(); };
 
   dnd(root, {
     item: ".tt", zone: ".tb-col", scroll: ".tb-list", hscroll: ".tb5",
@@ -291,7 +293,7 @@ export async function taskCanvas(t, done, o = {}) {
           ${row("assignee", "Исполнитель", t.assignee ? `${ava(t.assignee)} ${esc((personOf(t.assignee) || {}).name || "")}` : "", e)}
           ${row("due", "Срок", t.due_at ? `<span class="tt-d ${dl.cls}">${esc(new Date(t.due_at).toLocaleString("ru-RU", { day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" }))}</span>` : "", e)}
           <div class="dcv-f ro"><div class="dcv-fl">Источник</div><div class="dcv-fv">${srcHtml}</div></div>
-          ${t.stage_name ? `<div class="dcv-f ro"><div class="dcv-fl">Этап</div><div class="dcv-fv">${esc(t.stage_name)}${t.step ? ` · шаг ${esc(t.step)}` : ""}</div></div>` : ""}
+          ${t.stage_name || t.run_id ? `<div class="dcv-f ro"><div class="dcv-fl">Шаг шаблона</div><div class="dcv-fv">${t.step ? esc(t.step) : ""}${t.step && t.stage_name ? " · " : ""}${esc(t.stage_name || "")}</div></div>` : ""}
           ${Array.isArray(t.checklist) && t.checklist.length ? `<div class="tc-desc"><div class="dcv-fl" style="margin-bottom:4px">Чек-лист · ${t.checklist.filter((c) => c.done).length}/${t.checklist.length}</div><div class="tk-cl">${t.checklist.map((c, i) => `<label class="${c.done ? "done" : ""}"><input type="checkbox" data-cl="${i}"${c.done ? " checked" : ""}${e ? "" : " disabled"}><span>${esc(c.t)}</span></label>`).join("")}</div></div>` : ""}
           <div class="tc-desc"><div class="dcv-fl" style="margin-bottom:6px">Описание</div>${e ? `<textarea id="tdesc" rows="6" placeholder="Подробности, ссылки…">${esc(t.description)}</textarea>` : `<div class="dcv-fv" style="white-space:pre-wrap">${esc(t.description) || `<span class="muted">—</span>`}</div>`}</div>
         </div>

@@ -1,11 +1,11 @@
 // Финансы компании — по образцу раздела «Финансы» во «Включи систему»:
 // Деньги (счета и операции), Календарь (платёжный, с остатком на начало дня), Бюджет (план/факт по статьям),
 // Движение средств (по месяцам), Зарплата (начисления и выплаты). Счета и статьи — в «Настройках».
-import { sb, S, check, personName, accruals } from "./db.js?v=22";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=22";
-import { today, iso, parse, addDays } from "./calendar.js?v=22";
-import { can } from "./access.js?v=22";
-import { payouts } from "./views.js?v=22";
+import { sb, S, check, personName, accruals } from "./db.js?v=23";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=23";
+import { today, iso, parse, addDays } from "./calendar.js?v=23";
+import { can } from "./access.js?v=23";
+import { payouts } from "./views.js?v=23";
 
 const TYPE = { in: "Доход", out: "Расход", transfer: "Перевод" };
 const KIND = { bank: "Банк", cash: "Наличные", card: "Карта" };
@@ -246,8 +246,7 @@ function setupTab(root, D, re) {
   root.innerHTML = `<div class="cols"><div class="card flush"><div class="row between" style="padding:14px 16px 8px"><div class="sec-t" style="margin:0">Счета и кассы</div><button class="btn sm" id="na">+ Счёт</button></div>
       <div class="tw"><table class="t"><tr><th>Счёт</th><th>Вид</th><th class="n">Начальный остаток</th><th class="n">Сейчас</th></tr>${D.acc.map((a) => `<tr class="click" data-a="${a.id}" style="${a.active ? "" : "opacity:.5"}"><td>${esc(a.name)}${a.active ? "" : " · архив"}</td><td>${KIND[a.kind]}</td><td class="n">${rub(a.opening)}</td><td class="n">${sgn(accBalance(D, a))}</td></tr>`).join("")}</table></div></div>
     <div class="card flush"><div class="row between" style="padding:14px 16px 8px"><div class="sec-t" style="margin:0">Статьи доходов и расходов</div><button class="btn sm" id="nc">+ Статья</button></div>
-      <div class="tw"><table class="t"><tr><th>Статья</th><th>Тип</th><th class="n">Операций</th></tr>${D.cat.map((c) => `<tr class="click" data-c="${c.id}" style="${c.active ? "" : "opacity:.5"}"><td>${esc(c.name)}${c.active ? "" : " · архив"}${c.code ? ` <span class="small muted">· системная</span>` : ""}</td><td>${c.type === "in" ? "доход" : "расход"}</td><td class="n">${used("category_id", c.id)}</td></tr>`).join("")}</table></div></div></div>
-    <p class="small muted">«Начальный остаток» — сколько денег было на счёте до того, как вы начали вести учёт здесь. Системные статьи заполняются сами: оплаты клиентов по договорам и выплаты команде. Первый по списку счёт получает их по умолчанию — счёт можно поменять в самой операции.</p>`;
+      <div class="tw"><table class="t"><tr><th>Статья</th><th>Тип</th><th class="n">Операций</th></tr>${D.cat.map((c) => `<tr class="click" data-c="${c.id}" style="${c.active ? "" : "opacity:.5"}"><td>${esc(c.name)}${c.active ? "" : " · архив"}${c.code ? ` <span class="small muted">· системная</span>` : ""}</td><td>${c.type === "in" ? "доход" : "расход"}</td><td class="n">${used("category_id", c.id)}</td></tr>`).join("")}</table></div></div></div>`;
   const form = (table, x, body, extra = (v) => v) => modal({
     title: x.id ? x.name : table === "fin_accounts" ? "Новый счёт" : "Новая статья", body,
     footer: `${x.id && !x.code && can("finance", "delete") ? `<button class="btn danger" data-del>Удалить</button>` : ""}<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok>Сохранить</button>`,
