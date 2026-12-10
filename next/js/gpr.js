@@ -6,8 +6,8 @@
 // дата начала в шапке (onStart), суммы — только тем, кому видны финансы (money).
 // v22: настройки вида под одной кнопкой (этапы/все работы, недели/дни, столбцы, связать/отвязать все), выбор нескольких
 // строк и действия над ними, полосы без подписей, подсказки работ из прайса при вводе названия (opts.services).
-import { esc, rub, d, toast, confirmBox } from "./ui.js?v=22.3";
-import { today, nextWorkday, isWorkday } from "./calendar.js?v=22.3";
+import { esc, rub, d, toast, confirmBox } from "./ui.js?v=22.4";
+import { today, nextWorkday, isWorkday } from "./calendar.js?v=22.4";
 
 const ROW_H = 38, HEAD_H = 46, PX = { day: 28, week: 9 };
 const nid = () => "r" + Math.random().toString(36).slice(2, 9);

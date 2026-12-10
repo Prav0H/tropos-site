@@ -2,13 +2,13 @@
 // главный — «Задачи» (период день / неделя / даты, «Срочные», вкладки по источнику, мои / команда);
 // списки сделок и проектов — верх по срочным и сегодняшним задачам, однословные фильтры, «Ещё / Свернуть»;
 // финансы план / факт за день / неделю / месяц; лента событий. «Настроить стол»: перетаскивание, ширина, скрыть, добавить.
-import { sb, S, check, personName, autoAcceptActs } from "./db.js?v=22.3";
-import { esc, rub, d, $, $$, toast } from "./ui.js?v=22.3";
-import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=22.3";
-import { can, onlyOwn } from "./access.js?v=22.3";
-import { taskCanvas, taskForm } from "./tasks.js?v=22.3";
-import { gprSummary } from "./gpr.js?v=22.3";
-import { ava } from "./people.js?v=22.3";
+import { sb, S, check, personName, autoAcceptActs } from "./db.js?v=22.4";
+import { esc, rub, d, $, $$, toast } from "./ui.js?v=22.4";
+import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=22.4";
+import { can, onlyOwn } from "./access.js?v=22.4";
+import { taskCanvas, taskForm } from "./tasks.js?v=22.4";
+import { gprSummary } from "./gpr.js?v=22.4";
+import { ava } from "./people.js?v=22.4";
 
 const W = {
   today: { title: "Задачи", desc: "Из сделок, внедрения и проектов", href: "#/tasks", w: 8, see: () => can("tasks", "see") },

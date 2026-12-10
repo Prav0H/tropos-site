@@ -1,10 +1,10 @@
 // Настройки → Рабочие настройки → Шаблоны задач, и постановка задач из шаблона во внедрение или проект.
 // Исполнитель задачи в шаблоне — конкретный человек (должностей больше нет).
-import { sb, S, check, loadRefs } from "./db.js?v=22.3";
-import { esc, $, $$, toast, modal, confirmBox, field } from "./ui.js?v=22.3";
-import { today, addDays, addWorkdays, nextWorkday, isWorkday } from "./calendar.js?v=22.3";
-import { isOwnerP } from "./access.js?v=22.3";
-import { PRESETS, objPeople, resetObjMeta } from "./objlib.js?v=22.3";
+import { sb, S, check, loadRefs } from "./db.js?v=22.4";
+import { esc, $, $$, toast, modal, confirmBox, field } from "./ui.js?v=22.4";
+import { today, addDays, addWorkdays, nextWorkday, isWorkday } from "./calendar.js?v=22.4";
+import { isOwnerP } from "./access.js?v=22.4";
+import { PRESETS, objPeople, resetObjMeta } from "./objlib.js?v=22.4";
 
 /* ================= шаблоны задач ================= */
 const nid = () => "t" + Math.random().toString(36).slice(2, 9);
