@@ -1,6 +1,6 @@
 // Мелкие помощники интерфейса.
-import { fmtMoney } from "./words.js?v=23.4";
-import { dmy } from "./calendar.js?v=23.4";
+import { fmtMoney } from "./words.js?v=23.5";
+import { dmy } from "./calendar.js?v=23.5";
 
 export const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const rub = (n) => fmtMoney(n).replace(/,00$/, "") + " ₽";
