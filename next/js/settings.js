@@ -1,20 +1,20 @@
 // Настройки. Владелец: «Люди» (люди, вход, фото, доступы к разделам), «Компания» (реквизиты, прайс, шаблон договора),
 // «Рабочие настройки» (этапы внедрения, счета и статьи, шаблоны задач и графиков, воронки, резервная копия). У всех — «Моё меню».
 // v23: производственного календаря больше нет (праздники встроены в js/calendar.js), лишние пояснения убраны.
-import { sb, S, check, loadRefs, isOwner } from "./db.js?v=24.2";
-import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=24.2";
-import { today, iso } from "./calendar.js?v=24.2";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=24.2";
-import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=24.2";
-import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=24.2";
-import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=24.2";
-import { templatesSettings } from "./settings2.js?v=24.2";
-import { gprTemplates } from "./gprtpl.js?v=24.2";
-import { finSetup } from "./finance.js?v=24.2";
-import { priceList } from "./offers.js?v=24.2";
-import { serviceForm, packageForm } from "./views.js?v=24.2";
-import { implStagesDialog } from "./objects.js?v=24.2";
-import { delRec } from "./del.js?v=24.2";
+import { sb, S, check, loadRefs, isOwner } from "./db.js?v=24.3";
+import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=24.3";
+import { today, iso } from "./calendar.js?v=24.3";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=24.3";
+import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=24.3";
+import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=24.3";
+import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=24.3";
+import { templatesSettings } from "./settings2.js?v=24.3";
+import { gprTemplates } from "./gprtpl.js?v=24.3";
+import { finSetup } from "./finance.js?v=24.3";
+import { priceList } from "./offers.js?v=24.3";
+import { serviceForm, packageForm } from "./views.js?v=24.3";
+import { implStagesDialog } from "./objects.js?v=24.3";
+import { delRec } from "./del.js?v=24.3";
 
 // старые адреса вкладок → новые
 const OLD = { access: ["people"], roles: ["people"], dirs: ["people"], price: ["company", "price"], docs: ["company", "docs"], finance: ["work", "finance"], templates: ["work", "templates"] };
@@ -59,6 +59,7 @@ function mineTab(box, re) {
 }
 
 /* ---------- Люди: список, карточка, доступы ---------- */
+const MY_LINK = "Личная ссылка"; // так подписана ссылка, которую выдаёт владелец (owner_new_link)
 const pinLen = () => (Number((S.settings.options || {}).pin_len) === 6 ? 6 : 4);
 async function peopleTab(box, selId) {
   const ownerIds = new Set(S.profiles.filter((x) => x.role === "owner").map((x) => x.person_id));
@@ -68,10 +69,12 @@ async function peopleTab(box, selId) {
   const sections = (p) => RESOURCES.filter((r) => { const x = (p.permissions || {})[r.key] || {}; return x.watch || x.watchOwn || x.watchAll; }).length;
   let pin = null, links = []; // код и ссылки текущего человека — их видят и кнопки карточки (bind)
   const draw = async () => {
-    const [pr, lr] = cur && login(cur.id) ? await Promise.all([sb.from("pins").select("pin").eq("person_id", cur.id).maybeSingle(), sb.from("login_links").select("id,created_at,last_used").eq("person_id", cur.id).order("created_at", { ascending: false })]) : [{}, {}];
+    const [pr, lr] = cur && login(cur.id) ? await Promise.all([sb.from("pins").select("pin").eq("person_id", cur.id).maybeSingle(), sb.from("login_links").select("id,label,created_at,last_used").eq("person_id", cur.id).order("created_at", { ascending: false })]) : [{}, {}];
     pin = pr.data || null; links = lr.data || []; const plen = pinLen();
-    const lastUse = links.map((l) => l.last_used).filter(Boolean).sort().pop();
-    const linkInfo = links.length ? `Личная ссылка${links.length > 1 ? ` (${links.length})` : ""}: создана ${d(iso(new Date(links[0].created_at)))}${lastUse ? `, вход ${new Date(lastUse).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ", по ней ещё не входили"}` : "Личной ссылки нет";
+    const own = links.filter((l) => l.label === MY_LINK), other = links.filter((l) => l.label !== MY_LINK); // свои ссылки человек делает в профиле, Кайрос — ключи телефона
+    const lastUse = own.map((l) => l.last_used).filter(Boolean).sort().pop();
+    const linkInfo = (own.length ? `Личная ссылка: создана ${d(iso(new Date(own[0].created_at)))}${lastUse ? `, вход ${new Date(lastUse).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ", по ней ещё не входили"}` : "Личной ссылки нет")
+      + (other.length ? ` · другие ссылки входа: ${other.length} (${[...new Set(other.map((l) => l.label || "без названия"))].join(", ")})` : "");
     const isOwn = cur && ownerIds.has(cur.id), perms = cur ? closePerms(cur.permissions) : {};
     const groups = [...new Set(RESOURCES.map((r) => r.group))];
     box.innerHTML = `<div class="rl"><div><div class="rl-list">${list.map((p) => `<button data-p="${p.id}" class="${cur && cur.id === p.id ? "on" : ""}${p.active === false ? " off" : ""}">${ava(p.id)}<span class="grow">${esc(p.name)}<small>${ownerIds.has(p.id) ? "владелец · видит всё" : `${p.active === false ? "не работает · " : ""}${sections(p)} разд.${login(p.id) ? " · есть вход" : ""}`}</small></span></button>`).join("")}</div>
@@ -127,16 +130,17 @@ async function peopleTab(box, selId) {
     };
     const nl = $("[data-newlink]", box);
     if (nl) nl.onclick = async () => {
-      if (links.length && !(await confirmBox(`Выдать «${cur.name}» новую ссылку? Старая перестанет работать.`, "Новая ссылка"))) return;
+      if (links.some((l) => l.label === MY_LINK) && !(await confirmBox(`Выдать «${cur.name}» новую личную ссылку? Старая перестанет работать.`, "Новая ссылка"))) return;
       const tok = randomToken(), r = await sb.rpc("owner_new_link", { p_person: cur.id, p_hash: await sha(tok) });
       if (r.error) return toast(r.error.message, true);
       showLink(location.origin + location.pathname + "#/k/" + tok); draw();
     };
     const dk = $("[data-dellink]", box);
     if (dk) dk.onclick = async () => {
-      if (!(await confirmBox(`Отозвать личную ссылку «${cur.name}»? По ней больше нельзя будет войти.`, "Отозвать"))) return;
+      const kai = links.some((l) => /^Кайрос/.test(l.label || ""));
+      if (!(await confirmBox(`Отозвать все ссылки входа «${cur.name}» (${links.length})${kai ? ", в том числе ключи Кайроса на телефоне" : ""}? Войти по ним больше нельзя — останутся код и почта.`, "Отозвать все"))) return;
       const r = await sb.from("login_links").delete().eq("person_id", cur.id); if (r.error) return toast(r.error.message, true);
-      toast("Ссылка отозвана"); draw();
+      toast("Ссылки отозваны"); draw();
     };
     const pl = $("[data-plen]", box);
     if (pl) pl.onchange = async () => {
