@@ -1,6 +1,7 @@
 // Перетаскивание плиток мышью и пальцем (долгое нажатие) — без HTML5 drag-and-drop, поэтому работает и на телефоне.
 // dnd(root, { item, zone, onDrop(el, zone, before), canDrag(el), sort, scroll })
-//   item — плитка, zone — куда кладём; sort: true — показывать место вставки (before — плитка, перед которой положили).
+//   item — плитка, zone — куда кладём; sort: true — показывать место вставки (before — плитка, перед которой положили);
+//   grid: true — плитки стоят по несколько в ряд (рабочий стол): место ищется по строке и столбцу, подсвечивается соседняя плитка.
 const LIVE = new Set();
 export let dndAt = 0; // когда закончилось последнее перетаскивание (чтобы не сработал щелчок)
 export const justDragged = () => Date.now() - dndAt < 350;
@@ -41,10 +42,23 @@ export function dnd(root, o) {
     if (st.zone !== z) { if (st.zone) st.zone.classList.remove("dnd-over"); st.zone = z; if (z) z.classList.add("dnd-over"); }
     if (o.sort) {
       let before = null;
-      if (z) for (const it of z.querySelectorAll(o.item)) { if (it === st.el) continue; const r = it.getBoundingClientRect(); if (st.y < r.top + r.height / 2) { before = it; break; } }
+      const zw = z && o.grid ? z.getBoundingClientRect().width : 0;
+      if (z) for (const it of z.querySelectorAll(o.item)) {
+        if (it === st.el) continue;
+        const r = it.getBoundingClientRect(), row = o.grid && r.width < zw * 0.9; // плитка не во всю ширину — место по строке и столбцу
+        if (row ? st.y < r.top || (st.y <= r.bottom && st.x < r.left + r.width / 2) : st.y < r.top + r.height / 2) { before = it; break; }
+      }
       st.before = before;
-      if (!st.mark) { st.mark = document.createElement("div"); st.mark.className = "dnd-mark"; }
-      if (z) { const host = before ? before.parentNode : (o.list && z.querySelector(o.list)) || z; host.insertBefore(st.mark, before); } else st.mark.remove();
+      if (o.grid) {
+        const rest = z ? [...z.querySelectorAll(o.item)].filter((x) => x !== st.el) : [];
+        const hl = before || rest[rest.length - 1] || null, cls = before ? "dnd-before" : "dnd-after";
+        if (st.hl && (st.hl !== hl || st.hlc !== cls)) st.hl.classList.remove(st.hlc);
+        if (hl) hl.classList.add(cls);
+        st.hl = hl; st.hlc = cls;
+      } else {
+        if (!st.mark) { st.mark = document.createElement("div"); st.mark.className = "dnd-mark"; }
+        if (z) { const host = before ? before.parentNode : (o.list && z.querySelector(o.list)) || z; host.insertBefore(st.mark, before); } else st.mark.remove();
+      }
     }
   };
   // автопрокрутка у края списка и окна, пока держим плитку
@@ -79,6 +93,7 @@ export function dnd(root, o) {
     s.ghost.remove(); s.el.classList.remove("dnd-src"); document.body.classList.remove("dnd-on");
     if (s.zone) s.zone.classList.remove("dnd-over");
     if (s.mark) s.mark.remove();
+    if (s.hl) s.hl.classList.remove(s.hlc);
     if (s.zone) { try { await o.onDrop(s.el, s.zone, s.before || null); } catch (e) { console.error(e); } }
   };
   const md = (e) => { if (e.button === 0) begin(e, false); };

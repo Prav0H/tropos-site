@@ -2,15 +2,15 @@
 // Кнопка «Фильтр»: ответственные, период сроков, «Сегодня», «Просрочено», объект; «Запомнить» — у каждого своё (profiles.prefs).
 // Рядом — «Все / Внедрение / Проекты». Та же доска — внутри объекта (вкладка «Задачи»).
 // Плитки перетаскиваются мышью и пальцем (долгое нажатие). Что можно — решает база (task_can), экран лишь прячет кнопки.
-import { sb, S, check } from "./db.js?v=23";
-import { esc, d, $, $$, toast, modal, field, formData } from "./ui.js?v=23";
-import { today, iso, addDays } from "./calendar.js?v=23";
-import { isOwnerP, can } from "./access.js?v=23";
-import { delRec } from "./del.js?v=23";
-import { ava, personOf, firstName } from "./people.js?v=23";
-import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=23";
-import { putFile, openFile, kb } from "./files.js?v=23";
-import { dnd, justDragged } from "./drag.js?v=23";
+import { sb, S, check } from "./db.js?v=24";
+import { esc, d, $, $$, toast, modal, field, formData, msel } from "./ui.js?v=24";
+import { today, iso, addDays } from "./calendar.js?v=24";
+import { isOwnerP, can } from "./access.js?v=24";
+import { delRec } from "./del.js?v=24";
+import { ava, personOf, firstName } from "./people.js?v=24";
+import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=24";
+import { putFile, openFile, kb } from "./files.js?v=24";
+import { dnd, justDragged } from "./drag.js?v=24";
 
 export const COLS = [
   ["q1", "Срочно Важно", { urgent: true, important: true }],
@@ -108,6 +108,9 @@ export async function taskBoard(root, opts = {}) {
   const objOpts = () => (meta ? meta.objects : []).filter((p) => !["done", "archive", "cancelled"].includes(p.status) || p.id === st.F.obj).filter((p) => st.scope === "all" || (st.scope === "impl" ? p.kind === "client" : p.kind === "dev"));
   const canCreate = () => (embedded ? !!myPerms(opts.projectId, members()).tasks_create : isOwnerP() || can("tasks", "create") || (meta && meta.objects.some((p) => p.status !== "done" && myPerms(p.id, members()).tasks_create)));
 
+  const tm = (v) => (v ? new Date(v).getTime() : Infinity);
+  const byDue = (a, b) => tm(a.due_at) - tm(b.due_at) || tm(a.created_at) - tm(b.created_at);
+  const byDone = (a, b) => (b.done_at ? new Date(b.done_at).getTime() : 0) - (a.done_at ? new Date(a.done_at).getTime() : 0);
   const draw = () => {
     const list = tasks.filter(pass);
     const n = fCount(st.F, embedded);
@@ -125,7 +128,7 @@ export async function taskBoard(root, opts = {}) {
         <input class="tb-q" data-q type="search" placeholder="Поиск" value="${esc(st.F.q)}" aria-label="Поиск по задачам">
         <span class="grow"></span><span class="small muted tb-cnt">${list.filter((t) => t.status !== "done").length} в работе</span>
         ${createOk ? `<button class="btn primary sm" data-new data-pt="1">+ Задача</button>` : ""}</div>
-      <div class="tb5${openDone ? " done-open" : ""}">${COLS.map(([k, l]) => { const col = list.filter((t) => colOf(t) === k);
+      <div class="tb5${openDone ? " done-open" : ""}">${COLS.map(([k, l]) => { const col = list.filter((t) => colOf(t) === k).sort(k === "done" ? byDone : byDue);
         return `<section class="tb-col c-${k}" data-col="${k}" aria-label="${l}"><header class="tb-ch"><b>${l}</b><em>${col.length}</em>${k === "done" ? `<button class="tb-tg" data-tdone-open data-pt="1" aria-expanded="${openDone}" aria-label="${openDone ? "Свернуть выполненные" : "Показать выполненные"}">${openDone ? "−" : "+"}</button>` : createOk ? `<button class="tb-add" data-add="${k}" data-pt="1" title="Новая задача в «${l}»" aria-label="Новая задача в «${l}»">+</button>` : ""}</header>
           <div class="tb-list">${col.map(tile).join("") || `<div class="tb-empty">${k === "done" ? `За ${DONE_DAYS} дней пусто` : "Пусто"}</div>`}</div></section>`; }).join("")}</div>`;
     bind();
@@ -156,13 +159,14 @@ export async function taskBoard(root, opts = {}) {
     const render = () => {
       const oo = objOpts();
       pop.innerHTML = `<div class="tb-pop-h"><b>Фильтр</b><button class="btn ghost sm" data-x data-pt="1" aria-label="Закрыть">✕</button></div>
-        <div class="sec-t">Ответственные</div><div class="tb-pp">${ordered.map((p) => `<button data-pp="${p.id}" data-pt="1" aria-pressed="${F.people.includes(p.id)}">${ava(p.id)}<span>${p.id === me ? "Я" : esc(firstName(p.name))}</span></button>`).join("")}<button data-pp="none" data-pt="1" aria-pressed="${F.people.includes("none")}"><span class="ava ava-s none">—</span><span>Без исполнителя</span></button></div>
+        <div class="sec-t">Ответственные</div><div class="tb-ppl" data-ppl></div>
         <div class="sec-t">Срок</div><div class="row" style="gap:6px"><button class="btn sm" data-fl="today" data-pt="1" aria-pressed="${F.today}">Сегодня</button><button class="btn sm" data-fl="overdue" data-pt="1" aria-pressed="${F.overdue}">Просрочено</button></div>
         <div class="tb-per"><label>с<input type="date" data-d="from" value="${F.from}"></label><label>по<input type="date" data-d="to" value="${F.to}"></label></div>
         ${embedded ? "" : `<div class="sec-t">Объект</div><select data-obj aria-label="Объект"><option value="">${st.scope === "impl" ? "Всё внедрение" : st.scope === "proj" ? "Все проекты" : "Все объекты"}</option>${oo.map((p) => `<option value="${p.id}"${F.obj === p.id ? " selected" : ""}>${esc((st.scope === "all" ? kindOne(p) + ": " : "") + p.name)}</option>`).join("")}</select>`}
         <div class="tb-pop-f"><button class="btn sm ghost" data-reset data-pt="1">Сбросить</button><span class="grow"></span>${embedded ? "" : `<button class="btn sm" data-remember data-pt="1" title="Этот фильтр будет открываться у вас по умолчанию">Запомнить</button>`}<button class="btn sm primary" data-apply data-pt="1">Показать</button></div>`;
       $("[data-x]", pop).onclick = close;
-      $$("[data-pp]", pop).forEach((b) => (b.onclick = () => { const id = b.dataset.pp; F.people = F.people.includes(id) ? F.people.filter((x) => x !== id) : [...F.people, id]; render(); }));
+      msel($("[data-ppl]", pop), { label: "Все", sel: F.people, opts: [...ordered.map((p) => [p.id, p.id === me ? "Я" : p.name]), ["none", "Без исполнителя"]],
+        text: (sel, names) => (!names.length ? "Все" : names.length <= 2 ? names.join(", ") : `Выбрано: ${names.length}`), onChange: (v) => (F.people = v) });
       $$("[data-fl]", pop).forEach((b) => (b.onclick = () => { F[b.dataset.fl] = !F[b.dataset.fl]; render(); }));
       $$("[data-d]", pop).forEach((i) => (i.onchange = () => (F[i.dataset.d] = i.value)));
       const os = $("[data-obj]", pop); if (os) os.onchange = () => (F.obj = os.value);

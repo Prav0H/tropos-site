@@ -1,20 +1,20 @@
 // Настройки. Владелец: «Люди» (люди, вход, фото, доступы к разделам), «Компания» (реквизиты, прайс, шаблон договора),
 // «Рабочие настройки» (этапы внедрения, счета и статьи, шаблоны задач и графиков, воронки, резервная копия). У всех — «Моё меню».
 // v23: производственного календаря больше нет (праздники встроены в js/calendar.js), лишние пояснения убраны.
-import { sb, S, check, loadRefs, isOwner } from "./db.js?v=23";
-import { esc, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=23";
-import { today } from "./calendar.js?v=23";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=23";
-import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=23";
-import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=23";
-import { nameCard, bindNameCard, menuCard, bindMenu } from "./me.js?v=23";
-import { templatesSettings } from "./settings2.js?v=23";
-import { gprTemplates } from "./gprtpl.js?v=23";
-import { finSetup } from "./finance.js?v=23";
-import { priceList } from "./offers.js?v=23";
-import { serviceForm, packageForm } from "./views.js?v=23";
-import { implStagesDialog } from "./objects.js?v=23";
-import { delRec } from "./del.js?v=23";
+import { sb, S, check, loadRefs, isOwner } from "./db.js?v=24";
+import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=24";
+import { today, iso } from "./calendar.js?v=24";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=24";
+import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=24";
+import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=24";
+import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=24";
+import { templatesSettings } from "./settings2.js?v=24";
+import { gprTemplates } from "./gprtpl.js?v=24";
+import { finSetup } from "./finance.js?v=24";
+import { priceList } from "./offers.js?v=24";
+import { serviceForm, packageForm } from "./views.js?v=24";
+import { implStagesDialog } from "./objects.js?v=24";
+import { delRec } from "./del.js?v=24";
 
 // старые адреса вкладок → новые
 const OLD = { access: ["people"], roles: ["people"], dirs: ["people"], price: ["company", "price"], docs: ["company", "docs"], finance: ["work", "finance"], templates: ["work", "templates"] };
@@ -59,24 +59,34 @@ function mineTab(box, re) {
 }
 
 /* ---------- Люди: список, карточка, доступы ---------- */
+const MY_LINK = "Личная ссылка"; // так подписана ссылка, которую выдаёт владелец (owner_new_link)
+const pinLen = () => (Number((S.settings.options || {}).pin_len) === 6 ? 6 : 4);
 async function peopleTab(box, selId) {
   const ownerIds = new Set(S.profiles.filter((x) => x.role === "owner").map((x) => x.person_id));
   const login = (id) => S.profiles.find((x) => x.person_id === id);
   const list = [...S.people].sort((a, b) => (a.active === false) - (b.active === false) || a.name.localeCompare(b.name, "ru"));
   let cur = list.find((p) => p.id === selId) || list.find((p) => !ownerIds.has(p.id) && p.active !== false) || list[0] || null;
   const sections = (p) => RESOURCES.filter((r) => { const x = (p.permissions || {})[r.key] || {}; return x.watch || x.watchOwn || x.watchAll; }).length;
+  let pin = null, links = []; // код и ссылки текущего человека — их видят и кнопки карточки (bind)
   const draw = async () => {
-    const pin = cur && login(cur.id) ? (await sb.from("pins").select("pin").eq("person_id", cur.id).maybeSingle()).data : null;
+    const [pr, lr] = cur && login(cur.id) ? await Promise.all([sb.from("pins").select("pin").eq("person_id", cur.id).maybeSingle(), sb.from("login_links").select("id,label,created_at,last_used").eq("person_id", cur.id).order("created_at", { ascending: false })]) : [{}, {}];
+    pin = pr.data || null; links = lr.data || []; const plen = pinLen();
+    const own = links.filter((l) => l.label === MY_LINK), other = links.filter((l) => l.label !== MY_LINK); // свои ссылки человек делает в профиле, Кайрос — ключи телефона
+    const lastUse = own.map((l) => l.last_used).filter(Boolean).sort().pop();
+    const linkInfo = (own.length ? `Личная ссылка: создана ${d(iso(new Date(own[0].created_at)))}${lastUse ? `, вход ${new Date(lastUse).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ", по ней ещё не входили"}` : "Личной ссылки нет")
+      + (other.length ? ` · другие ссылки входа: ${other.length} (${[...new Set(other.map((l) => l.label || "без названия"))].join(", ")})` : "");
     const isOwn = cur && ownerIds.has(cur.id), perms = cur ? closePerms(cur.permissions) : {};
     const groups = [...new Set(RESOURCES.map((r) => r.group))];
     box.innerHTML = `<div class="rl"><div><div class="rl-list">${list.map((p) => `<button data-p="${p.id}" class="${cur && cur.id === p.id ? "on" : ""}${p.active === false ? " off" : ""}">${ava(p.id)}<span class="grow">${esc(p.name)}<small>${ownerIds.has(p.id) ? "владелец · видит всё" : `${p.active === false ? "не работает · " : ""}${sections(p)} разд.${login(p.id) ? " · есть вход" : ""}`}</small></span></button>`).join("")}</div>
-        <button class="btn sm" data-add style="margin-top:10px">+ Человек</button></div>
+        <button class="btn sm" data-add style="margin-top:10px">+ Человек</button>
+        <label class="f pc-plen">Код входа<select data-plen aria-label="Длина кода входа"><option value="4"${pinLen() === 4 ? " selected" : ""}>4 цифры</option><option value="6"${pinLen() === 6 ? " selected" : ""}>6 цифр</option></select></label></div>
       <div class="card">${cur ? `<div class="pc-h"><button class="ava-pick" data-ava title="Сменить фото" aria-label="Сменить фото">${avaRaw(cur.name, cur.avatar, "l")}</button>
           <div class="grow" style="min-width:0"><label class="f">Фамилия и имя<input data-name value="${esc(cur.name)}" maxlength="80"></label>
             <div class="row" style="gap:6px;margin-top:6px"><button class="btn primary sm" data-save>Сохранить</button>${cur.avatar ? `<button class="btn sm ghost" data-noava>Убрать фото</button>` : ""}</div></div></div>
         <div class="pc-opts"><label class="chk"><input type="checkbox" data-f="active"${cur.active !== false ? " checked" : ""}${isOwn ? " disabled" : ""}> Работает</label>
           <label class="chk"><input type="checkbox" data-f="takes_leads"${cur.takes_leads ? " checked" : ""}> Получает новые заявки и встречи в Telegram («кто первый взял»)</label></div>
-        ${login(cur.id) ? `<div class="pc-pin"><label class="f">Код для входа (4 цифры)<input data-pin inputmode="numeric" maxlength="4" value="${esc(pin ? pin.pin : "")}" style="width:120px;letter-spacing:.3em" autocomplete="off"></label><button class="btn sm" data-savepin>Сохранить код</button></div>` : `<p class="small muted">Входа в программу нет</p>`}
+        ${login(cur.id) ? `<div class="pc-pin"><label class="f">Код для входа<input data-pin inputmode="numeric" maxlength="${plen}" value="${esc(pin ? pin.pin : "")}" style="width:120px;letter-spacing:.3em" autocomplete="off"></label><button class="btn sm" data-savepin>Сохранить код</button><button class="btn sm ghost" data-rndpin>Случайный</button></div>
+        <div class="pc-link"><span class="grow small">${esc(linkInfo)}</span><button class="btn sm" data-newlink>Новая ссылка</button>${links.length ? `<button class="btn sm ghost danger" data-dellink>Отозвать</button>` : ""}</div>` : `<p class="small muted">Входа в программу нет</p>`}
         ${isOwn ? `<div class="note" style="margin-top:12px">Владелец видит и меняет всё — галочки ему не нужны.</div>` : `
         <div class="row between" style="margin-top:14px"><div class="sec-t" style="margin:0">Разделы в меню</div>
           <div class="row" style="gap:6px">${list.filter((p) => p.id !== cur.id && !ownerIds.has(p.id)).length ? `<select data-copy style="width:auto" aria-label="Скопировать доступы"><option value="">Скопировать от…</option>${list.filter((p) => p.id !== cur.id && !ownerIds.has(p.id)).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>` : ""}<button class="btn sm ghost" data-none>Снять все</button></div></div>
@@ -105,11 +115,39 @@ async function peopleTab(box, selId) {
     $$("[data-f]", box).forEach((cb) => (cb.onchange = async () => { if (!(await upd({ [cb.dataset.f]: cb.checked }))) cb.checked = !cb.checked; else if (cb.dataset.f === "active") reload(); }));
     const sp = $("[data-savepin]", box);
     if (sp) sp.onclick = async () => {
-      const v = $("[data-pin]", box).value.trim();
-      if (v && !/^\d{4}$/.test(v)) return toast("Код — ровно 4 цифры", true);
-      if (v && (/^(\d)\1{3}$/.test(v) || "0123456789".includes(v) || "9876543210".includes(v))) return toast("Слишком простой код (1111, 1234…)", true);
+      const v = $("[data-pin]", box).value.trim(), n = pinLen();
+      if (v && !new RegExp(`^\\d{${n}}$`).test(v)) return toast(`Код — ровно ${n} цифр${n === 4 ? "ы" : ""}`, true);
+      if (v && (/^(\d)\1+$/.test(v) || "0123456789".includes(v) || "9876543210".includes(v))) return toast("Слишком простой код (1111, 1234…)", true);
       const r = v ? await sb.from("pins").upsert({ person_id: cur.id, pin: v, failed: 0, locked_until: null, updated_at: new Date().toISOString() }) : await sb.from("pins").delete().eq("person_id", cur.id);
-      if (r.error) return toast(r.error.message, true); toast(v ? "Код сохранён" : "Код убран — вход только по почте");
+      if (r.error) return toast(r.error.code === "23505" ? "Такой код уже у другого человека — выберите другой" : r.error.message, true);
+      toast(v ? "Код сохранён" : "Код убран — вход только по ссылке или почте");
+    };
+    const rp = $("[data-rndpin]", box);
+    if (rp) rp.onclick = async () => {
+      if (pin && !(await confirmBox(`Выдать «${cur.name}» новый случайный код? Старый перестанет работать.`, "Новый код"))) return;
+      const r = await sb.rpc("new_pin", { p_person: cur.id }); if (r.error) return toast(r.error.message, true);
+      await draw(); toast("Новый код: " + r.data);
+    };
+    const nl = $("[data-newlink]", box);
+    if (nl) nl.onclick = async () => {
+      if (links.some((l) => l.label === MY_LINK) && !(await confirmBox(`Выдать «${cur.name}» новую личную ссылку? Старая перестанет работать.`, "Новая ссылка"))) return;
+      const tok = randomToken(), r = await sb.rpc("owner_new_link", { p_person: cur.id, p_hash: await sha(tok) });
+      if (r.error) return toast(r.error.message, true);
+      showLink(location.origin + location.pathname + "#/k/" + tok); draw();
+    };
+    const dk = $("[data-dellink]", box);
+    if (dk) dk.onclick = async () => {
+      const kai = links.some((l) => /^Кайрос/.test(l.label || ""));
+      if (!(await confirmBox(`Отозвать все ссылки входа «${cur.name}» (${links.length})${kai ? ", в том числе ключи Кайроса на телефоне" : ""}? Войти по ним больше нельзя — останутся код и почта.`, "Отозвать все"))) return;
+      const r = await sb.from("login_links").delete().eq("person_id", cur.id); if (r.error) return toast(r.error.message, true);
+      toast("Ссылки отозваны"); draw();
+    };
+    const pl = $("[data-plen]", box);
+    if (pl) pl.onchange = async () => {
+      const n = +pl.value;
+      if (!(await confirmBox(`Сделать коды входа из ${n} цифр? Всем, у кого код другой длины, будет выдан новый случайный код — он появится в карточке человека, старый перестанет работать.`, "Сменить"))) { pl.value = String(pinLen()); return; }
+      const r = await sb.rpc("set_pin_len", { p_len: n }); if (r.error) { pl.value = String(pinLen()); return toast(r.error.message, true); }
+      await loadRefs(); draw(); toast(r.data ? `Коды из ${n} цифр. Новых кодов: ${r.data} — сообщите их людям` : `Коды из ${n} цифр`);
     };
     const savePerms = async (p) => { if (await upd({ permissions: p })) draw(); };
     $$("[data-res]", box).forEach((cb) => (cb.onchange = () => { let p = closePerms(cur.permissions); if (cb.checked) { p[cb.dataset.res][cb.dataset.key] = true; p = closePerms(p); } else uncheck(p, cb.dataset.res, cb.dataset.key); savePerms(p); }));

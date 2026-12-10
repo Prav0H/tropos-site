@@ -723,7 +723,7 @@ tr:hover .del-b{opacity:.9}
 /* v10: рабочий стол */
 .dash-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 .dash-head h1{font-size:26px}
-.dash{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:start;grid-auto-flow:row dense}
+.dash{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:start;grid-auto-flow:row}
 .w{grid-column:span var(--span);background:var(--surface);border:1px solid #36342e;border-radius:14px;box-shadow:var(--sh);display:flex;flex-direction:column;min-width:0}
 @media (max-width:1100px){.w{grid-column:span 12}}
 .w>header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px 10px;border-bottom:1px solid #302e29}
@@ -1366,3 +1366,22 @@ select.ob-stsel{width:auto;font-size:12px;padding:5px 26px 5px 10px;border:0;cur
   .tpt select{grid-column:3/4;grid-row:2}
   .ts-h input.nm{min-width:0;flex-basis:100%;order:3}
 }
+
+/* ===== v24: рабочий стол у каждого свой, вход по коду, задачник ===== */
+.w{position:relative}
+.w>header h3.grow{min-width:0}
+.w-h{color:var(--muted);font-size:13px;letter-spacing:-2px;margin-right:2px;cursor:grab;user-select:none}
+.w-rz{position:absolute;top:12px;bottom:12px;right:-7px;width:14px;cursor:ew-resize;touch-action:none;z-index:2}
+.w-rz::after{content:"";position:absolute;left:5px;top:50%;width:4px;height:42px;margin-top:-21px;border-radius:3px;background:var(--gold);opacity:.45;transition:opacity .15s}
+.w-rz:hover::after,body.dash-rz .w-rz::after{opacity:1}
+body.dash-rz{cursor:ew-resize;user-select:none;-webkit-user-select:none}
+.dash .w.dnd-before{box-shadow:-6px 0 0 -2px var(--gold)}
+.dash .w.dnd-after{box-shadow:6px 0 0 -2px var(--gold)}
+@media (max-width:1100px){.w-rz,.w-ed [data-wspan]{display:none}.dash .w.dnd-before{box-shadow:0 -6px 0 -2px var(--gold)}.dash .w.dnd-after{box-shadow:0 6px 0 -2px var(--gold)}}
+.tb-ppl .ms{display:block}
+.tb-ppl .ms-b{max-width:none;width:100%;justify-content:space-between;border-radius:9px;padding:7px 12px}
+.tb-ppl .ms-pop{position:static;margin-top:6px;max-width:none;max-height:260px;box-shadow:none}
+.pc-link{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 6px}
+.pc-link .grow{min-width:180px;color:var(--muted)}
+.pc-plen{margin-top:14px;max-width:180px}
+.pc-plen select{width:100%}

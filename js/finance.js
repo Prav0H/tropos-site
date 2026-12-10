@@ -1,11 +1,11 @@
 // Финансы компании — по образцу раздела «Финансы» во «Включи систему»:
 // Деньги (счета и операции), Календарь (платёжный, с остатком на начало дня), Бюджет (план/факт по статьям),
 // Движение средств (по месяцам), Зарплата (начисления и выплаты). Счета и статьи — в «Настройках».
-import { sb, S, check, personName, accruals } from "./db.js?v=23";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=23";
-import { today, iso, parse, addDays } from "./calendar.js?v=23";
-import { can } from "./access.js?v=23";
-import { payouts } from "./views.js?v=23";
+import { sb, S, check, personName, accruals } from "./db.js?v=24";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=24";
+import { today, iso, parse, addDays } from "./calendar.js?v=24";
+import { can } from "./access.js?v=24";
+import { payouts } from "./views.js?v=24";
 
 const TYPE = { in: "Доход", out: "Расход", transfer: "Перевод" };
 const KIND = { bank: "Банк", cash: "Наличные", card: "Карта" };

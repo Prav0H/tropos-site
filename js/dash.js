@@ -1,36 +1,55 @@
 // Главная — рабочий стол по прототипу «Включи систему»: виджеты на сетке 12 колонок,
 // главный — «Задачи» (период день / неделя / даты, «Срочные», вкладки по источнику, мои / команда);
 // списки сделок и проектов — верх по срочным и сегодняшним задачам, однословные фильтры, «Ещё / Свернуть»;
-// финансы план / факт за день / неделю / месяц; лента событий. «Настроить стол»: перетаскивание, ширина, скрыть, добавить.
-import { sb, S, check, personName, autoAcceptActs } from "./db.js?v=23";
-import { esc, rub, d, $, $$, toast } from "./ui.js?v=23";
-import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=23";
-import { can, onlyOwn } from "./access.js?v=23";
-import { taskCanvas, taskForm } from "./tasks.js?v=23";
-import { gprSummary } from "./gpr.js?v=23";
-import { ava } from "./people.js?v=23";
+// финансы план / факт за день / неделю / месяц; лента событий. «Настроить стол»: перетаскивание (мышью и долгим нажатием),
+// ширина — за правый край плитки, убрать, добавить. v24: стол у каждого свой и хранится в базе (profiles.prefs.dash) —
+// одинаковый на телефоне и компьютере; готовых видов нет; новому сотруднику — «Задачи», «Внедрение», «Проекты».
+import { sb, S, check, personName, autoAcceptActs } from "./db.js?v=24";
+import { esc, rub, d, $, $$, toast } from "./ui.js?v=24";
+import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=24";
+import { can, onlyOwn } from "./access.js?v=24";
+import { taskCanvas, taskForm } from "./tasks.js?v=24";
+import { gprSummary } from "./gpr.js?v=24";
+import { ava } from "./people.js?v=24";
+import { dnd } from "./drag.js?v=24";
 
 const W = {
   today: { title: "Задачи", desc: "Из сделок, внедрения и проектов", href: "#/tasks", w: 8, see: () => can("tasks", "see") },
   deals: { title: "Сделки", desc: "С задачами, без задач, просроченные", href: "#/deals", w: 4, see: () => can("deals", "see") },
-  projects: { title: "Внедрение", desc: "Сроки и просрочка по клиентам", href: "#/impl", w: 4, see: () => can("impl", "see") },
+  projects: { title: "Внедрение", desc: "Сроки и просрочка по клиентам", href: "#/impl", w: 6, see: () => can("impl", "see") },
+  dev: { title: "Проекты", desc: "Сроки и задачи внутренних проектов", href: "#/projects", w: 6, see: () => can("projects", "see") },
   finance: { title: "Финансы", desc: "План и факт: день, неделя, месяц", href: "#/finance", w: 8, see: () => can("finance", "watchAll") },
   docs: { title: "Документы", desc: "Счета к оплате и акты на приёмке", href: "#/contracts/invoices", w: 4, see: () => can("docs", "see") || can("contracts", "see") },
   sales: { title: "План продаж", desc: "Договоры и сумма за месяц", href: "#/analytics", w: 4, see: () => can("analytics", "see") || can("contracts", "see") },
   requests: { title: "Запросы в ВС", desc: "Открытые и просроченные", href: "#/requests", w: 4, see: () => can("requests", "see") },
   feed: { title: "Лента событий", desc: "Что произошло в компании", href: "", w: 8, see: () => can("deals", "see") || can("contracts", "see") },
 };
-const PRESETS = {
-  director: { name: "Руководитель", sub: "деньги, сделки, внедрение", order: [["today", 8], ["deals", 4], ["finance", 8], ["projects", 4], ["feed", 8], ["docs", 4], ["sales", 4], ["requests", 4]] },
-  sales: { name: "Продажи", sub: "сделки и касания", order: [["today", 8], ["deals", 4], ["sales", 4], ["docs", 4], ["feed", 4]] },
-  pm: { name: "Внедрение", sub: "работы, задачи, запросы", order: [["today", 8], ["projects", 4], ["requests", 4], ["feed", 8]] },
+const DEF = [["today", 12], ["projects", 6], ["dev", 6]]; // стол нового сотрудника
+const VIEW = () => ({ period: "day", from: today(), to: addDays(today(), 7), urgent: false, src: "all", scope: S.profile.role === "owner" ? "team" : "mine", f: { deals: "today", projects: "today", dev: "today" }, open: {}, fin: "week" });
+const ix = (id) => { const i = DEF.findIndex((x) => x[0] === id); return i < 0 ? 99 : i; };
+const fresh = () => ({ ...VIEW(), lay: Object.keys(W).map((id) => { const o = DEF.find((x) => x[0] === id); return { id, w: o ? o[1] : W[id].w, on: !!o }; }).sort((a, b) => ix(a.id) - ix(b.id)) });
+// сохранённый стол: новые плитки добавить выключенными, неизвестные убрать, ширина 3–12
+const norm = (s) => {
+  const lay = (s.lay || []).filter((l) => l && W[l.id]).map((l) => ({ id: l.id, w: Math.max(3, Math.min(12, Math.round(+l.w) || W[l.id].w)), on: !!l.on }));
+  Object.keys(W).forEach((id) => { if (!lay.some((l) => l.id === id)) lay.push({ id, w: W[id].w, on: false }); });
+  const v = VIEW(), out = { ...v, ...s, lay, f: { ...v.f, ...(s.f || {}) }, open: s.open || {} };
+  delete out.preset; return out;
 };
-const KEY = () => "tr_dash_v1_" + (S.profile && S.profile.person_id);
-const fresh = (p = "director") => ({ preset: p, lay: Object.keys(W).map((id) => { const o = PRESETS[p].order.find((x) => x[0] === id); return { id, w: o ? o[1] : W[id].w, on: !!o }; }).sort((a, b) => idx(p, a.id) - idx(p, b.id)), period: "day", from: today(), to: addDays(today(), 7), urgent: false, src: "all", scope: S.profile.role === "owner" ? "team" : "mine", f: { deals: "today", projects: "today" }, open: {}, fin: "week" });
-const idx = (p, id) => { const i = PRESETS[p].order.findIndex((x) => x[0] === id); return i < 0 ? 99 : i; };
-let ST = null;
-const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY())); if (s && s.lay) { Object.keys(W).forEach((id) => { if (!s.lay.some((l) => l.id === id)) s.lay.push({ id, w: W[id].w, on: false }); }); return s; } } catch (e) {} return fresh(S.profile.role === "owner" ? "director" : "pm"); };
-const save = () => { try { localStorage.setItem(KEY(), JSON.stringify(ST)); } catch (e) {} };
+let ST = null, PID = null, saveT = 0;
+const OLD_KEY = () => "tr_dash_v1_" + (S.profile && S.profile.person_id); // до v24 стол хранился только на устройстве
+const load = () => {
+  const p = (S.profile.prefs || {}).dash;
+  if (p && p.lay) return { st: norm(JSON.parse(JSON.stringify(p))), moved: false };
+  try { const o = JSON.parse(localStorage.getItem(OLD_KEY())); if (o && o.lay) return { st: norm(o), moved: true }; } catch (e) {}
+  return { st: fresh(), moved: false };
+};
+// в базу — не чаще раза в 0,8 с (стол одинаковый на всех устройствах)
+const save = () => {
+  const snap = JSON.parse(JSON.stringify(ST));
+  S.profile.prefs = { ...(S.profile.prefs || {}), dash: snap };
+  clearTimeout(saveT);
+  saveT = setTimeout(async () => { const r = await sb.rpc("set_my_prefs", { p: { dash: snap } }); if (r.error) toast("Стол не сохранён: " + r.error.message, true); }, 800);
+};
 
 const DAYS = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
 const MON = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
@@ -40,7 +59,7 @@ const hhmm = (t) => { const x = new Date(t.due_at); return x.getHours() || x.get
 
 // D0 — уже загруженные данные: смена вида (период, вкладки, ширина виджетов) рисует из них, без новых запросов
 export async function dashboard(main, D0) {
-  ST = ST || load();
+  if (!ST || PID !== S.profile.person_id) { const l = load(); ST = l.st; PID = S.profile.person_id; if (l.moved) save(); }
   if (!D0) await autoAcceptActs();
   const q = (p) => p.then((r) => (r.error ? [] : r.data));
   const [tasks, deals, stages, projects, ops, invs, acts, reqs, cs, cls, dev, cev] = D0 ? D0.all : await Promise.all([
@@ -113,11 +132,13 @@ export async function dashboard(main, D0) {
     const FIL = [["today", "Сегодня", (x) => x._s.today > 0], ["over", "Просрочено", (x) => x._s.over > 0], ["idle", "Без задач", (x) => !x._s.all], ["new", "Новые", (x) => iso(new Date(x.created_at)) >= addDays(t0, -7)]];
     return listWidget("deals", items, FIL, (x) => `<a class="wl-r" href="#/deals/${x.pipeline_id}" data-deal="${x.id}"><i style="background:${esc(stOf(x.stage_id).color || "#999")}"></i><div class="wl-m"><b>${esc(x.title)}</b><span>${esc(stOf(x.stage_id).name || "")}${Number(x.amount) && can("dashboard", "money") ? " · " + rub(x.amount) : ""}</span></div>${badges(x._s)}</a>`);
   };
-  const wProjects = () => {
-    const items = projects.filter((p) => p.kind === "client" && !["done", "archive", "cancelled"].includes(p.status)).map((p) => { const g = gprSummary(p.gpr, p.start_date || t0); return { ...p, _s: tStat("project_id", p.id), g, ready: g.n ? Math.round((g.done / g.n) * 100) : 0, lateEnd: g.late > 0 }; });
+  const wObj = (kind, k, base) => {
+    const items = projects.filter((p) => p.kind === kind && !["done", "archive", "cancelled"].includes(p.status)).map((p) => { const g = gprSummary(p.gpr, p.start_date || t0); return { ...p, _s: tStat("project_id", p.id), g, ready: g.n ? Math.round((g.done / g.n) * 100) : 0, lateEnd: g.late > 0 }; });
     const FIL = [["today", "Сегодня", (x) => x._s.today > 0], ["over", "Просрочено", (x) => x._s.over > 0 || x.lateEnd], ["all", "Все", () => true]];
-    return listWidget("projects", items, FIL, (x) => `<a class="wl-r" href="#/impl/${x.id}"><i style="background:${x.lateEnd ? "var(--bad)" : "var(--accent)"}"></i><div class="wl-m"><b>${esc(x.name)}</b><span>${x.g.n ? `готово ${x.ready}%` : "графика нет"}${x.g.end ? " · до " + d(x.g.end).slice(0, 5) : ""}${x.g.late ? ` · <span style="color:var(--bad)">просрочено работ: ${x.g.late}</span>` : ""}</span></div>${badges(x._s)}</a>`);
+    return listWidget(k, items, FIL, (x) => `<a class="wl-r" href="${base}${x.id}"><i style="background:${x.lateEnd ? "var(--bad)" : "var(--accent)"}"></i><div class="wl-m"><b>${esc(x.name)}</b><span>${x.g.n ? `готово ${x.ready}%` : "графика нет"}${x.g.end ? " · до " + d(x.g.end).slice(0, 5) : ""}${x.g.late ? ` · <span style="color:var(--bad)">просрочено работ: ${x.g.late}</span>` : ""}</span></div>${badges(x._s)}</a>`);
   };
+  const wProjects = () => wObj("client", "projects", "#/impl/");
+  const wDev = () => wObj("dev", "dev", "#/projects/");
   const badges = (s) => `<span class="wl-b">${s.over ? `<em class="over">${s.over}</em>` : ""}${s.today ? `<em class="today">${s.today}</em>` : ""}${!s.all ? `<em class="idle">нет задач</em>` : ""}</span>`;
 
   /* ---------- финансы ---------- */
@@ -161,7 +182,7 @@ export async function dashboard(main, D0) {
     const when = (s) => { const x = new Date(s), dd = iso(x); return dd === t0 ? x.toTimeString().slice(0, 5) : dd === addDays(t0, -1) ? "вчера" : d(dd).slice(0, 5); };
     return ev.length ? `<div class="wfeed">${ev.map((e) => `<a ${e.href ? `href="${e.href}"` : ""}><time>${when(e.at)}</time><span><b>${esc(e.who || "Система")}</b> ${esc(e.text)}${e.where ? ` <em>· ${esc(e.where)}</em>` : ""}</span></a>`).join("")}</div>` : `<div class="w-empty">Событий пока нет</div>`;
   };
-  const R = { today: wToday, deals: wDeals, projects: wProjects, finance: wFinance, docs: wDocs, sales: wSales, requests: wReq, feed: wFeed };
+  const R = { today: wToday, deals: wDeals, projects: wProjects, dev: wDev, finance: wFinance, docs: wDocs, sales: wSales, requests: wReq, feed: wFeed };
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
   /* ---------- раскладка ---------- */
@@ -170,29 +191,38 @@ export async function dashboard(main, D0) {
   const hello = () => { const h = now.getHours(); return (h < 5 ? "Доброй ночи" : h < 12 ? "Доброе утро" : h < 18 ? "Добрый день" : "Добрый вечер") + ", " + esc(String(S.profile.name || "").split(/\s+/)[0]); };
   const myOpen = tasks.filter((t) => t.assignee === me && t.status !== "done"), myLate = myOpen.filter(late), myToday = myOpen.filter((t) => dueD(t) === t0);
   main.innerHTML = `<div class="dash-head"><div><h1>${hello()}</h1><div class="small muted">${cap(DAYS[now.getDay()])}, ${now.getDate()} ${MON[now.getMonth()]} · у вас ${plural(myToday.length, "задача", "задачи", "задач")} на сегодня${myLate.length ? `, <span style="color:var(--bad)">${myLate.length} просрочено</span>` : ""}</div></div>
-      <div class="row">${editing ? `<div class="dash-pre">${Object.entries(PRESETS).map(([k, p]) => `<button data-pre="${k}" title="${esc(p.sub)}" class="${ST.preset === k ? "on" : ""}">${p.name}</button>`).join("")}</div><button class="btn primary" data-edit>Готово</button>` : `<button class="btn" data-edit>⚙ Настроить стол</button>${can("contracts", "create") ? `<a class="btn grad" href="#/contracts/new">+ Договор</a>` : ""}`}</div></div>
-    ${editing ? `<div class="dash-note">Перетаскивайте виджеты за заголовок, ширину меняйте кнопками ◧ ◨, ✕ — убрать. ${shelf.length ? "Убранные — на полке ниже." : ""}</div>` : ""}
-    <div class="dash${editing ? " editing" : ""}">${vis.map((l) => `<section class="w" data-w="${l.id}" style="--span:${l.w}" ${editing ? 'draggable="true"' : ""}>
-        <header><div><h3>${W[l.id].title}</h3>${editing ? `<small>${W[l.id].desc}</small>` : ""}</div>
-          ${editing ? `<div class="w-ed"><button data-wd="${l.id}:-1" title="Уже">◧</button><span>${l.w}/12</span><button data-wd="${l.id}:1" title="Шире">◨</button><button data-hide="${l.id}" title="Убрать">✕</button></div>` : W[l.id].href ? `<a class="w-go" href="${W[l.id].href}" title="Открыть раздел">→</a>` : ""}</header>
-        <div class="w-b">${R[l.id]()}</div></section>`).join("")}</div>
+      <div class="row">${editing ? `<button class="btn primary" data-edit>Готово</button>` : `<button class="btn" data-edit>⚙ Настроить стол</button>${can("contracts", "create") ? `<a class="btn grad" href="#/contracts/new">+ Договор</a>` : ""}`}</div></div>
+    <div class="dash${editing ? " editing" : ""}">${vis.map((l) => `<section class="w" data-w="${l.id}" style="--span:${l.w}">
+        <header>${editing ? `<span class="w-h" aria-hidden="true">⋮⋮</span>` : ""}<h3 class="grow">${W[l.id].title}</h3>
+          ${editing ? `<div class="w-ed"><span data-wspan>${l.w}/12</span><button data-hide="${l.id}" title="Убрать со стола" aria-label="Убрать «${W[l.id].title}» со стола">✕</button></div>` : W[l.id].href ? `<a class="w-go" href="${W[l.id].href}" title="Открыть раздел">→</a>` : ""}</header>
+        <div class="w-b">${R[l.id]()}</div>${editing ? `<span class="w-rz" data-rz data-nodrag title="Ширина плитки" aria-hidden="true"></span>` : ""}</section>`).join("")}</div>
+    ${!vis.length && !editing ? `<div class="note">Стол пуст. Плитки добавляются в «⚙ Настроить стол».</div>` : ""}
     ${editing && shelf.length ? `<div class="dash-shelf"><div class="sec-t">Добавить на стол</div><div class="row">${shelf.map((l) => `<button class="dash-add" data-show="${l.id}"><b>+ ${W[l.id].title}</b><span>${W[l.id].desc}</span></button>`).join("")}</div></div>` : ""}`;
 
   /* ---------- события ---------- */
   const set = (fn) => { fn(); save(); redraw(); };
   $$("[data-edit]", main).forEach((b) => (b.onclick = () => { main.dataset.edit = editing ? "" : "1"; redraw(); }));
-  $$("[data-pre]", main).forEach((b) => (b.onclick = () => set(() => { const k = b.dataset.pre, keep = { ...ST }; ST = { ...fresh(k), scope: keep.scope, f: keep.f }; })));
-  $$("[data-wd]", main).forEach((b) => (b.onclick = () => set(() => { const [id, dv] = b.dataset.wd.split(":"), l = ST.lay.find((x) => x.id === id), steps = [4, 6, 8, 12], i = steps.indexOf(l.w); l.w = steps[Math.max(0, Math.min(3, (i < 0 ? 0 : i) + +dv))]; })));
   $$("[data-hide]", main).forEach((b) => (b.onclick = () => set(() => (ST.lay.find((x) => x.id === b.dataset.hide).on = false))));
   $$("[data-show]", main).forEach((b) => (b.onclick = () => set(() => { const l = ST.lay.find((x) => x.id === b.dataset.show); l.on = true; ST.lay = [...ST.lay.filter((x) => x !== l), l]; })));
   if (editing) {
-    $$("[data-w]", main).forEach((el) => {
-      el.ondragstart = (e) => { e.dataTransfer.setData("text/plain", el.dataset.w); el.classList.add("drag"); };
-      el.ondragend = () => el.classList.remove("drag");
-      el.ondragover = (e) => { e.preventDefault(); el.classList.add("over"); };
-      el.ondragleave = () => el.classList.remove("over");
-      el.ondrop = (e) => { e.preventDefault(); const from = e.dataTransfer.getData("text/plain"), to = el.dataset.w; if (from === to) return; set(() => { const a = ST.lay.findIndex((x) => x.id === from), item = ST.lay.splice(a, 1)[0], b = ST.lay.findIndex((x) => x.id === to); ST.lay.splice(b, 0, item); }); };
-    });
+    // порядок: перетащить плитку (мышью или долгим нажатием); ширина: тянуть правый край — от 3 до 12 долей
+    dnd($(".dash", main), { item: ".w", zone: ".dash", sort: true, grid: true, ignore: "button,a,input,select,textarea,label,[data-nodrag]",
+      onDrop: (el, zone, before) => set(() => {
+        const item = ST.lay.splice(ST.lay.findIndex((x) => x.id === el.dataset.w), 1)[0];
+        const b = before ? ST.lay.findIndex((x) => x.id === before.dataset.w) : -1;
+        ST.lay.splice(b < 0 ? ST.lay.length : b, 0, item);
+      }) });
+    $$("[data-rz]", main).forEach((h) => (h.onpointerdown = (e) => {
+      if (e.button > 0) return;
+      e.preventDefault(); e.stopPropagation();
+      const el = h.closest(".w"), grid = el.parentElement, gap = parseFloat(getComputedStyle(grid).columnGap) || 16;
+      const colW = (grid.clientWidth - gap * 11) / 12, left = el.getBoundingClientRect().left, l = ST.lay.find((x) => x.id === el.dataset.w), lab = $("[data-wspan]", el);
+      try { h.setPointerCapture(e.pointerId); } catch (er) {}
+      document.body.classList.add("dash-rz");
+      const mv = (ev) => { const w = Math.max(3, Math.min(12, Math.round((ev.clientX - left + gap) / (colW + gap)))); if (w !== l.w) { l.w = w; el.style.setProperty("--span", w); if (lab) lab.textContent = w + "/12"; } };
+      const up = () => { h.removeEventListener("pointermove", mv); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up); document.body.classList.remove("dash-rz"); save(); };
+      h.addEventListener("pointermove", mv); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+    }));
     return;
   }
   $$("[data-per]", main).forEach((b) => (b.onclick = () => set(() => (ST.period = b.dataset.per))));
