@@ -1,6 +1,6 @@
 // Мелкие помощники интерфейса.
-import { fmtMoney } from "./words.js?v=21";
-import { dmy } from "./calendar.js?v=21";
+import { fmtMoney } from "./words.js?v=22";
+import { dmy } from "./calendar.js?v=22";
 
 export const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const rub = (n) => fmtMoney(n).replace(/,00$/, "") + " ₽";
@@ -113,3 +113,44 @@ export function loadScript(src) {
 }
 export async function needPdf() { if (!window.pdfMake) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js"); if (!window.pdfMake.vfs) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/vfs_fonts.min.js"); }
 export async function needDocx() { if (!window.docx) await loadScript("https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"); }
+
+/** Склонение: plural(5, ["день", "дня", "дней"]) → «дней». */
+export const plural = (n, f) => { n = Math.abs(n) % 100; const n1 = n % 10; if (n > 10 && n < 20) return f[2]; if (n1 > 1 && n1 < 5) return f[1]; if (n1 === 1) return f[0]; return f[2]; };
+
+/**
+ * Раскрывающийся список с галочками (выбор нескольких).
+ * msel(host, { label, opts: [[value, label]], sel: [values], def: [values], onChange(sel), text(sel, names) })
+ * Возвращает { get(), set(sel), setOpts(opts) }.
+ */
+export function msel(host, o) {
+  let sel = [...(o.sel || [])], opts = o.opts || [], pop = null;
+  host.classList.add("ms");
+  host.innerHTML = `<button type="button" class="ms-b" aria-haspopup="listbox" aria-expanded="false"><span></span><i aria-hidden="true">▾</i></button>`;
+  const b = host.firstElementChild, span = b.firstElementChild;
+  const same = (a, c) => a.length === c.length && a.every((v) => c.includes(v));
+  const paint = () => {
+    const names = opts.filter(([v]) => sel.includes(v)).map(([, l]) => l);
+    span.textContent = o.text ? o.text(sel, names) : !names.length ? o.label : names.length === 1 ? `${o.label}: ${names[0]}` : `${o.label} · ${names.length}`;
+    b.classList.toggle("on", !o.text && !same(sel, o.def || []));
+  };
+  const close = () => { if (!pop) return; pop.remove(); pop = null; b.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", out, true); document.removeEventListener("keydown", key, true); };
+  const out = (e) => { if (!host.contains(e.target)) close(); };
+  const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); b.focus(); } };
+  const emit = () => { paint(); if (o.onChange) o.onChange([...sel]); };
+  b.onclick = () => {
+    if (pop) return close();
+    pop = document.createElement("div"); pop.className = "ms-pop"; pop.setAttribute("role", "listbox"); pop.setAttribute("aria-multiselectable", "true");
+    pop.innerHTML = (opts.length ? opts.map(([v, l]) => `<label class="ms-o"><input type="checkbox" value="${esc(v)}"${sel.includes(v) ? " checked" : ""}><span>${esc(l)}</span></label>`).join("") : `<div class="ms-none">Нет вариантов</div>`)
+      + (opts.length > 1 ? `<div class="ms-f"><button type="button" data-all>Все</button><button type="button" data-none>Сбросить</button></div>` : "");
+    host.appendChild(pop); b.setAttribute("aria-expanded", "true");
+    const r = pop.getBoundingClientRect(); if (r.right > innerWidth - 8) { pop.style.left = "auto"; pop.style.right = "0"; }
+    pop.onchange = () => { sel = [...pop.querySelectorAll("input:checked")].map((i) => i.value); emit(); };
+    pop.onclick = (e) => {
+      const all = e.target.closest("[data-all]"), none = e.target.closest("[data-none]"); if (!all && !none) return;
+      sel = all ? opts.map(([v]) => v) : []; pop.querySelectorAll("input").forEach((i) => (i.checked = !!all)); emit();
+    };
+    setTimeout(() => { document.addEventListener("pointerdown", out, true); document.addEventListener("keydown", key, true); });
+  };
+  paint();
+  return { get: () => [...sel], set: (s) => { sel = [...s]; paint(); }, setOpts: (x) => { opts = x; paint(); } };
+}

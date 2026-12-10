@@ -2,15 +2,15 @@
 // Кнопка «Фильтр»: ответственные, период сроков, «Сегодня», «Просрочено», объект; «Запомнить» — у каждого своё (profiles.prefs).
 // Рядом — «Все / Внедрение / Проекты». Та же доска — внутри объекта (вкладка «Задачи»).
 // Плитки перетаскиваются мышью и пальцем (долгое нажатие). Что можно — решает база (task_can), экран лишь прячет кнопки.
-import { sb, S, check } from "./db.js?v=21";
-import { esc, d, $, $$, toast, modal, field, formData } from "./ui.js?v=21";
-import { today, iso, addDays } from "./calendar.js?v=21";
-import { isOwnerP, can } from "./access.js?v=21";
-import { delRec } from "./del.js?v=21";
-import { ava, personOf, firstName } from "./people.js?v=21";
-import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=21";
-import { putFile, openFile, kb } from "./files.js?v=21";
-import { dnd, justDragged } from "./drag.js?v=21";
+import { sb, S, check } from "./db.js?v=22";
+import { esc, d, $, $$, toast, modal, field, formData } from "./ui.js?v=22";
+import { today, iso, addDays } from "./calendar.js?v=22";
+import { isOwnerP, can } from "./access.js?v=22";
+import { delRec } from "./del.js?v=22";
+import { ava, personOf, firstName } from "./people.js?v=22";
+import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=22";
+import { putFile, openFile, kb } from "./files.js?v=22";
+import { dnd, justDragged } from "./drag.js?v=22";
 
 export const COLS = [
   ["q1", "Срочно Важно", { urgent: true, important: true }],
@@ -105,7 +105,7 @@ export async function taskBoard(root, opts = {}) {
         <div class="tt-f">${dl.text ? `<span class="tt-d ${dl.cls}">${esc(dl.text)}</span>` : ""}${s ? `<span class="tt-s k-${s.kind}" title="${esc(tip)}">${esc(s.name)}</span>` : ""}<span class="grow"></span>${t.assignee ? ava(t.assignee) : ""}</div></div></div>`;
   };
 
-  const objOpts = () => (meta ? meta.objects : []).filter((p) => p.status !== "done" || p.id === st.F.obj).filter((p) => st.scope === "all" || (st.scope === "impl" ? p.kind === "client" : p.kind === "dev"));
+  const objOpts = () => (meta ? meta.objects : []).filter((p) => !["done", "archive", "cancelled"].includes(p.status) || p.id === st.F.obj).filter((p) => st.scope === "all" || (st.scope === "impl" ? p.kind === "client" : p.kind === "dev"));
   const canCreate = () => (embedded ? !!myPerms(opts.projectId, members()).tasks_create : isOwnerP() || can("tasks", "create") || (meta && meta.objects.some((p) => p.status !== "done" && myPerms(p.id, members()).tasks_create)));
 
   const draw = () => {

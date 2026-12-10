@@ -1,10 +1,10 @@
 // Прайс (выбор услуг кликом) и коммерческие предложения (фирменный PDF + ссылка).
-import { sb, S, check, isOwner, loadRefs, uploadFile } from "./db.js?v=21";
-import { esc, rub, d, $, $$, toast, modal, field, formData, busy, needPdf } from "./ui.js?v=21";
-import { today, addDays, dateText } from "./calendar.js?v=21";
-import { moneyWords } from "./words.js?v=21";
-import { SCHEME_LABEL } from "./docs.js?v=21";
-import { delBtn, delRec } from "./del.js?v=21";
+import { sb, S, check, isOwner, loadRefs, uploadFile } from "./db.js?v=22";
+import { esc, rub, d, $, $$, toast, modal, field, formData, busy, needPdf } from "./ui.js?v=22";
+import { today, addDays, dateText } from "./calendar.js?v=22";
+import { moneyWords } from "./words.js?v=22";
+import { SCHEME_LABEL } from "./docs.js?v=22";
+import { delBtn, delRec } from "./del.js?v=22";
 
 const SEL_KEY = "tr_sel";
 export const getSel = () => { try { return JSON.parse(sessionStorage.getItem(SEL_KEY) || "null"); } catch (e) { return null; } };
@@ -26,7 +26,7 @@ export async function priceList(main, editFns) {
         <div class="card"><div class="sec-t">Пакеты</div><div class="pick">${S.packages.filter((p) => p.active).map((p) => `<button data-pk="${p.id}" aria-pressed="${sel.package_id === p.id}"><div class="row between"><b>${esc(p.name)}</b>${isOwner() ? `<span class="small" data-epk="${p.id}" title="Изменить">✎</span>` : ""}</div><span class="price">${rub(p.price)}</span><span class="small muted">${esc(p.term_text || `${p.months_work} мес. работ`)}${Number(p.months_support) ? ` + ${p.months_support} мес. сопровождения` : ""}</span></button>`).join("")}</div></div>
         ${cats().map((c) => `<div class="card"><div class="sec-t">${esc(c)}</div><div class="stack" style="gap:6px">${S.services.filter((s) => s.active && (s.category || "Прочее") === c).map((s) => `<div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)">
           <button class="chip" data-sv="${s.id}" aria-pressed="${sel.ids.includes(s.id)}" style="flex:none">${sel.ids.includes(s.id) ? "✓" : "+"}</button>
-          <div class="grow" style="min-width:0"><b>${esc(s.name)}</b> <span class="small muted">· ${s.days} р.д.${Number(s.price) ? " · " + rub(s.price) : ""}</span><div class="small muted">${esc(s.description)}</div><div class="small">Результат: ${esc(s.result_criteria)}</div></div>
+          <div class="grow" style="min-width:0"><b>${esc(s.name)}</b> <span class="small muted">· ${s.days} р.д.${Number(s.price) ? " · " + rub(s.price) : ""}</span><div class="small muted">${esc(s.description)}</div>${s.result_criteria ? `<div class="small">Результат: ${esc(s.result_criteria)}</div>` : ""}${s.needs ? `<div class="small muted">Нужно от клиента: ${esc(s.needs)}</div>` : ""}</div>
           ${isOwner() ? `<button class="btn sm ghost" data-esv="${s.id}" title="Изменить">✎</button>` : ""}</div>`).join("")}</div></div>`).join("")}
         ${S.services.some((s) => !s.active) ? `<details class="card"><summary class="small">Архив услуг (${S.services.filter((s) => !s.active).length})</summary>${S.services.filter((s) => !s.active).map((s) => `<div class="row between small" style="padding:4px 0"><span>${esc(s.name)}</span>${isOwner() ? `<button class="btn sm ghost" data-esv="${s.id}">✎</button>` : ""}</div>`).join("")}</details>` : ""}
       </div>
@@ -159,7 +159,7 @@ export async function offerPdf(o, pk, valid) {
     o.intro ? { text: o.intro, color: C.ink, fontSize: 11, margin: [0, 0, 0, 14] } : { text: "" },
     { table: { widths: ["*", "*"], body: [[{ stack: [{ text: "СТОИМОСТЬ", color: C.muted, fontSize: 8, characterSpacing: 2 }, { text: rub(price), bold: true, fontSize: 26, color: C.orange, margin: [0, 4, 0, 0] }], fillColor: C.card, margin: [12, 12, 12, 12] }, { stack: [{ text: "СРОКИ", color: C.muted, fontSize: 8, characterSpacing: 2 }, { text: months, bold: true, fontSize: 13, color: C.ink, margin: [0, 8, 0, 0] }], fillColor: C.card, margin: [12, 12, 12, 12] }]] }, layout: { hLineWidth: () => 0, vLineWidth: () => 6, vLineColor: () => C.bg }, margin: [0, 0, 0, 22] },
     ...H("Что входит", "Состав работ"),
-    ...o.services.map((s, i) => ({ table: { widths: [22, "*"], body: [[{ text: String(i + 1).padStart(2, "0"), color: C.orange, bold: true, fontSize: 10 }, { stack: [{ text: s.name, bold: true, color: C.ink, fontSize: 11 }, s.description ? { text: s.description, color: C.muted, fontSize: 9.5, margin: [0, 2, 0, 0] } : { text: "" }, { text: [{ text: "Результат: ", color: C.orange }, { text: s.result || "", color: C.ink }], fontSize: 9.5, margin: [0, 3, 0, 0] }] }]] }, layout: { hLineWidth: (i) => (i === 1 ? 0.5 : 0), vLineWidth: () => 0, hLineColor: () => C.line, paddingTop: () => 7, paddingBottom: () => 7 }, unbreakable: true })),
+    ...o.services.map((s, i) => ({ table: { widths: [22, "*"], body: [[{ text: String(i + 1).padStart(2, "0"), color: C.orange, bold: true, fontSize: 10 }, { stack: [{ text: s.name, bold: true, color: C.ink, fontSize: 11 }, s.description ? { text: s.description, color: C.muted, fontSize: 9.5, margin: [0, 2, 0, 0] } : { text: "" }, s.result ? { text: [{ text: "Результат: ", color: C.orange }, { text: s.result, color: C.ink }], fontSize: 9.5, margin: [0, 3, 0, 0] } : { text: "" }] }]] }, layout: { hLineWidth: (i) => (i === 1 ? 0.5 : 0), vLineWidth: () => 0, hLineColor: () => C.line, paddingTop: () => 7, paddingBottom: () => 7 }, unbreakable: true })),
     { text: "", pageBreak: "before" },
     ...H("Как проходит внедрение", "Старт — результат"),
     { columns: steps.map(([n, t, s], i) => ({ stack: [{ text: n, bold: true, fontSize: 26, color: GRAD[i * 2] }, { text: t.toUpperCase(), bold: true, color: C.ink, fontSize: 10, margin: [0, 6, 0, 4] }, { text: s, color: C.muted, fontSize: 9 }] })), columnGap: 12, margin: [0, 0, 0, 26] },

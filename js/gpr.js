@@ -4,10 +4,12 @@
 // Шкала — рабочие дни от даты начала проекта (выходные и праздники пропускаются).
 // v20: режим «только просмотр» (readOnly), вид «Работы / Этапы», отметка «выполнено», просроченные работы красным,
 // дата начала в шапке (onStart), суммы — только тем, кому видны финансы (money).
-import { esc, rub, d, toast, confirmBox } from "./ui.js?v=21";
-import { today, nextWorkday, isWorkday } from "./calendar.js?v=21";
+// v22: настройки вида под одной кнопкой (этапы/все работы, недели/дни, столбцы, связать/отвязать все), выбор нескольких
+// строк и действия над ними, полосы без подписей, подсказки работ из прайса при вводе названия (opts.services).
+import { esc, rub, d, toast, confirmBox } from "./ui.js?v=22";
+import { today, nextWorkday, isWorkday } from "./calendar.js?v=22";
 
-const ROW_H = 38, LEFT_W = 600, HEAD_H = 46, PX = { day: 28, week: 9 };
+const ROW_H = 38, HEAD_H = 46, PX = { day: 28, week: 9 };
 const nid = () => "r" + Math.random().toString(36).slice(2, 9);
 const REL0 = () => ({ type: "after", days: 0, day: 1, dep: null });
 export const mkW = (title, dur, o = {}) => ({ id: nid(), title, dur, rel: o.rel || REL0(), amount: o.amount || { mode: "none", value: 0 }, done: false });
@@ -106,17 +108,20 @@ export function gprEditor(root, opts) {
   const T = opts.gpr && opts.gpr.stages ? opts.gpr : { stages: [] };
   T.stages.forEach((s) => { s.works = s.works || []; });
   const RO = !!opts.readOnly, MONEY = opts.money !== false, narrow = window.innerWidth < 700;
-  // ширина левой части: на телефоне — только галочка и название (ответственный — в подписи полосы)
-  const LW = RO ? (narrow ? 200 : MONEY ? 470 : 360) : narrow ? 230 : LEFT_W;
-  const pv = (() => { try { return localStorage.getItem("tr_gprview") || "works"; } catch (e) { return "works"; } })();
-  const ui = { scale: T.scale || (narrow ? "week" : "day"), sel: null, view: pv === "stages" ? "stages" : "works" };
+  const lsGet = (k, def) => { try { return localStorage.getItem(k) || def; } catch (e) { return def; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  // вид у каждого свой (на этом устройстве); по умолчанию — этапы и недели
+  const ui = { scale: lsGet("tr_gprscale", "week") === "day" ? "day" : "week", view: lsGet("tr_gprview2", "stages") === "works" ? "works" : "stages", sel: null, picking: false, pick: new Set(), last: null,
+    cols: (() => { try { return { who: true, amt: true, ...JSON.parse(lsGet("tr_gprcols", "{}")) }; } catch (e) { return { who: true, amt: true }; } })() };
+  // ширина левой части: галочка, название и видимые столбцы; на телефоне — только галочка и название
+  let LW = 0;
+  const calcLW = () => (narrow ? (RO ? 200 : 230) : 14 + 30 + (RO ? 210 : 250) + (ui.cols.who ? 112 : 0) + (MONEY && ui.cols.amt ? 150 : 0) + (RO ? 0 : 52));
   const totalSum = MONEY ? Number(opts.total) || 0 : 0;
   const people = opts.people || [];
   const short = (n) => { const a = String(n || "").trim().split(/\s+/); return a.length > 1 ? `${a[0]} ${a[1][0]}.` : a[0]; };
   const nameOf = (id) => { const p = people.find((x) => x.id === id); return p ? short(p.name) : ""; };
-  const firstOf = (id) => { const p = people.find((x) => x.id === id); if (!p) return ""; const a = String(p.name || "").trim().split(/\s+/); return a.length > 1 ? a[1] : a[0]; };
   let saveT = null;
-  const save = () => { if (RO) return; clearTimeout(saveT); saveT = setTimeout(() => { saveT = null; opts.onSave(JSON.parse(JSON.stringify({ ...T, scale: ui.scale }))); }, 500); };
+  const save = () => { if (RO) return; clearTimeout(saveT); saveT = setTimeout(() => { saveT = null; opts.onSave(JSON.parse(JSON.stringify(T))); }, 500); };
 
   const flatRows = () => { const out = []; T.stages.forEach((s, si) => { out.push({ kind: "stage", ref: s, stage: s, si }); s.works.forEach((w, wi) => out.push({ kind: "work", ref: w, stage: s, si, wi })); }); return out; };
   const findRow = (id) => flatRows().find((r) => r.ref.id === id) || null;
@@ -137,45 +142,76 @@ export function gprEditor(root, opts) {
     return `${REL_TEXT[x.rel.type]} ${pl}`;
   };
 
-  root.innerHTML = `<div class="gp-top"><div class="gp-stats" data-stats></div>
-      <div class="row gp-tools" style="gap:6px">${RO ? `<span class="small muted">Начало: <b>${d(opts.start)}</b></span>` : `<label class="gp-start small">Начало <input type="date" data-start value="${esc(opts.start || "")}" aria-label="Дата начала работ"></label>`}
-      <div class="seg sm" data-view role="group" aria-label="Что показывать"><button data-v="works" data-pt="1">Работы</button><button data-v="stages" data-pt="1">Этапы</button></div>
-      <div class="seg sm" data-scale role="group" aria-label="Шкала"><button data-s="day" data-pt="1">Дни</button><button data-s="week" data-pt="1">Недели</button></div>
-      ${RO ? "" : `<button class="btn sm" data-addstage>+ Этап</button><button class="btn sm" data-unlinkall data-pt="1" title="Каждая строка остаётся на своём дне, но больше не двигается за предшественником">⛓ Отвязать все</button><button class="btn sm" data-linkall data-pt="1" title="Свободные строки привязываются к предшественнику по текущему положению, полосы не двигаются">🔗 Связать все</button>${opts.extraButtons || ""}`}</div></div>
+  root.innerHTML = `<div class="gp-top"><div class="gp-tools"><button class="btn sm" data-cfg aria-haspopup="true" aria-expanded="false">⚙ Настройки</button>${RO ? "" : `<button class="btn sm" data-pickmode aria-pressed="false" title="Выбрать несколько работ и изменить их разом">☑ Выбрать</button>`}</div>
+      <div class="gp-cfg" data-cfgp hidden></div></div>
+    <div class="gp-bulk" data-bulk hidden></div>
     <div class="gp-wrap${RO ? " gp-ro" : ""}${MONEY ? "" : " gp-nomoney"}${narrow ? " gp-narrow" : ""}" data-gw><div class="gp-body" data-gb></div></div>
-    ${RO ? "" : `<div class="small muted gp-help">Полосу тащите мышкой — сдвиг; правый край — срок; кружок справа — связать с другой строкой; правый клик — привязка и ответственный на весь этап. Строки слева перетаскиваются, «+ работа / + этап» — на границе строк. Галочка слева — работа выполнена.</div>`}
     <div class="gp-menu" data-menu hidden></div>`;
-  const gw = root.querySelector("[data-gw]"), body = root.querySelector("[data-gb]"), menu = root.querySelector("[data-menu]");
+  const gw = root.querySelector("[data-gw]"), body = root.querySelector("[data-gb]"), menu = root.querySelector("[data-menu]"), cfgP = root.querySelector("[data-cfgp]"), bulk = root.querySelector("[data-bulk]");
 
-  function render() { renderStats(); renderGrid(); save(); }
-  function renderStats() {
-    const r = resolve(T), dates = workDates(opts.start, Math.max(1, r.total));
-    let sumRub = 0, sumPct = 0, any = false;
-    T.stages.forEach((s) => { const a = stageAmount(s, totalSum); sumRub += a.rub; sumPct += a.pct; any = any || a.has; });
-    const rows = flatRows(), leaf = rows.filter((x) => x.kind === "work" || !x.ref.works.length), noWho = leaf.filter((x) => !x.ref.who).length;
-    const sm = gprSummary(T, opts.start);
-    let pc = "", pt = "—", ps = "суммы не заданы";
-    if (any) { if (!totalSum) { pt = rub(sumRub); ps = "сумма по строкам"; } else if (Math.abs(sumPct - 100) < 0.05) { pc = "ok"; pt = "100 % ✓"; ps = "суммы по этапам сходятся с договором"; } else { pc = "warn"; pt = fmtP(sumPct); ps = sumPct < 100 ? `не хватает ${fmtP(100 - sumPct)}` : `перебор ${fmtP(sumPct - 100)}`; } }
-    root.querySelector("[data-stats]").innerHTML = `<div><b>${daysText(r.total)}</b><span>${r.total ? d(dates[0]) + " — " + d(dates[r.total - 1]) : "срок"}</span></div>
-      <div class="${sm.n && sm.done === sm.n ? "ok" : ""}"><b>${sm.done} / ${sm.n}</b><span>работ выполнено</span></div>
-      ${sm.late ? `<div class="bad"><b>${sm.late}</b><span>просрочено</span></div>` : ""}
-      ${MONEY && (totalSum || any) ? `<div class="${pc}"><b>${pt}</b><span>${ps}</span></div>` : ""}
-      ${RO ? "" : `<div class="${leaf.length && !noWho ? "ok" : noWho ? "warn" : ""}"><b>${leaf.length - noWho} / ${leaf.length}</b><span>${noWho ? "работ с ответственным" : "у всех есть ответственный"}</span></div>`}`;
-    root.querySelectorAll("[data-scale] button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.s === ui.scale));
-    root.querySelectorAll("[data-view] button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === ui.view));
+  function render() { renderGrid(); save(); }
+  /* --- настройки вида (одна кнопка) --- */
+  function cfgHtml() {
+    const seg = (key, items, cur) => `<div class="seg sm" role="group">${items.map(([v, l]) => `<button type="button" data-${key}="${v}" aria-pressed="${cur === v}">${l}</button>`).join("")}</div>`;
+    return `<div class="gp-cfg-r"><span>Показывать</span>${seg("v", [["stages", "Этапы"], ["works", "Все работы"]], ui.view)}</div>
+      <div class="gp-cfg-r"><span>Шкала</span>${seg("s", [["week", "Недели"], ["day", "Дни"]], ui.scale)}</div>
+      ${RO ? `<div class="gp-cfg-r"><span>Начало работ</span><b>${d(opts.start)}</b></div>` : `<label class="gp-cfg-r"><span>Начало работ</span><input type="date" data-start value="${esc(opts.start || "")}"></label>`}
+      ${narrow ? "" : `<div class="gp-cfg-r"><span>Столбцы</span><div class="gp-cfg-c"><label class="chk"><input type="checkbox" data-col="who"${ui.cols.who ? " checked" : ""}> Ответственный</label>${MONEY ? `<label class="chk"><input type="checkbox" data-col="amt"${ui.cols.amt ? " checked" : ""}> Сумма</label>` : ""}</div></div>`}
+      ${RO ? "" : `<div class="sep"></div><button type="button" class="gp-cfg-b" data-linkall>🔗 Связать все сроки</button><button type="button" class="gp-cfg-b" data-unlinkall>⛓ Отвязать все сроки</button>${(opts.actions || []).map((a, i) => `<button type="button" class="gp-cfg-b" data-act2="${i}">${esc(a.label)}</button>`).join("")}
+        <div class="sep"></div><p class="small muted gp-cfg-h">Полосу тащите мышкой — сдвиг, правый край — срок, кружок справа — связь с другой строкой, правый клик — привязка и ответственный на весь этап. Строки слева перетаскиваются, «+ работа / + этап» — на границе строк. Несколько строк — кнопка «Выбрать» или щелчок с Ctrl.</p>`}`;
+  }
+  const openCfg = (on) => { cfgP.hidden = !on; if (on) cfgP.innerHTML = cfgHtml(); else cfgP.innerHTML = ""; const b = root.querySelector("[data-cfg]"); if (b) b.setAttribute("aria-expanded", String(on)); };
+  const syncCfg = () => { cfgP.querySelectorAll("[data-v]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === ui.view)); cfgP.querySelectorAll("[data-s]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.s === ui.scale)); };
+  /* --- выбор нескольких строк и действия над ними --- */
+  const visRows = () => (ui.view === "stages" ? flatRows().filter((r) => r.kind === "stage") : flatRows());
+  const pickedRows = () => flatRows().filter((r) => ui.pick.has(r.ref.id));
+  const pickedLeaves = () => leaves(T).map((l) => l.x).filter((x) => ui.pick.has(x.id));
+  function togglePick(id, range) {
+    const vis = visRows().map((r) => r.ref.id), on = range || !ui.pick.has(id);
+    const i0 = vis.indexOf(ui.last), i1 = vis.indexOf(id);
+    const ids = range && i0 >= 0 && i1 >= 0 ? vis.slice(Math.min(i0, i1), Math.max(i0, i1) + 1) : [id];
+    ids.forEach((k) => {
+      const r = findRow(k); if (!r) return;
+      [k, ...(r.kind === "stage" ? r.ref.works.map((w) => w.id) : [])].forEach((q) => (on ? ui.pick.add(q) : ui.pick.delete(q)));
+      if (!on && r.kind === "work") ui.pick.delete(r.stage.id);
+    });
+    ui.last = id; ui.picking = true; renderGrid(); renderBulk();
+  }
+  function renderBulk() {
+    const pm = root.querySelector("[data-pickmode]"); if (pm) pm.setAttribute("aria-pressed", String(ui.picking));
+    gw.classList.toggle("gp-picking", ui.picking);
+    if (!ui.picking) { bulk.hidden = true; bulk.innerHTML = ""; return; }
+    const n = pickedLeaves().length, dis = n ? "" : " disabled";
+    bulk.hidden = false;
+    bulk.innerHTML = `<b>Выбрано работ: ${n}</b><button class="btn sm" data-bk="done"${dis}>✓ Выполнено</button><button class="btn sm" data-bk="undone"${dis}>Не выполнено</button><button class="btn sm" data-bk="link"${dis}>🔗 Связать</button><button class="btn sm" data-bk="unlink"${dis}>⛓ Отвязать</button>${people.length ? `<select data-bkwho aria-label="Ответственный для выбранных"${dis}><option value="">Ответственный…</option>${people.map((p) => `<option value="${p.id}">${esc(short(p.name))}</option>`).join("")}<option value="-">— убрать —</option></select>` : ""}<span class="grow"></span><button class="btn sm ghost" data-bk="all">Выбрать все</button>${n ? `<button class="btn sm ghost" data-bk="none">Снять выбор</button>` : ""}<button class="btn sm" data-bk="exit">Готово</button>`;
+  }
+  function bulkAct(a) {
+    if (a === "enter") { ui.picking = true; renderGrid(); return renderBulk(); }
+    if (a === "exit") { ui.picking = false; ui.pick.clear(); ui.last = null; renderGrid(); return renderBulk(); }
+    if (a === "all") { flatRows().forEach((r) => ui.pick.add(r.ref.id)); renderGrid(); return renderBulk(); }
+    if (a === "none") { ui.pick.clear(); renderGrid(); return renderBulk(); }
+    if (a === "done" || a === "undone") {
+      const on = a === "done"; let k = 0;
+      pickedLeaves().forEach((x) => { if (!!x.done === on) return; x.done = on; k++; if (opts.onDone) opts.onDone(x, on); });
+      syncStageDone(T); render(); renderBulk();
+      return toast(k ? `${on ? "Отмечено выполненными" : "Снята отметка"}: ${k} ${plural(k, ["работа", "работы", "работ"])}` : "Ничего не изменилось");
+    }
+    if (a === "link") { linkAll(pickedRows()); return renderBulk(); }
+    if (a === "unlink") { unlinkAll(pickedRows()); return renderBulk(); }
   }
 
   function renderGrid() {
     const sl = gw.scrollLeft, st = gw.scrollTop;
+    LW = calcLW(); gw.classList.toggle("gp-nowho", !ui.cols.who); gw.classList.toggle("gp-noamt", !ui.cols.amt);
     const { res, warn, total } = resolve(T);
     const pd = PX[ui.scale], days = Math.max(20, Math.ceil((total + 10) / 5) * 5), dates = workDates(opts.start, days);
     body.style.cssText = `--rh:${ROW_H}px;--lw:${LW}px;--gw:${days * pd}px;--pd:${pd}px`;
-    const rows = ui.view === "stages" ? flatRows().filter((r) => r.kind === "stage") : flatRows();
+    const rows = visRows();
     const td = today(), endOf = (r) => dates[Math.max(r.start, r.end - 1)] || dates[dates.length - 1];
     // шкала: группы по календарным неделям
-    let wk = "", dy = "", g = null;
+    let wk = "", dy = "", g = null, wl = "";
     const wkKey = (s) => { const x = new Date(s); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toDateString(); };
-    dates.forEach((s, i) => { const k = wkKey(s); if (!g || g.k !== k) { if (g) wk += `<div class="wk" style="width:${g.n * pd}px">${g.n * pd >= 34 ? d(g.s).slice(0, 5) : ""}</div>`; g = { k, s, n: 0 }; } g.n++; if (ui.scale === "day") dy += `<div class="dy${s === today() ? " now" : ""}" title="${d(s)}">${+s.slice(8)}</div>`; });
+    dates.forEach((s, i) => { const k = wkKey(s); if (!g || g.k !== k) { if (g) wl += `<div class="wkl" style="left:${LW + i * pd}px"></div>`; if (g) wk += `<div class="wk" style="width:${g.n * pd}px">${g.n * pd >= 34 ? d(g.s).slice(0, 5) : ""}</div>`; g = { k, s, n: 0 }; } g.n++; if (ui.scale === "day") dy += `<div class="dy${s === today() ? " now" : ""}" title="${d(s)}">${+s.slice(8)}</div>`; });
     if (g) wk += `<div class="wk" style="width:${g.n * pd}px">${g.n * pd >= 34 ? d(g.s).slice(0, 5) : ""}</div>`;
     let h = `<div class="gr ghead"><div class="gl"><div class="c ck"></div><div class="c title">${ui.view === "stages" ? "Этапы" : "Этапы и работы"}</div><div class="c who">${RO ? "Кто" : "Ответственный"}</div>${MONEY ? `<div class="c amt">Сумма</div>` : ""}${RO ? "" : `<div class="c lnk"></div><div class="c del"></div>`}</div><div class="grt"><div class="weeks">${wk}</div><div class="days">${dy}</div></div></div>`;
     const trange = (r) => (r.dur ? `${d(dates[r.start] || "").slice(0, 5)}–${d(dates[r.end - 1] || "").slice(0, 5)}` : "");
@@ -196,24 +232,22 @@ export function gprEditor(root, opts) {
       const canLink = isS ? row.si > 0 || !!x.rel.dep : true;
       const lnk = canLink ? (x.rel.type === "free" ? `<button class="ic lnk-off" data-lnk="${x.id}" title="Срок свободный (день ${x.rel.day || 1}). Нажмите, чтобы привязать">⛓</button>` : `<button class="ic lnk-on" data-lnk="${x.id}" title="Срок привязан: ${esc(relText(row))}. Нажмите, чтобы отвязать">🔗</button>`) : "";
       const left = r.start * pd, width = Math.max(pd, r.dur * pd);
-      const tip = `${isS ? "Этап" : "Работа"}: ${trange(r)}, ${daysText(r.dur)}. Начало: ${relText(row)}${x.done ? ". Выполнено" : ""}`;
+      const tip = `${x.title || (isS ? "Этап" : "Работа")}: ${trange(r)}, ${daysText(r.dur)}. Начало: ${relText(row)}${x.done ? ". Выполнено" : ""}`;
       const cls = `bar${isS ? " stagebar" : ""}${x.rel.type === "free" ? " free" : ""}${x.done ? " done" : ""}${late ? " late" : ""}`;
-      const bar = RO ? `<div class="${cls}" data-bar="${x.id}" style="left:${left}px;width:${width}px" title="${esc(tip)}"><span class="lbl">${isS ? "" : esc(x.title) + " · "}${r.dur} д${narrow && !isS && x.who ? " · " + esc(firstOf(x.who)) : ""}</span></div>`
-        : isS && r.span
-        ? `<div class="${cls}" data-bar="${x.id}" style="left:${left}px;width:${width}px" title="${esc(tip)}"><span class="lbl">${r.dur} д</span><span class="lk" data-lk="${x.id}"></span></div>`
-        : `<div class="${cls}" data-bar="${x.id}" style="left:${left}px;width:${width}px" title="${esc(tip)}"><span class="lbl">${isS ? "" : esc(x.title) + " · "}${r.dur} д${narrow && !isS && x.who ? " · " + esc(firstOf(x.who)) : ""}</span><span class="rz" data-rz="${x.id}"></span><span class="lk" data-lk="${x.id}"></span></div>`;
-      const ins = isS
+      const bar = `<div class="${cls}" data-bar="${x.id}" style="left:${left}px;width:${width}px" title="${esc(tip)}">${RO ? "" : `${isS && r.span ? "" : `<span class="rz" data-rz="${x.id}"></span>`}<span class="lk" data-lk="${x.id}"></span>`}</div>`;
+      const ins = ui.view === "stages" ? `<div class="ins"><button class="ib" data-inss="${row.si}">+ этап</button></div>` : isS
         ? `<div class="ins">${row.si > 0 ? `<button class="ib" data-insw="${T.stages[row.si - 1].id}:${T.stages[row.si - 1].works.length}">+ работа</button>` : ""}<button class="ib" data-inss="${row.si}">+ этап</button></div>`
         : `<div class="ins"><button class="ib" data-insw="${row.stage.id}:${row.wi}">+ работа</button></div>`;
       const nDone = isS ? x.works.filter((w) => w.done).length : 0;
-      const ck = leafRow ? `<input type="checkbox" data-f="done" data-id="${x.id}"${x.done ? " checked" : ""}${RO ? " disabled" : ""} aria-label="Выполнено: ${esc(x.title || "работа")}" title="${x.done ? "Выполнено" : "Отметить выполненной"}">` : `<span class="ck-n${nDone === x.works.length ? " ok" : ""}" title="Выполнено работ">${nDone}/${x.works.length}</span>`;
+      const ck = ui.picking ? `<input type="checkbox" class="pk" data-pick="${x.id}"${ui.pick.has(x.id) ? " checked" : ""} aria-label="Выбрать: ${esc(x.title || "строка")}">` : leafRow ? `<input type="checkbox" data-f="done" data-id="${x.id}"${x.done ? " checked" : ""}${RO ? " disabled" : ""} aria-label="Выполнено: ${esc(x.title || "работа")}" title="${x.done ? "Выполнено" : "Отметить выполненной"}">` : `<span class="ck-n${nDone === x.works.length ? " ok" : ""}" title="Выполнено работ">${nDone}/${x.works.length}</span>`;
       const who = isS && x.works.length ? "" : RO ? `<span class="who-t">${esc(nameOf(x.who))}</span>` : `<select data-f="who" data-id="${x.id}" class="${x.who ? "" : "none"}" title="Кто отвечает за работу" aria-label="Ответственный"><option value="">— кто?</option>${people.map((p) => `<option value="${p.id}"${x.who === p.id ? " selected" : ""}>${esc(short(p.name))}</option>`).join("")}</select>`;
-      h += `<div class="gr ${row.kind}${ui.sel === x.id ? " sel" : ""}${x.done ? " is-done" : ""}${late ? " is-late" : ""}" data-row="${x.id}" data-kind="${row.kind}">
-        <div class="gl">${RO || ui.view === "stages" ? "" : ins}<div class="c ck">${ck}</div><div class="c title"><span class="ttl ${x.title ? "" : "ph"}" title="${esc(x.title)}" ${RO ? "" : `data-edit="${x.id}"`}>${esc(x.title) || (isS ? "Название этапа" : "Название работы")}</span>${late ? `<span class="late-m" title="Просрочено: план закончился, работа не выполнена" aria-label="просрочено">!</span>` : ""}${warn[x.id] && !RO ? `<span class="st warn" title="${esc(warn[x.id])}">!</span>` : ""}<span class="dt">${trange(r)}</span></div>
+      h += `<div class="gr ${row.kind}${ui.sel === x.id ? " sel" : ""}${ui.pick.has(x.id) ? " picked" : ""}${x.done ? " is-done" : ""}${late ? " is-late" : ""}" data-row="${x.id}" data-kind="${row.kind}">
+        <div class="gl">${RO ? "" : ins}<div class="c ck">${ck}</div><div class="c title"><span class="ttl ${x.title ? "" : "ph"}" title="${esc(x.title)}" ${RO ? "" : `data-edit="${x.id}"`}>${esc(x.title) || (isS ? "Название этапа" : "Название работы")}</span>${late ? `<span class="late-m" title="Просрочено: план закончился, работа не выполнена" aria-label="просрочено">!</span>` : ""}${warn[x.id] && !RO ? `<span class="st warn" title="${esc(warn[x.id])}">!</span>` : ""}<span class="dt">${trange(r)}</span></div>
           <div class="c who">${who}</div>${MONEY ? `<div class="c amt">${amt}</div>` : ""}${RO ? "" : `<div class="c lnk">${lnk}</div><div class="c del"><button class="ic del-b" data-delrow="${x.id}" data-pt="1" title="Удалить" aria-label="Удалить строку">🗑</button></div>`}</div>
         <div class="grt">${bar}</div></div>`;
     });
-    if (rows.length && !RO && ui.view !== "stages") { const ls = T.stages[T.stages.length - 1]; h += `<div class="gr" style="height:14px"><div class="gl" style="border-bottom:0;cursor:default"><div class="ins last"><button class="ib" data-insw="${ls.id}:${ls.works.length}">+ работа</button><button class="ib" data-inss="${T.stages.length}">+ этап</button></div></div><div class="grt" style="border-bottom:0;background-image:none"></div></div>`; }
+    if (rows.length && !RO) { const ls = T.stages[T.stages.length - 1]; h += `<div class="gr" style="height:14px"><div class="gl" style="border-bottom:0;cursor:default"><div class="ins last">${ui.view === "stages" ? "" : `<button class="ib" data-insw="${ls.id}:${ls.works.length}">+ работа</button>`}<button class="ib" data-inss="${T.stages.length}">+ этап</button></div></div><div class="grt" style="border-bottom:0;background-image:none"></div></div>`; }
+    h += wl;
     const ti = dates.indexOf(today());
     if (ti >= 0) h += `<div class="todayline" style="left:${LW + ti * pd + pd / 2}px"></div>`;
     h += `<div class="endline" style="left:${LW + total * pd}px"><span>конец: ${total ? d(dates[total - 1]) : ""}</span></div>`;
@@ -249,13 +283,44 @@ export function gprEditor(root, opts) {
   /* --- правки --- */
   function startEdit(id) {
     const span = body.querySelector(`[data-edit="${id}"]`); if (!span) return;
-    const x = getRef(id), inp = document.createElement("input");
-    inp.className = "ttl-inp"; inp.value = x.title; inp.maxLength = 255;
+    const row = findRow(id), x = row.ref, inp = document.createElement("input");
+    inp.className = "ttl-inp"; inp.value = x.title; inp.maxLength = 255; inp.autocomplete = "off";
     span.replaceWith(inp); inp.focus(); inp.select();
-    let fin = false;
-    const finish = (ok) => { if (fin) return; fin = true; if (ok) x.title = inp.value.trim(); render(); };
+    let fin = false, ac = null, hi = -1, items = [];
+    // подсказки из прайса: начните вводить — предложит работы; выбор подставит название и цену
+    const price = row.kind === "work" ? (opts.services || []).filter((sv) => sv.active !== false && sv.name) : [];
+    const fresh0 = !x.title || /^Новая работа$/i.test(x.title);
+    const closeAc = () => { if (ac) { ac.remove(); ac = null; } };
+    const drawAc = () => {
+      if (!price.length || fin) return closeAc();
+      const raw = inp.value.trim(), q = raw.toLowerCase(), all = !raw || (fresh0 && raw === x.title);
+      items = price.filter((sv) => all || sv.name.toLowerCase().includes(q) || String(sv.category || "").toLowerCase().includes(q));
+      if (!items.length) return closeAc();
+      if (!ac) {
+        ac = document.createElement("div"); ac.className = "gp-ac"; ac.setAttribute("role", "listbox"); document.body.appendChild(ac);
+        ac.addEventListener("mousedown", (e) => { e.preventDefault(); const it = e.target.closest("[data-i]"); if (it) pick(items[+it.dataset.i]); });
+      }
+      if (hi >= items.length) hi = items.length - 1;
+      let cat = null;
+      ac.innerHTML = items.map((sv, i) => { const c = sv.category || "Прочее", head = c !== cat ? `<div class="gp-ac-g">${esc((cat = c))}</div>` : ""; return `${head}<div class="gp-ac-i${i === hi ? " on" : ""}" data-i="${i}" role="option"><span>${esc(sv.name)}</span>${MONEY && +sv.price ? `<small>${rub(sv.price)}</small>` : ""}</div>`; }).join("");
+      const r = inp.getBoundingClientRect(), w = Math.min(Math.max(r.width, 340), innerWidth - 16), below = innerHeight - r.bottom;
+      ac.style.width = w + "px"; ac.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
+      if (below < 220 && r.top > below) { ac.style.top = "auto"; ac.style.bottom = innerHeight - r.top + 2 + "px"; ac.style.maxHeight = Math.min(320, r.top - 10) + "px"; }
+      else { ac.style.bottom = "auto"; ac.style.top = r.bottom + 2 + "px"; ac.style.maxHeight = Math.min(320, below - 10) + "px"; }
+      const on = ac.querySelector(".on"); if (on) on.scrollIntoView({ block: "nearest" });
+    };
+    const done = () => { fin = true; closeAc(); gw.removeEventListener("scroll", closeAc); };
+    const finish = (ok) => { if (fin) return; done(); if (ok) x.title = inp.value.trim(); render(); };
+    const pick = (sv) => { if (fin) return; done(); x.title = sv.name; if (MONEY && +sv.price) x.amount = { mode: "rub", value: +sv.price }; render(); };
     inp.addEventListener("blur", () => finish(true));
-    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); });
+    inp.addEventListener("input", () => { hi = -1; drawAc(); });
+    inp.addEventListener("keydown", (e) => {
+      if (ac && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); const k = items.length; hi = e.key === "ArrowDown" ? (hi + 1) % k : hi <= 0 ? k - 1 : hi - 1; drawAc(); return; }
+      if (e.key === "Enter") { e.preventDefault(); if (ac && hi >= 0) pick(items[hi]); else finish(true); }
+      if (e.key === "Escape") finish(false);
+    });
+    gw.addEventListener("scroll", closeAc);
+    if (fresh0) drawAc();
   }
   function removeRow(id) {
     for (const s of T.stages) { const i = s.works.findIndex((w) => w.id === id); if (i >= 0) return s.works.splice(i, 1)[0]; }
@@ -395,11 +460,13 @@ export function gprEditor(root, opts) {
     else if (x.kind === "link") { if (x.target) linkRows(x.id, x.target); else renderGrid(); }
     else if (x.kind === "row") {
       body.querySelectorAll(".drop-before,.drop-after,.dragging").forEach((r) => r.classList.remove("drop-before", "drop-after", "dragging"));
-      if (x.started) { if (x.target) moveRow(x.id, x.target.id, x.target.pos); } else { select(x.id); if (x.edit) startEdit(x.id); }
+      if (x.started) { if (x.target) moveRow(x.id, x.target.id, x.target.pos); }
+      else if (ui.picking || e.ctrlKey || e.metaKey || e.shiftKey) togglePick(x.id, e.shiftKey && !!ui.last);
+      else { select(x.id); if (x.edit) startEdit(x.id); }
     }
   };
-  const onDocClick = (e) => { if (!menu.hidden && !e.target.closest("[data-menu]")) menu.hidden = true; };
-  const onKey = (e) => { if (e.key === "Escape") menu.hidden = true; };
+  const onDocClick = (e) => { if (!menu.hidden && !e.target.closest("[data-menu]")) menu.hidden = true; if (!cfgP.hidden && e.target.isConnected && !e.target.closest("[data-cfgp],[data-cfg]")) openCfg(false); };
+  const onKey = (e) => { if (e.key === "Escape") { menu.hidden = true; if (!cfgP.hidden) openCfg(false); } };
   document.addEventListener("mousemove", onMove); document.addEventListener("mouseup", onUp); document.addEventListener("click", onDocClick); document.addEventListener("keydown", onKey);
   cleanup = () => { document.removeEventListener("mousemove", onMove); document.removeEventListener("mouseup", onUp); document.removeEventListener("click", onDocClick); document.removeEventListener("keydown", onKey); };
 
@@ -415,12 +482,16 @@ export function gprEditor(root, opts) {
   });
   root.addEventListener("click", (e) => {
     const t = e.target;
-    const sc = t.closest("[data-s]"); if (sc) { ui.scale = sc.dataset.s; renderStats(); renderGrid(); save(); return; }
-    const vw = t.closest("[data-v]"); if (vw) { ui.view = vw.dataset.v; try { localStorage.setItem("tr_gprview", ui.view); } catch (er) {} renderStats(); renderGrid(); return; }
+    if (t.closest("[data-cfg]")) return openCfg(cfgP.hidden);
+    const sc = t.closest("[data-s]"); if (sc) { ui.scale = sc.dataset.s; lsSet("tr_gprscale", ui.scale); syncCfg(); renderGrid(); return; }
+    const vw = t.closest("[data-v]"); if (vw) { ui.view = vw.dataset.v; lsSet("tr_gprview2", ui.view); syncCfg(); renderGrid(); return; }
     if (RO) return;
+    if (t.closest("[data-pickmode]")) return bulkAct(ui.picking ? "exit" : "enter");
+    const bk = t.closest("[data-bk]"); if (bk) return bulkAct(bk.dataset.bk);
     if (t.closest("[data-addstage]")) return addStage();
-    if (t.closest("[data-unlinkall]")) return unlinkAll(flatRows());
-    if (t.closest("[data-linkall]")) return linkAll(flatRows());
+    if (t.closest("[data-unlinkall]")) { openCfg(false); return unlinkAll(flatRows()); }
+    if (t.closest("[data-linkall]")) { openCfg(false); return linkAll(flatRows()); }
+    const a2 = t.closest("[data-act2]"); if (a2) { openCfg(false); const a = (opts.actions || [])[+a2.dataset.act2]; if (a) a.run(); return; }
     const db = t.closest("[data-delrow]"); if (db) return deleteRow(db.dataset.delrow);
     const aa = t.closest("[data-amtadd]"); if (aa) { const x = getRef(aa.dataset.amtadd); x.amount.mode = totalSum ? "pct" : "rub"; render(); const i = body.querySelector(`[data-f="amt"][data-id="${x.id}"]`); if (i) i.focus(); return; }
     const ln = t.closest("[data-lnk]"); if (ln) return toggleLink(ln.dataset.lnk);
@@ -428,11 +499,19 @@ export function gprEditor(root, opts) {
     const is = t.closest("[data-inss]"); if (is) { const s = mkS("Новый этап", []); T.stages.splice(+is.dataset.inss, 0, s); render(); return startEdit(s.id); }
   });
 
-  const si = root.querySelector("[data-start]");
-  if (si) si.onchange = () => { if (!si.value) { si.value = opts.start || ""; return; } if (opts.onStart) opts.onStart(si.value, JSON.parse(JSON.stringify({ ...T, scale: ui.scale }))); };
-  renderStats(); renderGrid();
+  root.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.matches("[data-start]")) { if (!t.value) { t.value = opts.start || ""; return; } openCfg(false); if (opts.onStart) opts.onStart(t.value, JSON.parse(JSON.stringify(T))); return; }
+    if (t.matches("[data-col]")) { ui.cols[t.dataset.col] = t.checked; lsSet("tr_gprcols", JSON.stringify(ui.cols)); renderGrid(); return; }
+    if (t.matches("[data-pick]")) return togglePick(t.dataset.pick, false);
+    if (t.matches("[data-bkwho]") && t.value) {
+      const v = t.value === "-" ? null : t.value, L = pickedLeaves(); L.forEach((x) => (x.who = v)); render(); renderBulk();
+      toast(v ? `Ответственный назначен: ${L.length} ${plural(L.length, ["работа", "работы", "работ"])}` : "Ответственный убран");
+    }
+  });
+  renderGrid(); renderBulk();
   // flush — сохранить несохранённое сразу (перед переключением «План / Выполнение»)
-  return { cancel: () => clearTimeout(saveT), flush: async () => { if (!saveT) return; clearTimeout(saveT); saveT = null; await opts.onSave(JSON.parse(JSON.stringify({ ...T, scale: ui.scale }))); } };
+  return { cancel: () => clearTimeout(saveT), flush: async () => { if (!saveT) return; clearTimeout(saveT); saveT = null; await opts.onSave(JSON.parse(JSON.stringify(T))); } };
 }
 
 /** Даты строк графика — для синхронизации с таблицей этапов (обзор, дашборд). */

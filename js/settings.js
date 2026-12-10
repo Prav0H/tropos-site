@@ -1,18 +1,18 @@
 // Настройки. Владелец: «Люди» (люди, вход, фото, доступы к разделам), «Компания» (реквизиты, прайс, договор и календарь),
 // «Рабочие настройки» (этапы внедрения, счета и статьи, шаблоны задач, воронки, резервная копия). У всех — «Моё меню».
-import { sb, S, check, loadRefs, isOwner } from "./db.js?v=21";
-import { esc, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=21";
-import { today, DEFAULT_HOLIDAYS } from "./calendar.js?v=21";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=21";
-import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=21";
-import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=21";
-import { nameCard, bindNameCard, menuCard, bindMenu } from "./me.js?v=21";
-import { templatesSettings } from "./settings2.js?v=21";
-import { finSetup } from "./finance.js?v=21";
-import { priceList } from "./offers.js?v=21";
-import { serviceForm, packageForm } from "./views.js?v=21";
-import { implStagesDialog } from "./objects.js?v=21";
-import { delRec } from "./del.js?v=21";
+import { sb, S, check, loadRefs, isOwner } from "./db.js?v=22";
+import { esc, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=22";
+import { today, DEFAULT_HOLIDAYS } from "./calendar.js?v=22";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=22";
+import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=22";
+import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=22";
+import { nameCard, bindNameCard, menuCard, bindMenu } from "./me.js?v=22";
+import { templatesSettings } from "./settings2.js?v=22";
+import { finSetup } from "./finance.js?v=22";
+import { priceList } from "./offers.js?v=22";
+import { serviceForm, packageForm } from "./views.js?v=22";
+import { implStagesDialog } from "./objects.js?v=22";
+import { delRec } from "./del.js?v=22";
 
 // старые адреса вкладок → новые
 const OLD = { access: ["people"], roles: ["people"], dirs: ["people"], price: ["company", "price"], docs: ["company", "docs"], finance: ["work", "finance"], templates: ["work", "templates"] };

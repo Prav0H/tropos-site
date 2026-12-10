@@ -1,14 +1,14 @@
 // Экраны программы.
-import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=21";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=21";
-import { today, workdaysUntil, addWorkdays, dmy, DEFAULT_HOLIDAYS } from "./calendar.js?v=21";
-import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=21";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=21";
-import { moneyWords } from "./words.js?v=21";
-import { getSel, setSel, priceList, offersPage } from "./offers.js?v=21";
-import { projectFromContract } from "./objects.js?v=21";
-import { can } from "./access.js?v=21";
-import { delBtn, delHead, delRec, filePaths } from "./del.js?v=21";
+import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=22";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=22";
+import { today, workdaysUntil, addWorkdays, dmy, DEFAULT_HOLIDAYS } from "./calendar.js?v=22";
+import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=22";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=22";
+import { moneyWords } from "./words.js?v=22";
+import { getSel, setSel, priceList, offersPage } from "./offers.js?v=22";
+import { projectFromContract } from "./objects.js?v=22";
+import { can } from "./access.js?v=22";
+import { delBtn, delHead, delRec, filePaths } from "./del.js?v=22";
 
 const clientLabel = (c) => (c ? partyShort(c) : "—");
 const monthKey = (s) => String(s || "").slice(0, 7);
@@ -180,7 +180,7 @@ export async function clientCard(main, id) {
       <div class="stack">
         <div class="card"><div class="sec-t">Контакт для работы</div>${c.contact_name || c.contact_phone ? `<div>${esc(c.contact_name)}</div><div class="small muted">${esc([c.contact_phone, c.contact_email, c.contact_tz].filter(Boolean).join(" · "))}</div>` : `<div class="muted">Не указан</div>`}
           ${c.comment ? `<div class="small" style="margin-top:10px;white-space:pre-wrap">${esc(c.comment)}</div>` : ""}</div>
-        ${objs.length ? `<div class="card"><div class="sec-t">Внедрение</div><div class="stack" style="gap:6px">${objs.map((o) => `<div><a href="#/${o.kind === "dev" ? "projects" : "impl"}/${o.id}">${esc(o.name)}</a>${o.status === "done" ? ` <span class="st good">завершено</span>` : ""}</div>`).join("")}</div></div>` : ""}
+        ${objs.length ? `<div class="card"><div class="sec-t">Внедрение</div><div class="stack" style="gap:6px">${objs.map((o) => `<div><a href="#/${o.kind === "dev" ? "projects" : "impl"}/${o.id}">${esc(o.name)}</a>${o.status === "done" ? ` <span class="st good">завершено</span>` : ["archive", "cancelled"].includes(o.status) ? ` <span class="st">в архиве</span>` : ""}</div>`).join("")}</div></div>` : ""}
         <div class="card"><div class="row between"><div class="sec-t" style="margin:0">Запросы в ВС</div><button class="btn sm" id="req">+ Запрос</button></div>
           ${reqs.length ? `<div class="stack" style="gap:8px;margin-top:10px">${reqs.map((r) => `<div>${pill("vs", r.status)} ${esc(r.summary)}<div class="small muted">${d(r.date)}${r.blocking ? " · блокирует" : ""}</div></div>`).join("")}</div>` : `<div class="muted" style="margin-top:10px">Нет</div>`}
         </div>
@@ -772,7 +772,7 @@ export function serviceForm(s, done) {
   const ro = !isOwner();
   modal({
     title: s.id ? "Услуга" : "Новая услуга", wide: true,
-    body: `${field("Название", "name", s.name, { req: true })}${field("Описание — что входит", "description", s.description, { rows: 2 })}
+    body: `${field("Название", "name", s.name, { req: true })}${field("Описание — что входит", "description", s.description, { rows: 2 })}${field("Что нужно от клиента", "needs", s.needs || "", { rows: 2 })}
       <div class="grid2">${field("Срок оказания", "term", s.term, { ph: "10 рабочих дней с Даты начала Услуг" })}${field("Цена, ₽ (для индивидуальных договоров)", "price", s.price, { type: "number" })}</div>
       ${field("Критерий результата — что считается выполненным", "result_criteria", s.result_criteria, { rows: 2, req: true })}
       <div class="grid2">${field("Раздел прайса", "category", s.category || "Внедрение программы", { attrs: 'list="catlist"' })}${field("Длительность для графика, рабочих дней", "days", s.days || 5, { type: "number", attrs: 'min="1"' })}</div>

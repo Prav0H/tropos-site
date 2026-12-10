@@ -1,12 +1,18 @@
 // Объекты: «Внедрение» (projects.kind = client) и «Проекты» (kind = dev). Участники и их галочки по 4 подразделам.
 // Те же правила проверяет база (sql/16_objects_security.sql: obj_can, task_can, pm_norm) — здесь только для кнопок на экране.
-import { sb, S, check } from "./db.js?v=21";
-import { can, isOwnerP } from "./access.js?v=21";
+import { sb, S, check } from "./db.js?v=22";
+import { can, isOwnerP } from "./access.js?v=22";
+import { esc } from "./ui.js?v=22";
 
 export const KIND = {
   client: { title: "Внедрение", one: "Внедрение", path: "impl", res: "impl" },
   dev: { title: "Проекты", one: "Проект", path: "projects", res: "projects" },
 };
+/** Статусы объекта. «Завершён» и «Архив» на доске и в списке не показываются, пока их не выбрали в фильтре. */
+export const STATUS = [["planned", "Планирование"], ["active", "В работе"], ["paused", "Приостановлен"], ["done", "Завершён"], ["archive", "Архив"]];
+export const statusName = (s) => (STATUS.find((x) => x[0] === s) || [0, s === "cancelled" ? "Отменён" : "В работе"])[1];
+export const isClosed = (p) => ["done", "archive", "cancelled"].includes(p && p.status);
+export const statusPill = (p) => `<span class="ob-st st-${esc(p.status || "active")}">${statusName(p.status)}</span>`;
 export const objUrl = (p) => `#/${(KIND[p && p.kind] || KIND.client).path}/${p.id}`;
 /** Ссылка на объект для новой вкладки. */
 export const objHref = (p) => location.origin + location.pathname + objUrl(p);

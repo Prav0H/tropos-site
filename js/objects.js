@@ -1,18 +1,18 @@
 // «Внедрение» — доска этапов (клиенты и договоры) и «Проекты» — внутренние, списком.
 // Карточка объекта: График, Задачи, Чат, Финансы, Участники. Что видно — галочки участника (objlib.js; в базе — obj_can).
 // Менять объект, этапы и участников может только владелец; участник с галочкой «График: редактировать» — только график.
-import { sb, S, check } from "./db.js?v=21";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=21";
-import { today, nextWorkday, isWorkday, iso, addDays } from "./calendar.js?v=21";
-import { isOwnerP } from "./access.js?v=21";
-import { taskBoard } from "./tasks.js?v=21";
-import { gprEditor, gprEnd, gprSummary, leaves, planDates, mkS, mkW, syncStageDone } from "./gpr.js?v=21";
-import { KIND, PERM_GROUPS, PRESETS, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta } from "./objlib.js?v=21";
-import { ava, personOf, firstName } from "./people.js?v=21";
-import { dnd, justDragged } from "./drag.js?v=21";
-import { chatView } from "./chat.js?v=21";
-import { delRec } from "./del.js?v=21";
-import { applyTemplateDialog } from "./settings2.js?v=21";
+import { sb, S, check } from "./db.js?v=22";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=22";
+import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=22";
+import { isOwnerP } from "./access.js?v=22";
+import { taskBoard } from "./tasks.js?v=22";
+import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=22";
+import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta } from "./objlib.js?v=22";
+import { ava, personOf, firstName } from "./people.js?v=22";
+import { dnd, justDragged } from "./drag.js?v=22";
+import { chatView } from "./chat.js?v=22";
+import { delRec } from "./del.js?v=22";
+import { applyTemplateDialog } from "./settings2.js?v=22";
 
 const owner = () => isOwnerP();
 const clientLabel = (c) => (c ? `${c.kind === "ИП" ? "ИП" : c.kind || ""} ${c.name}`.trim() : "");
@@ -25,16 +25,15 @@ const firstStage = () => S.implStages[0] || null;
 const stageOf = (p) => S.implStages.find((s) => s.id === p.stage_id) || firstStage();
 
 /* ====================== список и доска ====================== */
+const CLIENT_SEL = "client:clients(id,kind,name)";
 async function loadList(kind) {
   const [o, m, t, u] = await Promise.all([
-    sb.from("projects").select("id,name,kind,status,stage_id,client_id,contract_id,sort,start_date,end_date,done_at,created_at,description,gpr").eq("kind", kind).order("sort").order("created_at"),
+    sb.from("projects").select(`id,name,kind,status,stage_id,client_id,contract_id,sort,start_date,end_date,done_at,created_at,description,gpr,${CLIENT_SEL}`).eq("kind", kind).order("sort").order("created_at"),
     sb.from("project_members").select("project_id,person_id,perms"),
     sb.from("tasks").select("project_id,due_at,status").not("project_id", "is", null).neq("status", "done").limit(5000),
     unreadMap(),
   ]);
-  const objs = check(o), cids = [...new Set(objs.map((x) => x.client_id).filter(Boolean))];
-  const cl = cids.length ? await sb.from("clients").select("id,kind,name").in("id", cids) : { data: [] };
-  return { objs, members: m.error ? [] : m.data, tasks: t.error ? [] : t.data, unread: u, clients: cl.error ? [] : cl.data || [] };
+  return { objs: check(o), members: m.error ? [] : m.data, tasks: t.error ? [] : t.data, unread: u };
 }
 function stats(p, L) {
   const ts = L.tasks.filter((t) => t.project_id === p.id), now = new Date();
@@ -46,82 +45,130 @@ function badges(s) {
   return `${s.open ? `<span class="ob-n" title="Открытых задач">✓ ${s.open}</span>` : ""}${s.late ? `<span class="ob-n bad" title="Просроченных задач">! ${s.late}</span>` : ""}${s.unread ? `<span class="ob-n un" title="Непрочитанных сообщений">💬 ${s.unread}</span>` : ""}`;
 }
 const progress = (g) => (g && g.n ? `<div class="ob-prog${g.late ? " late" : ""}" title="Работ выполнено: ${g.done} из ${g.n}${g.late ? `, просрочено ${g.late}` : ""}"><i style="width:${Math.round((g.done / g.n) * 100)}%"></i></div>` : "");
+/** Сроки «12.01–28.02»; прошедший срок незавершённого — красным. */
+function datesHtml(p) {
+  if (!p.start_date && !p.end_date) return "";
+  const late = p.end_date && p.end_date < today() && !isClosed(p);
+  const full = `${p.start_date ? d(p.start_date) : "…"} — ${p.end_date ? d(p.end_date) : "…"}`;
+  return `<span class="ob-dt${late ? " late" : ""}" title="${full}">${p.start_date ? d(p.start_date).slice(0, 5) : "…"}–${p.end_date ? d(p.end_date).slice(0, 5) : "…"}</span>`;
+}
+const coarseP = () => !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
 
-function tileHtml(p, L) {
-  const s = stats(p, L), c = L.clients.find((x) => x.id === p.client_id);
-  return `<div class="ob-tile${p.status === "done" ? " is-done" : ""}" data-o="${p.id}" tabindex="0" role="link" aria-label="${esc(p.name)}">
-    <div class="ob-tt">${esc(p.name)}</div>${c && !p.name.includes(c.name) ? `<div class="ob-cl">${esc(clientLabel(c))}</div>` : ""}
+function tileHtml(p, s) {
+  const c = p.client;
+  return `<div class="ob-tile${isClosed(p) ? " is-done" : ""}" data-o="${p.id}" tabindex="0" role="link" aria-label="${esc(p.name)}">
+    <div class="ob-tt"><span>${esc(p.name)}</span>${statusPill(p)}</div>${c && !p.name.includes(c.name) ? `<div class="ob-cl">${esc(clientLabel(c))}</div>` : ""}
     ${progress(s.g)}
-    <div class="ob-f">${badges(s)}<span class="grow"></span>${avaRow(s.members)}</div>
-    ${p.kind === "client" && owner() && p.status !== "done" && S.implStages.length > 1 ? `<select class="ob-sel" data-stsel="${p.id}" aria-label="Этап">${S.implStages.map((st) => `<option value="${st.id}"${st.id === (stageOf(p) || {}).id ? " selected" : ""}>${esc(st.name)}</option>`).join("")}</select>` : ""}</div>`;
+    <div class="ob-f">${badges(s)}<span class="grow"></span>${datesHtml(p)}${avaRow(s.members)}</div>
+    ${p.kind === "client" && owner() && coarseP() && S.implStages.length > 1 ? `<select class="ob-sel" data-stsel="${p.id}" aria-label="Этап">${S.implStages.map((st) => `<option value="${st.id}"${st.id === (stageOf(p) || {}).id ? " selected" : ""}>${esc(st.name)}</option>`).join("")}</select>` : ""}</div>`;
 }
-function rowHtml(p, L) {
-  const s = stats(p, L), desc = String(p.description || "").split("\n")[0];
-  return `<div class="pl-row${p.status === "done" ? " is-done" : ""}" data-o="${p.id}" tabindex="0" role="link" aria-label="${esc(p.name)}">
-    ${owner() && p.status !== "done" ? `<span class="pl-grip" title="Перетащите, чтобы поменять порядок" aria-hidden="true">⋮⋮</span>` : ""}
-    <div class="pl-main"><b>${esc(p.name)}</b>${desc ? `<small>${esc(desc.slice(0, 140))}</small>` : ""}</div>
-    <div class="pl-prog">${progress(s.g)}${s.g && s.g.n ? `<small>${s.g.done}/${s.g.n}${s.g.end ? " · до " + d(s.g.end).slice(0, 5) : ""}</small>` : ""}</div>
-    <div class="pl-b">${badges(s)}</div>${avaRow(s.members, 4)}</div>`;
+function rowHtml(p, s) {
+  const desc = String(p.description || "").split("\n")[0], c = p.client;
+  return `<div class="pl-row${isClosed(p) ? " is-done" : ""}" data-o="${p.id}" tabindex="0" role="link" aria-label="${esc(p.name)}">
+    ${owner() ? `<span class="pl-grip" aria-hidden="true">⋮⋮</span>` : ""}
+    <div class="pl-main"><b><span>${esc(p.name)}</span>${statusPill(p)}</b>${c ? `<small>${esc(clientLabel(c))}</small>` : desc ? `<small>${esc(desc.slice(0, 140))}</small>` : ""}</div>
+    <div class="pl-prog">${progress(s.g)}${s.g && s.g.n ? `<small>${s.g.done}/${s.g.n}</small>` : ""}</div>
+    <div class="pl-b">${badges(s)}</div>${datesHtml(p)}${avaRow(s.members, 4)}</div>`;
 }
 
-/** Раздел «Внедрение» (kind = client) или «Проекты» (kind = dev). */
+/* фильтр: всё — выбор нескольких вариантов; помнится на этом устройстве */
+const LATE_F = [["tasks", "Задачи просрочены"], ["works", "Работы графика просрочены"]];
+const DUE_F = [["past", "Срок прошёл"], ["month", "Заканчивается в этом месяце"], ["next", "В следующем месяце"], ["later", "Позже"], ["none", "Без срока"]];
+const F0 = () => ({ q: "", st: ["planned", "active", "paused"], late: [], due: [], stage: [], who: [] });
+function dueOf(p) {
+  if (!p.end_date) return "none";
+  const t = today(), m = t.slice(0, 7), nx = iso(new Date(+t.slice(0, 4), +t.slice(5, 7), 1)).slice(0, 7), em = p.end_date.slice(0, 7);
+  if (p.end_date < t) return "past";
+  return em === m ? "month" : em === nx ? "next" : "later";
+}
+const stOf = (p) => (p.status === "cancelled" ? "archive" : p.status || "active");
+
+/** Раздел «Внедрение» (kind = client, доска этапов) или «Проекты» (kind = dev, список). */
 export async function objectsPage(main, kind) {
   const K = KIND[kind];
-  let L = await loadList(kind);
-  let arch = pref("arch_" + kind) === "1";
-  const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-  const draw = () => {
-    const act = L.objs.filter((p) => p.status !== "done"), done = L.objs.filter((p) => p.status === "done");
-    let body;
+  let L = await loadList(kind), SM = new Map();
+  const calc = () => (SM = new Map(L.objs.map((p) => [p.id, stats(p, L)])));
+  calc();
+  let F = (() => { try { const v = JSON.parse(pref("objf2_" + kind) || "{}"); const f = F0(); for (const k of Object.keys(f)) if (Array.isArray(v[k])) f[k] = v[k]; return f; } catch (e) { return F0(); } })();
+  const saveF = () => pref("objf2_" + kind, JSON.stringify({ ...F, q: "" }));
+  const coarse = coarseP();
+  const stageOpts = () => [...new Set(L.objs.map((p) => SM.get(p.id).g && SM.get(p.id).g.cur).filter(Boolean))].map((x) => [x, x]);
+  const whoOpts = () => [...new Set(L.members.filter((m) => L.objs.some((p) => p.id === m.project_id)).map((m) => m.person_id))].map((id) => personOf(id)).filter(Boolean).map((x) => [x.id, x.name]);
+  const FD = { st: ["Статус", () => STATUS], late: ["Просрочено", () => LATE_F], due: ["Срок", () => DUE_F], stage: ["Этап работ", stageOpts], who: ["Ответственные", whoOpts] };
+  const isDef = () => Object.keys(FD).every((k) => F[k].length === F0()[k].length && F[k].every((v) => F0()[k].includes(v)));
+  main.innerHTML = `<div class="ob-top"><h1>${K.title}</h1><span class="ob-cnt" data-cnt></span><span class="grow"></span>${owner() ? `<button class="btn primary sm" data-new data-pt="1">+ ${K.one}</button>` : ""}</div>
+    <div class="ob-fbar"><input class="ob-q" type="search" data-q placeholder="Поиск" aria-label="Поиск по названию, клиенту, описанию">${Object.keys(FD).map((k) => `<span data-fk="${k}"></span>`).join("")}<button class="btn sm ghost" data-freset hidden>Сбросить</button></div>
+    <div data-body></div>`;
+  const MS = {};
+  for (const [k, [label, opts]] of Object.entries(FD)) {
+    const host = $(`[data-fk="${k}"]`, main), o = opts();
+    MS[k] = msel(host, { label, opts: o, sel: F[k], def: F0()[k], onChange: (v) => { F[k] = v; saveF(); drawBody(); } });
+    host.hidden = !o.length && !F[k].length;
+  }
+  const match = (p) => {
+    const s = SM.get(p.id);
+    if (F.st.length && !F.st.includes(stOf(p))) return false;
+    if (F.q) { const hay = [p.name, p.description, p.client && p.client.name].join(" ").toLowerCase(); if (!hay.includes(F.q.toLowerCase())) return false; }
+    if (F.late.length && !F.late.some((k) => (k === "tasks" ? s.late > 0 : !!(s.g && s.g.late)))) return false;
+    if (F.due.length && !F.due.includes(dueOf(p))) return false;
+    if (F.stage.length && !(s.g && F.stage.includes(s.g.cur || ""))) return false;
+    if (F.who.length && !s.members.some((m) => F.who.includes(m.person_id))) return false;
+    return true;
+  };
+  const drawBody = () => {
+    const list = L.objs.filter(match), body = $("[data-body]", main);
+    $("[data-cnt]", main).textContent = list.length;
+    $("[data-freset]", main).hidden = isDef();
+    if (!L.objs.length && !owner()) { body.innerHTML = `<div class="empty">Вас пока не добавили ни в один ${kind === "client" ? "объект внедрения" : "проект"}.</div>`; return; }
     if (kind === "client") {
-      if (!S.implStages.length) body = `<div class="empty">Этапы внедрения не настроены.${owner() ? ` <button class="btn sm" data-stages>Настроить этапы</button>` : ""}</div>`;
-      else body = `<div class="ob-board">${S.implStages.map((st) => { const list = act.filter((p) => (stageOf(p) || {}).id === st.id);
-        return `<section class="ob-col" data-st="${st.id}" style="--sc:${esc(st.color)}" aria-label="${esc(st.name)}"><header class="ob-ch"><i aria-hidden="true"></i><b>${esc(st.name)}</b><em>${list.length}</em></header>
-          <div class="ob-list">${list.map((p) => tileHtml(p, L)).join("") || `<div class="ob-empty">Пусто</div>`}</div></section>`; }).join("")}</div>`;
-    } else body = `<div class="pl-list" data-pl>${act.map((p) => rowHtml(p, L)).join("") || `<div class="empty">Проектов пока нет.${owner() ? " Нажмите «+ Проект»." : ""}</div>`}</div>`;
-    main.innerHTML = `<div class="ob-top"><h1>${K.title}</h1><span class="ob-cnt">${act.length}</span><span class="grow"></span>
-        ${done.length ? `<label class="chk small"><input type="checkbox" data-arch${arch ? " checked" : ""}> Показать завершённые (${done.length})</label>` : ""}
-        ${owner() && kind === "client" ? `<button class="btn sm" data-stages data-pt="1">Этапы…</button>` : ""}
-        ${owner() ? `<button class="btn primary sm" data-new data-pt="1">+ ${K.one}</button>` : ""}</div>
-      ${!L.objs.length && !owner() ? `<div class="empty">Вас пока не добавили ни в один ${kind === "client" ? "объект внедрения" : "проект"}.</div>` : body}
-      ${arch && done.length ? `<div class="ob-arch"><div class="sec-t">Завершённые</div><div class="ob-arch-grid">${done.map((p) => tileHtml(p, L)).join("")}</div></div>` : ""}`;
-    bind();
+      body.innerHTML = !S.implStages.length ? `<div class="empty">Этапы внедрения не настроены.${owner() ? ` <a class="btn sm" href="#/settings/work/stages">Настроить этапы</a>` : ""}</div>`
+        : `<div class="ob-board">${S.implStages.map((st) => { const col = list.filter((p) => (stageOf(p) || {}).id === st.id);
+          return `<section class="ob-col" data-st="${st.id}" style="--sc:${esc(st.color)}" aria-label="${esc(st.name)}"><header class="ob-ch"><i aria-hidden="true"></i><b>${esc(st.name)}</b><em>${col.length}</em></header>
+            <div class="ob-list">${col.map((p) => tileHtml(p, SM.get(p.id))).join("")}</div></section>`; }).join("")}</div>`;
+    } else body.innerHTML = `<div class="pl-list" data-pl>${list.map((p) => rowHtml(p, SM.get(p.id))).join("") || `<div class="empty">${L.objs.length ? "Ничего не найдено" : "Проектов пока нет"}</div>`}</div>`;
+    bindBody();
   };
   const open = (p, e) => { if (e && (e.ctrlKey || e.metaKey || e.button === 1)) window.open(objHref(p), "_blank", "noopener"); else location.hash = objUrl(p); };
-  const moveStage = async (p, stId) => {
-    if ((stageOf(p) || {}).id === stId) return;
-    const old = p.stage_id; p.stage_id = stId; draw();
-    const r = await sb.from("projects").update({ stage_id: stId }).eq("id", p.id).select("id");
-    if (r.error || !r.data || !r.data.length) { p.stage_id = old; draw(); return toast(r.error ? r.error.message : "Нет права менять этап", true); }
-    toast(`«${p.name}» → ${(S.implStages.find((s) => s.id === stId) || {}).name}`);
+  // перестановка: стадия (колонка) и место внутри неё; порядок хранится в sort, одинаковом для всех колонок
+  const reorder = async (id, stId, beforeId) => {
+    const p = L.objs.find((x) => x.id === id); if (!p) return;
+    const oldStage = (stageOf(p) || {}).id, rest = L.objs.filter((x) => x !== p);
+    if (stId) p.stage_id = stId;
+    let at = beforeId ? rest.findIndex((x) => x.id === beforeId) : -1;
+    if (at < 0) { // в конец колонки (или списка): после последнего из той же колонки
+      const same = rest.map((x, i) => [x, i]).filter(([x]) => !stId || (stageOf(x) || {}).id === stId);
+      at = same.length ? same[same.length - 1][1] + 1 : rest.length;
+    }
+    rest.splice(at, 0, p);
+    const changed = []; rest.forEach((x, i) => { if (x.sort !== i + 1) { x.sort = i + 1; changed.push(x); } });
+    const moved = stId && oldStage !== stId;
+    L.objs = rest; drawBody();
+    if (!changed.length && !moved) return;
+    const res = await Promise.all([...changed.filter((x) => x !== p).map((x) => sb.from("projects").update({ sort: x.sort }).eq("id", x.id)),
+      sb.from("projects").update(moved ? { sort: p.sort, stage_id: stId } : { sort: p.sort }).eq("id", p.id).select("id")]);
+    const last = res[res.length - 1];
+    if (res.some((r) => r.error) || !last.data || !last.data.length) { toast("Не сохранилось — обновите страницу", true); L = await loadList(kind); calc(); return drawBody(); }
+    if (moved) toast(`«${p.name}» → ${(S.implStages.find((s) => s.id === stId) || {}).name}`);
   };
-  const bind = () => {
+  const bindBody = () => {
     $$("[data-o]", main).forEach((el) => {
       const p = L.objs.find((x) => x.id === el.dataset.o);
       el.onclick = (e) => { if (justDragged() || e.target.closest("select,button,input")) return; open(p, e); };
       el.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); open(p, e); } };
       el.onkeydown = (e) => { if (e.key === "Enter" && e.target === el) open(p, e); };
     });
-    $$("[data-stsel]", main).forEach((s) => { s.onclick = (e) => e.stopPropagation(); s.onchange = () => moveStage(L.objs.find((x) => x.id === s.dataset.stsel), s.value); });
-    const ar = $("[data-arch]", main); if (ar) ar.onchange = () => { arch = ar.checked; pref("arch_" + kind, arch ? "1" : "0"); draw(); };
-    const nb = $("[data-new]", main); if (nb) nb.onclick = () => objForm({ kind }, (p) => (location.hash = objUrl(p)));
-    $$("[data-stages]", main).forEach((b) => (b.onclick = () => implStagesDialog(() => draw())));
+    $$("[data-stsel]", main).forEach((s) => { s.onclick = (e) => e.stopPropagation(); s.onchange = () => reorder(s.dataset.stsel, s.value, null); });
     if (!owner()) return;
     const board = $(".ob-board", main);
-    if (board && !coarse) dnd(board, { item: ".ob-tile", zone: ".ob-col", scroll: ".ob-list", hscroll: ".ob-board", onDrop: (el, zone) => moveStage(L.objs.find((x) => x.id === el.dataset.o), zone.dataset.st) });
+    if (board && !coarse) dnd(board, { item: ".ob-tile", zone: ".ob-col", list: ".ob-list", scroll: ".ob-list", hscroll: ".ob-board", sort: true, onDrop: (el, zone, before) => reorder(el.dataset.o, zone.dataset.st, before && before.dataset.o) });
     const pl = $("[data-pl]", main);
-    if (pl) dnd(pl, { item: ".pl-row", zone: "[data-pl]", sort: true, canDrag: (el) => !el.classList.contains("is-done"), onDrop: async (el, zone, before) => {
-      const act = L.objs.filter((p) => p.status !== "done"), ids = act.map((p) => p.id).filter((id) => id !== el.dataset.o);
-      ids.splice(before ? ids.indexOf(before.dataset.o) : ids.length, 0, el.dataset.o);
-      const changed = [];
-      ids.forEach((id, i) => { const p = L.objs.find((x) => x.id === id); if (p.sort !== i + 1) { p.sort = i + 1; changed.push(p); } });
-      if (!changed.length) return;
-      L.objs.sort((a, b) => (a.sort || 0) - (b.sort || 0)); draw();
-      const res = await Promise.all(changed.map((p) => sb.from("projects").update({ sort: p.sort }).eq("id", p.id)));
-      if (res.some((r) => r.error)) { toast("Порядок не сохранился — обновите страницу", true); L = await loadList(kind); draw(); }
-    } });
+    if (pl) dnd(pl, { item: ".pl-row", zone: "[data-pl]", sort: true, onDrop: (el, zone, before) => reorder(el.dataset.o, null, before && before.dataset.o) });
   };
-  draw();
+  const q = $("[data-q]", main); let qt = 0;
+  q.oninput = () => { clearTimeout(qt); qt = setTimeout(() => { F.q = q.value.trim(); drawBody(); }, 160); };
+  $("[data-freset]", main).onclick = () => { const f = F0(); for (const k of Object.keys(FD)) { F[k] = f[k]; MS[k].set(f[k]); } saveF(); drawBody(); };
+  const nb = $("[data-new]", main); if (nb) nb.onclick = () => objForm({ kind }, (p) => (location.hash = objUrl(p)));
+  drawBody();
 }
 
 /* ====================== этапы внедрения ====================== */
@@ -167,46 +214,59 @@ export function implStagesDialog(done) {
 
 /* ====================== создать / изменить ====================== */
 export async function objForm(p0, done) {
-  const kind = p0.kind, isNew = !p0.id;
-  const [cls, cts] = kind === "client" ? (await Promise.all([sb.from("clients").select("id,kind,name").order("name"), sb.from("contracts").select("id,number,date,client_id,total,services,start_date,plan_end,package_name").order("date", { ascending: false })])).map((r) => (r.error ? [] : r.data)) : [[], []];
+  const kind = p0.kind, isNew = !p0.id, isImpl = kind === "client";
+  const [cls, cts] = (await Promise.all([sb.from("clients").select("id,kind,name").order("name"), sb.from("contracts").select("id,number,date,client_id,total,services,start_date,plan_end,package_name").order("date", { ascending: false })])).map((r) => (r.error ? [] : r.data));
   const ow = ownerPeople(), people = S.people.filter((x) => x.active !== false && !ow.has(x.id));
+  const byGpr = !!(p0.gpr && leaves(p0.gpr).length); // срок окончания считает график
+  const second = isImpl && S.implStages.length
+    ? `<label class="f">Этап<select name="stage_id">${S.implStages.map((s) => `<option value="${s.id}"${s.id === (p0.stage_id || (firstStage() || {}).id) ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>`
+    : `<label class="f">Статус<select name="status">${STATUS.map(([k, l]) => `<option value="${k}"${k === (p0.status === "cancelled" ? "archive" : p0.status || "planned") ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
   modal({
-    title: isNew ? (kind === "client" ? "Новое внедрение" : "Новый проект") : "Изменить",
+    title: isNew ? (isImpl ? "Новое внедрение" : "Новый проект") : "Изменить",
     wide: true,
-    body: `${field("Название", "name", p0.name || "", { req: true, attrs: 'maxlength="200"' })}
-      ${kind === "client" ? `<div class="grid2"><label class="f">Клиент<select name="client_id" data-cl><option value="">— без клиента —</option>${cls.map((c) => `<option value="${c.id}"${c.id === p0.client_id ? " selected" : ""}>${esc(clientLabel(c))}</option>`).join("")}</select></label><label class="f">Договор<select name="contract_id" data-ct></select></label></div>` : ""}
-      <div class="grid2">${kind === "client" && S.implStages.length ? `<label class="f">Этап<select name="stage_id">${S.implStages.map((s) => `<option value="${s.id}"${s.id === (p0.stage_id || (firstStage() || {}).id) ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>` : ""}${field("Начало работ", "start_date", p0.start_date || "", { type: "date" })}</div>
+    body: `<div class="grid2">${field("Название", "name", p0.name || "", { req: true, attrs: 'maxlength="200"' })}${second}</div>
+      <div class="grid2"><label class="f">Клиент<select name="client_id" data-cl><option value="">— без клиента —</option>${cls.map((c) => `<option value="${c.id}"${c.id === p0.client_id ? " selected" : ""}>${esc(clientLabel(c))}</option>`).join("")}</select></label><label class="f">Договор<select name="contract_id" data-ct></select></label></div>
+      <div class="grid2">${field("Начало работ", "start_date", p0.start_date || "", { type: "date" })}${field("Завершение работ", "end_date", p0.end_date || "", { type: "date", attrs: byGpr ? 'disabled title="Срок окончания считается по графику"' : "" })}</div>
       ${field("Описание", "description", p0.description || "", { rows: 3 })}
-      ${isNew && people.length ? `<div class="sec-t">Участники <span class="muted" style="font-weight:400">— набор «Исполнитель», галочки можно поменять во вкладке «Участники»</span></div><div class="pp-pick">${people.map((x) => `<label class="chk"><input type="checkbox" data-mem="${x.id}"> ${ava(x.id)} ${esc(x.name)}</label>`).join("")}</div>` : ""}
-      ${isNew && kind === "client" ? `<label class="chk" data-buildw hidden><input type="checkbox" name="build" checked> Собрать график работ из услуг договора</label>` : ""}`,
+      ${isNew && people.length ? `<div class="f">Участники<div data-mem></div></div>` : ""}
+      ${isNew && isImpl ? `<label class="chk" data-buildw hidden><input type="checkbox" name="build" checked> Собрать график работ из услуг договора</label>` : ""}`,
     footer: `${!isNew ? `<button class="btn danger" data-del>Удалить</button>` : ""}<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok>${isNew ? "Создать" : "Сохранить"}</button>`,
     onMount: (el, close) => {
-      const cl = $("[data-cl]", el), ct = $("[data-ct]", el), nm = el.querySelector("[name=name]"), bw = $("[data-buildw]", el);
+      const cl = $("[data-cl]", el), ct = $("[data-ct]", el), nm = el.querySelector("[name=name]"), bw = $("[data-buildw]", el), mh = $("[data-mem]", el);
+      const mem = mh ? msel(mh, { label: "Участники", opts: people.map((x) => [x.id, x.name]), text: (s, names) => (names.length ? names.join(", ") : "— выбрать —") }) : null;
       const fillCt = () => {
         const list = cts.filter((c) => !cl.value || c.client_id === cl.value);
         ct.innerHTML = `<option value="">— без договора —</option>${list.map((c) => `<option value="${c.id}"${c.id === p0.contract_id ? " selected" : ""}>№ ${esc(c.number)} от ${d(c.date)}${c.package_name ? " · " + esc(c.package_name) : ""}</option>`).join("")}`;
         syncBuild();
       };
       const syncBuild = () => { if (!bw) return; const c = cts.find((x) => x.id === ct.value); bw.hidden = !(c && (c.services || []).length); };
-      if (cl) {
-        fillCt();
-        cl.onchange = () => { fillCt(); if (isNew && !nm.value.trim()) { const c = cls.find((x) => x.id === cl.value); if (c) nm.value = clientLabel(c); } };
-        ct.onchange = () => { syncBuild(); const c = cts.find((x) => x.id === ct.value); if (c && !cl.value) { cl.value = c.client_id || ""; fillCt(); ct.value = c.id; syncBuild(); } };
-      }
+      fillCt();
+      cl.onchange = () => { fillCt(); if (isNew && !nm.value.trim()) { const c = cls.find((x) => x.id === cl.value); if (c) nm.value = clientLabel(c); } };
+      ct.onchange = () => {
+        syncBuild(); const c = cts.find((x) => x.id === ct.value); if (!c) return;
+        if (!cl.value) { cl.value = c.client_id || ""; fillCt(); ct.value = c.id; syncBuild(); }
+        const sd = el.querySelector("[name=start_date]"), ed = el.querySelector("[name=end_date]");
+        if (!sd.value && c.start_date) sd.value = c.start_date;
+        if (!ed.disabled && !ed.value && c.plan_end) ed.value = c.plan_end;
+      };
       const del = $("[data-del]", el); if (del) del.onclick = () => { close(); delObj(p0); };
       el.querySelector("[data-ok]").onclick = async (e) => {
         const v = formData(el);
         if (!v.name) return toast("Укажите название", true);
-        const row = { name: v.name.slice(0, 200), description: v.description, start_date: v.start_date || null };
-        if (kind === "client") Object.assign(row, { client_id: v.client_id || null, contract_id: v.contract_id || null, stage_id: v.stage_id || (firstStage() || {}).id || null });
+        if (v.start_date && v.end_date && v.end_date < v.start_date) return toast("Завершение раньше начала", true);
+        const row = { name: v.name.slice(0, 200), description: v.description, start_date: v.start_date || null, client_id: v.client_id || null, contract_id: v.contract_id || null };
+        if (!byGpr) row.end_date = v.end_date || null;
+        if (isImpl && S.implStages.length) row.stage_id = v.stage_id || (firstStage() || {}).id || null;
+        if (v.status) { row.status = v.status; row.done_at = ["done", "archive"].includes(v.status) ? p0.done_at || new Date().toISOString() : null; }
         busy(e.target, true, "Сохраняю…");
         try {
           let p;
           if (isNew) {
-            const mx = await sb.from("projects").select("sort").eq("kind", kind).order("sort", { ascending: false }).limit(1);
-            p = check(await sb.from("projects").insert({ ...row, kind, status: "active", sort: ((mx.data && mx.data[0] && mx.data[0].sort) || 0) + 1 }).select().single());
-            const mem = $$("[data-mem]", el).filter((c) => c.checked).map((c) => ({ project_id: p.id, person_id: c.dataset.mem, perms: PRESETS.worker.perms }));
-            if (mem.length) check(await sb.from("project_members").insert(mem));
+            // новый — сверху списка (наименьший порядковый номер)
+            const mn = await sb.from("projects").select("sort").eq("kind", kind).order("sort", { ascending: true }).limit(1);
+            p = check(await sb.from("projects").insert({ status: "planned", ...row, kind, sort: ((mn.data && mn.data[0] && mn.data[0].sort) || 1) - 1 }).select().single());
+            const rows = (mem ? mem.get() : []).map((pid) => ({ project_id: p.id, person_id: pid, perms: PRESETS.worker.perms }));
+            if (rows.length) check(await sb.from("project_members").insert(rows));
             const c = cts.find((x) => x.id === row.contract_id);
             if (v.build && c && (c.services || []).length) await buildSchedule(p, c);
           } else {
@@ -239,19 +299,14 @@ export async function saveGpr(p, gpr, start, money) {
   if (money) { const m = await sb.from("obj_money").upsert({ project_id: p.id, amounts, updated_at: new Date().toISOString() }); if (m.error) throw new Error(m.error.message); }
   p.gpr = plain; p.start_date = start; p.end_date = end;
 }
-async function mergeAmounts(pid, gpr) {
-  const r = await sb.from("obj_money").select("amounts").eq("project_id", pid).maybeSingle();
-  const a = (r.data && r.data.amounts) || {};
-  gpr.stages.forEach((s) => [s, ...s.works].forEach((x) => { if (a[x.id]) x.amount = a[x.id]; }));
-}
 
 /** Внедрение из договора (кнопка в карточке договора): график из услуг. */
 export async function projectFromContract(c, client) {
   const ex = check(await sb.from("projects").select("id,kind").eq("contract_id", c.id));
   if (ex.length) return ex[0];
   const name = `${clientLabel(client)} — ${c.package_name || "внедрение"}`;
-  const mx = await sb.from("projects").select("sort").eq("kind", "client").order("sort", { ascending: false }).limit(1);
-  const p = check(await sb.from("projects").insert({ kind: "client", name, client_id: client.id, contract_id: c.id, status: "active", stage_id: (firstStage() || {}).id || null, start_date: c.start_date || null, end_date: c.plan_end || null, sort: ((mx.data && mx.data[0] && mx.data[0].sort) || 0) + 1 }).select().single());
+  const mn = await sb.from("projects").select("sort").eq("kind", "client").order("sort", { ascending: true }).limit(1);
+  const p = check(await sb.from("projects").insert({ kind: "client", name, client_id: client.id, contract_id: c.id, status: "planned", stage_id: (firstStage() || {}).id || null, start_date: c.start_date || null, end_date: c.plan_end || null, sort: ((mn.data && mn.data[0] && mn.data[0].sort) || 1) - 1 }).select().single());
   await buildSchedule(p, c);
   resetObjMeta();
   return p;
@@ -273,74 +328,75 @@ export async function buildSchedule(p, c) {
   return stages.reduce((a, x) => a + x.works.length, 0);
 }
 
-/** Работы с ответственным → задачи (одна на работу, срок — конец работы по плану). */
-async function makeTasks(p, gpr, start) {
-  const have = check(await sb.from("tasks").select("gpr_id").eq("project_id", p.id).not("gpr_id", "is", null));
-  const got = new Set(have.map((t) => t.gpr_id)), PD = planDates(gpr, start), soon = addDays(today(), 1);
-  const rows = leaves(gpr).filter((l) => l.x.who && !l.x.done && !got.has(l.x.id)).map((l) => ({
-    project_id: p.id, title: (l.x.title || "Работа").slice(0, 300), assignee: l.x.who, stage_name: l.solo ? "" : l.stage.title || "", auto: true, gpr_id: l.x.id,
-    due_at: new Date(`${PD[l.x.id].e}T18:00:00`).toISOString(), important: true, urgent: PD[l.x.id].e <= soon, priority: "high",
-    description: "Работа из графика. Когда закончите — отметьте задачу выполненной: в графике работа тоже станет выполненной.",
-  }));
-  if (rows.length) check(await sb.from("tasks").insert(rows));
-  return rows.length;
-}
 /** Выполненные задачи по работам графика отмечают работы выполненными. */
-async function syncFromTasks(p, gpr, start, money) {
-  const r = await sb.from("tasks").select("gpr_id,status").eq("project_id", p.id).not("gpr_id", "is", null);
-  if (r.error || !r.data.length) return;
+async function syncFromTasks(p, gpr, start, money, rows) {
   const L = leaves(gpr); let ch = false;
-  r.data.forEach((t) => { const l = L.find((q) => q.x.id === t.gpr_id); if (l && t.status === "done" && !l.x.done) { l.x.done = true; ch = true; } });
+  rows.forEach((t) => { const l = L.find((q) => q.x.id === t.gpr_id); if (l && t.status === "done" && !l.x.done) { l.x.done = true; ch = true; } });
   if (ch) { syncStageDone(gpr); try { await saveGpr(p, gpr, start, money); } catch (e) { console.warn(e); } }
 }
 
 /* ====================== карточка объекта ====================== */
+/** «(осталось 12 раб. дней)» или «(просрочено на 3 дня)» — рядом со сроками. */
+function leftHtml(p) {
+  if (!p.end_date || isClosed(p)) return "";
+  const t = today();
+  if (p.end_date < t) { const n = Math.round((parse(t) - parse(p.end_date)) / 864e5); return `<span class="ob-left late">(просрочено на ${n} ${plural(n, ["день", "дня", "дней"])})</span>`; }
+  const n = workdaysUntil(p.end_date) + (isWorkday(t) ? 1 : 0);
+  return `<span class="ob-left">(${n === 1 ? "остался" : "осталось"} ${n} раб. ${plural(n, ["день", "дня", "дней"])})</span>`;
+}
+const CONTRACT_SEL = "id,number,date,total,services,start_date,plan_end,package_name";
 export async function objectPage(main, kind, id, tab) {
-  const r = await sb.from("projects").select("*").eq("id", id).maybeSingle();
+  // объект вместе с клиентом и договором — одним запросом; участники и непрочитанные — параллельно
+  const [r, mr, un] = await Promise.all([
+    sb.from("projects").select(`*,${CLIENT_SEL},contract:contracts!projects_contract_id_fkey(${CONTRACT_SEL})`).eq("id", id).maybeSingle(),
+    sb.from("project_members").select("*").eq("project_id", id).order("created_at"),
+    unreadMap(),
+  ]);
   if (r.error) throw new Error(r.error.message);
   const p = r.data;
   if (!p) { main.innerHTML = `<a href="#/${KIND[kind].path}" class="small">← ${KIND[kind].title}</a><div class="empty" style="margin-top:12px">Объект не найден или у вас нет к нему доступа.</div>`; return; }
   if (p.kind !== kind) return location.replace(objUrl(p) + (tab ? "/" + tab : ""));
-  const K = KIND[p.kind];
-  const [mr, cl, ct, un] = await Promise.all([
-    sb.from("project_members").select("*").eq("project_id", id).order("created_at"),
-    p.client_id ? sb.from("clients").select("id,kind,name").eq("id", p.client_id).maybeSingle() : { data: null },
-    p.contract_id ? sb.from("contracts").select("id,number,date,total,services,start_date,plan_end,package_name").eq("id", p.contract_id).maybeSingle() : { data: null },
-    unreadMap(),
-  ]);
-  const members = mr.error ? [] : mr.data, client = cl.error ? null : cl.data, contract = ct.error ? null : ct.data;
+  const client = p.client || null, contract = p.contract || null; delete p.client; delete p.contract;
+  const K = KIND[p.kind], own = owner();
+  const members = mr.error ? [] : mr.data;
   const perms = myPerms(id, members);
-  const TABS = [perms.gpr_view && ["gpr", "График"], (perms.tasks_own || perms.tasks_all) && ["tasks", "Задачи"], perms.chat_read && ["chat", "Чат", un[id] || 0], perms.fin_view && ["fin", "Финансы"], ["people", "Участники", members.length]].filter(Boolean);
-  if (!TABS.some((t) => t[0] === tab)) tab = TABS[0][0];
-  const st = p.kind === "client" ? stageOf(p) : null, done = p.status === "done";
+  const TABS = [perms.gpr_view && ["gpr", "График"], (perms.tasks_own || perms.tasks_all) && ["tasks", "Задачи"], perms.chat_read && ["chat", "Чат", un[id] || 0], perms.fin_view && ["fin", "Финансы"], own && ["people", "Участники", members.length]].filter(Boolean);
+  if (TABS.length && !TABS.some((t) => t[0] === tab)) tab = TABS[0][0];
+  const st = p.kind === "client" ? stageOf(p) : null;
+  const stageCtl = !st ? "" : own && S.implStages.length > 1 ? `<select class="ob-stage" data-stage style="--sc:${esc(st.color)}" aria-label="Этап">${S.implStages.map((s) => `<option value="${s.id}"${s.id === st.id ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select>` : `<span class="ob-pill" style="--sc:${esc(st.color)}">${esc(st.name)}</span>`;
+  const datesInner = () => (!p.start_date && !p.end_date ? `<span class="muted">не заданы</span>` : `${p.start_date ? d(p.start_date) : "…"} — ${p.end_date ? d(p.end_date) : "…"} ${leftHtml(p)}`);
+  const statusCtl = own ? `<select class="ob-st ob-stsel st-${stOf(p)}" data-status aria-label="Статус">${STATUS.map(([k, l]) => `<option value="${k}"${k === stOf(p) ? " selected" : ""}>${l}</option>`).join("")}</select>` : statusPill(p);
   main.innerHTML = `<div class="ob-head">
       <a href="#/${K.path}" class="small ob-back">← ${K.title}</a>
-      <div class="ob-hrow"><div class="grow" style="min-width:0"><h1 class="ob-h1">${esc(p.name)}</h1>
-        <div class="ob-sub">${st ? (owner() && !done && S.implStages.length > 1 ? `<select class="ob-stage" data-stage style="--sc:${esc(st.color)}" aria-label="Этап">${S.implStages.map((s) => `<option value="${s.id}"${s.id === st.id ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select>` : `<span class="ob-pill" style="--sc:${esc(st.color)}">${esc(st.name)}</span>`) : ""}
-          ${done ? `<span class="st good">${p.kind === "client" ? "договор выполнен" : "завершён"}${p.done_at ? " " + d(iso(new Date(p.done_at))) : ""}</span>` : ""}
-          ${client ? `<a href="#/clients/${client.id}">${esc(clientLabel(client))}</a>` : ""}${contract ? `<a href="#/contracts/${contract.id}">договор № ${esc(contract.number)}</a>` : ""}
-          ${p.start_date ? `<span class="muted">${d(p.start_date)}${p.end_date ? " — " + d(p.end_date) : ""}</span>` : ""}</div></div>
-        ${owner() ? `<div class="ob-act"><button class="btn sm${done ? "" : " primary"}" data-fin data-pt="1">${done ? "Вернуть в работу" : p.kind === "client" ? "Договор выполнен" : "Завершить проект"}</button><button class="btn sm" data-edit data-pt="1">Изменить</button></div>` : ""}</div>
+      <div class="ob-hrow"><h1 class="ob-h1">${esc(p.name)}</h1>${statusCtl}<span class="grow"></span>${own ? `<button class="btn sm" data-edit data-pt="1">Изменить</button>` : ""}</div>
+      <div class="ob-meta">
+        ${st ? `<div class="ob-mi"><small>Этап</small>${stageCtl}</div>` : ""}
+        ${client ? `<div class="ob-mi"><small>Клиент</small><a href="#/clients/${client.id}">${esc(clientLabel(client))}</a></div>` : ""}
+        ${contract ? `<div class="ob-mi"><small>Договор</small><a href="#/contracts/${contract.id}">№ ${esc(contract.number)} от ${d(contract.date)}</a></div>` : ""}
+        <div class="ob-mi"><small>Сроки</small><span data-dates>${datesInner()}</span></div>
+      </div>
       ${p.description ? `<div class="ob-desc" data-desc title="Нажмите, чтобы развернуть">${esc(p.description)}</div>` : ""}
-      <nav class="tabs ob-tabs">${TABS.map(([k, l, n]) => `<a href="#/${K.path}/${id}/${k}" class="${tab === k ? "on" : ""}"${tab === k ? ' aria-current="page"' : ""}>${l}${n ? ` <em class="tab-n${k === "chat" ? " un" : ""}" data-tn="${k}">${n}</em>` : ""}</a>`).join("")}</nav></div>
+      ${TABS.length ? `<nav class="tabs ob-tabs">${TABS.map(([k, l, n]) => `<a href="#/${K.path}/${id}/${k}" class="${tab === k ? "on" : ""}"${tab === k ? ' aria-current="page"' : ""}>${l}${n ? ` <em class="tab-n${k === "chat" ? " un" : ""}" data-tn="${k}">${n}</em>` : ""}</a>`).join("")}</nav>` : ""}</div>
     <div id="obb" class="ob-body ob-${tab}"></div>`;
   const re = () => objectPage(main, kind, id, tab);
   const sg = $("[data-stage]", main);
-  if (sg) sg.onchange = async () => { const r2 = await sb.from("projects").update({ stage_id: sg.value }).eq("id", id).select("id"); if (r2.error || !r2.data.length) return toast(r2.error ? r2.error.message : "Нет права", true); p.stage_id = sg.value; sg.style.setProperty("--sc", stageOf(p).color); toast("Этап: " + stageOf(p).name); };
-  const fb = $("[data-fin]", main);
-  if (fb) fb.onclick = async () => {
-    if (!done && !(await confirmBox(p.kind === "client" ? `Отметить договор выполненным? «${p.name}» уйдёт в завершённые (их можно показать галочкой на доске).` : `Завершить проект «${p.name}»?`, done ? "Вернуть" : "Да"))) return;
-    const r2 = await sb.from("projects").update(done ? { status: "active", done_at: null } : { status: "done", done_at: new Date().toISOString() }).eq("id", id).select("id");
-    if (r2.error) return toast(r2.error.message, true);
-    resetObjMeta(); toast(done ? "Снова в работе" : p.kind === "client" ? "Договор выполнен" : "Проект завершён"); re();
+  if (sg) sg.onchange = async () => { const r2 = await sb.from("projects").update({ stage_id: sg.value }).eq("id", id).select("id"); if (r2.error || !r2.data.length) return toast(r2.error ? r2.error.message : "Нет права", true); p.stage_id = sg.value; sg.style.setProperty("--sc", stageOf(p).color); resetObjMeta(); toast("Этап: " + stageOf(p).name); };
+  const ss = $("[data-status]", main);
+  if (ss) ss.onchange = async () => {
+    const v = ss.value, row = { status: v, done_at: ["done", "archive"].includes(v) ? p.done_at || new Date().toISOString() : null };
+    const r2 = await sb.from("projects").update(row).eq("id", id).select("id");
+    if (r2.error || !r2.data.length) { ss.value = stOf(p); return toast(r2.error ? r2.error.message : "Нет права", true); }
+    Object.assign(p, row); ss.className = `ob-st ob-stsel st-${v}`; resetObjMeta(); toast("Статус: " + statusName(v));
+    $("[data-dates]", main).innerHTML = datesInner();
   };
   const eb = $("[data-edit]", main); if (eb) eb.onclick = () => objForm(p, () => re());
   const ds = $("[data-desc]", main); if (ds) ds.onclick = () => ds.classList.toggle("open");
   const box = $("#obb", main);
-  if (tab === "gpr") return gprTab(box, p, contract, perms, members);
+  if (!TABS.length) { box.innerHTML = `<div class="note">Вам пока не открыт ни один раздел этого объекта. Если нужен доступ — напишите Левону.</div>`; return; }
+  if (tab === "gpr") return gprTab(box, p, contract, perms, members, { re, dates: () => { const el = $("[data-dates]", main); if (el) el.innerHTML = datesInner(); } });
   if (tab === "tasks") {
     const tp = S.ttpls.find((t) => t.id === p.template_id);
-    box.innerHTML = `${owner() || perms.tasks_create ? `<div class="ob-tbar small muted">${tp ? `Шаблон задач: <b>${esc(tp.name)}</b>` : ""}<span class="grow"></span>${owner() && S.ttpls.length ? `<button class="btn sm" data-tpl data-pt="1">Задачи из шаблона…</button>` : ""}</div>` : ""}<div data-tb></div>`;
+    box.innerHTML = `${own || perms.tasks_create ? `<div class="ob-tbar small muted">${tp ? `Шаблон задач: <b>${esc(tp.name)}</b>` : ""}<span class="grow"></span>${own && S.ttpls.length ? `<button class="btn sm" data-tpl data-pt="1">Задачи из шаблона…</button>` : ""}</div>` : ""}<div data-tb></div>`;
     const tb = $("[data-tpl]", box); if (tb) tb.onclick = () => applyTemplateDialog(p, re, members);
     return taskBoard($("[data-tb]", box), { projectId: id, members });
   }
@@ -350,27 +406,31 @@ export async function objectPage(main, kind, id, tab) {
 }
 
 /* ---------- График ---------- */
-async function gprTab(box, p, contract, perms, members) {
+async function gprTab(box, p, contract, perms, members, hooks) {
   const edit = !!perms.gpr_edit;
   const money = !!perms.fin_view && (!edit || owner() || !!perms.fin_add); // редактор без права вносить финансы сумм не видит
   const gpr = p.gpr && p.gpr.stages ? JSON.parse(JSON.stringify(p.gpr)) : { stages: [] };
   gpr.stages.forEach((s) => (s.works = s.works || []));
-  if (money) await mergeAmounts(p.id, gpr);
   const start = startOf(p);
-  if (edit) await syncFromTasks(p, gpr, start, money);
+  // суммы и отметки «выполнено» из задач — параллельно
+  const [mo, tk] = await Promise.all([
+    money ? sb.from("obj_money").select("amounts").eq("project_id", p.id).maybeSingle() : null,
+    edit ? sb.from("tasks").select("gpr_id,status").eq("project_id", p.id).not("gpr_id", "is", null) : null,
+  ]);
+  if (mo && mo.data && mo.data.amounts) { const a = mo.data.amounts; gpr.stages.forEach((s) => [s, ...s.works].forEach((x) => { if (a[x.id]) x.amount = a[x.id]; })); }
+  if (tk && !tk.error && tk.data.length) await syncFromTasks(p, gpr, start, money, tk.data);
   const people = objPeople(p.id, members).map((x) => ({ id: x.id, name: x.name }));
   box.innerHTML = `<div data-ed></div>`;
-  const extra = `${owner() && contract && (contract.services || []).length ? `<button class="btn sm" data-fromc data-pt="1">Собрать из услуг договора</button>` : ""}${edit && perms.tasks_create ? `<button class="btn sm" data-mk data-pt="1" title="Каждой работе с ответственным — задача со сроком по плану">Задачи по графику</button>` : ""}`;
+  const actions = owner() && contract && (contract.services || []).length ? [{ label: "Собрать заново из услуг договора", run: async () => {
+    if (gpr.stages.length && !(await confirmBox("Собрать график заново из услуг договора? Текущий график заменится.", "Собрать"))) return;
+    ed.cancel(); const n = await buildSchedule(p, contract); toast(`Работ в графике: ${n}`); hooks.re();
+  } }] : [];
   const ed = gprEditor($("[data-ed]", box), {
-    gpr, start, total: contract ? contract.total : 0, people, readOnly: !edit, money, extraButtons: extra,
-    onSave: async (g) => { try { await saveGpr(p, g, start, money); } catch (e) { toast("График не сохранён: " + e.message, true); } },
-    onStart: async (ns, g) => { const s2 = isWorkday(ns) ? ns : nextWorkday(ns); try { ed.cancel(); await saveGpr(p, g, s2, money); toast("Начало работ: " + d(s2)); gprTab(box, p, contract, perms, members); } catch (e) { toast(e.message, true); } },
+    gpr, start, total: contract ? contract.total : 0, people, readOnly: !edit, money, actions, services: S.services,
+    onSave: async (g) => { try { await saveGpr(p, g, start, money); hooks.dates(); } catch (e) { toast("График не сохранён: " + e.message, true); } },
+    onStart: async (ns, g) => { const s2 = isWorkday(ns) ? ns : nextWorkday(ns); try { ed.cancel(); await saveGpr(p, g, s2, money); toast("Начало работ: " + d(s2)); hooks.re(); } catch (e) { toast(e.message, true); } },
     onDone: (x, on) => { sb.from("tasks").update({ status: on ? "done" : "todo", done_at: on ? new Date().toISOString() : null }).eq("project_id", p.id).eq("gpr_id", x.id).then(() => {}); },
   });
-  const fc = $("[data-fromc]", box);
-  if (fc) fc.onclick = async () => { if (gpr.stages.length && !(await confirmBox("Собрать график заново из услуг договора? Текущий график заменится.", "Собрать"))) return; ed.cancel(); const n = await buildSchedule(p, contract); toast(`Работ в графике: ${n}`); gprTab(box, p, contract, perms, members); };
-  const mk = $("[data-mk]", box);
-  if (mk) mk.onclick = async () => { busy(mk, true, "Ставлю…"); try { await ed.flush(); const n = await makeTasks(p, p.gpr, startOf(p)); toast(n ? `Поставлено задач: ${n}` : "Новых задач нет: у работ с ответственным задачи уже есть"); } catch (e) { toast(e.message, true); } busy(mk, false); };
 }
 
 /* ---------- Финансы: план и факт ---------- */

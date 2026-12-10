@@ -1,8 +1,8 @@
-import { needPdf, needDocx } from "./ui.js?v=21";
+import { needPdf, needDocx } from "./ui.js?v=22";
 // Сборка документов: договор, счёт, акт. Одна модель -> PDF (pdfmake) и DOCX (docx).
-import { moneyWords, moneyWordsCap, fmtMoney, intWords, plural } from "./words.js?v=21";
-import { dateText, dmy } from "./calendar.js?v=21";
-import { CONTRACT_TEMPLATE } from "./templates.js?v=21";
+import { moneyWords, moneyWordsCap, fmtMoney, intWords, plural } from "./words.js?v=22";
+import { dateText, dmy } from "./calendar.js?v=22";
+import { CONTRACT_TEMPLATE } from "./templates.js?v=22";
 
 /* ---------- стороны ---------- */
 export function initials(fio) {
@@ -166,8 +166,9 @@ export function contractModel(c, client, settings) {
         const last = i === svc.length - 1;
         const runs = [{ text: `2.1.${i + 1}. ` }, { text: s.name, bold: true }];
         if (s.description) runs.push({ text: ` — ${lc(s.description.replace(/[.;]\s*$/, ""))}` });
-        runs.push({ text: `. Срок оказания: ${(s.term || "в течение срока оказания Услуг").replace(/[.;]\s*$/, "")}.` });
-        runs.push({ text: ` Результат: ${lc((s.result || s.result_criteria || "").replace(/[.;]\s*$/, ""))}${last ? "." : ";"}` });
+        const res = lc((s.result || s.result_criteria || "").replace(/[.;]\s*$/, ""));
+        runs.push({ text: `. Срок оказания: ${(s.term || "в течение срока оказания Услуг").replace(/[.;]\s*$/, "")}${res || last ? "." : ";"}` });
+        if (res) runs.push({ text: ` Результат: ${res}${last ? "." : ";"}` });
         blocks.push({ t: "p", runs });
       });
     } else if (line.trim() === "{{stages}}") {

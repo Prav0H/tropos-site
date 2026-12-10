@@ -1,9 +1,9 @@
 // Календарь встреч: неделя по часам, встречи и занятость сотрудников; настройки записи; подключение Telegram.
-import { sb, S, check, personName, loadRefs } from "./db.js?v=21";
-import { esc, d, $, $$, toast, modal, field, formData, busy } from "./ui.js?v=21";
-import { today, iso, addDays } from "./calendar.js?v=21";
-import { can, isOwnerP } from "./access.js?v=21";
-import { delRec } from "./del.js?v=21";
+import { sb, S, check, personName, loadRefs } from "./db.js?v=22";
+import { esc, d, $, $$, toast, modal, field, formData, busy } from "./ui.js?v=22";
+import { today, iso, addDays } from "./calendar.js?v=22";
+import { can, isOwnerP } from "./access.js?v=22";
+import { delRec } from "./del.js?v=22";
 
 const COLORS = ["#2357f5", "#1d7f55", "#8b5cf6", "#e8432e", "#0ea5b7", "#a8600e", "#b5476f", "#6b6a68"];
 const WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
@@ -112,7 +112,7 @@ function meetForm(m, done) {
         if (r.error) return toast(r.error.message, true); close(); toast("Сохранено"); done();
       };
       const del = el.querySelector("[data-del]"); if (del) del.onclick = () => { close(); delRec({ table: "meetings", id: m.id, what: `встречу «${m.client_name || m.title}»`, done }); };
-      const dl = el.querySelector("[data-deal]"); if (dl) dl.onclick = async (e) => { e.preventDefault(); close(); const { dealCard } = await import("./crm.js?v=21"); const r = await sb.from("deals").select("*").eq("id", m.deal_id).single(); if (r.data) dealCard(r.data, done); };
+      const dl = el.querySelector("[data-deal]"); if (dl) dl.onclick = async (e) => { e.preventDefault(); close(); const { dealCard } = await import("./crm.js?v=22"); const r = await sb.from("deals").select("*").eq("id", m.deal_id).single(); if (r.data) dealCard(r.data, done); };
     },
   });
 }
