@@ -1,20 +1,20 @@
 // Настройки. Владелец: «Люди» (люди, вход, фото, доступы к разделам), «Компания» (реквизиты, прайс, шаблон договора),
 // «Рабочие настройки» (этапы внедрения, счета и статьи, шаблоны задач и графиков, воронки, резервная копия). У всех — «Моё меню».
 // v23: производственного календаря больше нет (праздники встроены в js/calendar.js), лишние пояснения убраны.
-import { sb, S, check, loadRefs, isOwner } from "./db.js?v=24.1";
-import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=24.1";
-import { today, iso } from "./calendar.js?v=24.1";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=24.1";
-import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=24.1";
-import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=24.1";
-import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=24.1";
-import { templatesSettings } from "./settings2.js?v=24.1";
-import { gprTemplates } from "./gprtpl.js?v=24.1";
-import { finSetup } from "./finance.js?v=24.1";
-import { priceList } from "./offers.js?v=24.1";
-import { serviceForm, packageForm } from "./views.js?v=24.1";
-import { implStagesDialog } from "./objects.js?v=24.1";
-import { delRec } from "./del.js?v=24.1";
+import { sb, S, check, loadRefs, isOwner } from "./db.js?v=24.2";
+import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=24.2";
+import { today, iso } from "./calendar.js?v=24.2";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=24.2";
+import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=24.2";
+import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=24.2";
+import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=24.2";
+import { templatesSettings } from "./settings2.js?v=24.2";
+import { gprTemplates } from "./gprtpl.js?v=24.2";
+import { finSetup } from "./finance.js?v=24.2";
+import { priceList } from "./offers.js?v=24.2";
+import { serviceForm, packageForm } from "./views.js?v=24.2";
+import { implStagesDialog } from "./objects.js?v=24.2";
+import { delRec } from "./del.js?v=24.2";
 
 // старые адреса вкладок → новые
 const OLD = { access: ["people"], roles: ["people"], dirs: ["people"], price: ["company", "price"], docs: ["company", "docs"], finance: ["work", "finance"], templates: ["work", "templates"] };
@@ -66,9 +66,10 @@ async function peopleTab(box, selId) {
   const list = [...S.people].sort((a, b) => (a.active === false) - (b.active === false) || a.name.localeCompare(b.name, "ru"));
   let cur = list.find((p) => p.id === selId) || list.find((p) => !ownerIds.has(p.id) && p.active !== false) || list[0] || null;
   const sections = (p) => RESOURCES.filter((r) => { const x = (p.permissions || {})[r.key] || {}; return x.watch || x.watchOwn || x.watchAll; }).length;
+  let pin = null, links = []; // код и ссылки текущего человека — их видят и кнопки карточки (bind)
   const draw = async () => {
     const [pr, lr] = cur && login(cur.id) ? await Promise.all([sb.from("pins").select("pin").eq("person_id", cur.id).maybeSingle(), sb.from("login_links").select("id,created_at,last_used").eq("person_id", cur.id).order("created_at", { ascending: false })]) : [{}, {}];
-    const pin = pr.data || null, links = lr.data || [], plen = pinLen();
+    pin = pr.data || null; links = lr.data || []; const plen = pinLen();
     const lastUse = links.map((l) => l.last_used).filter(Boolean).sort().pop();
     const linkInfo = links.length ? `Личная ссылка${links.length > 1 ? ` (${links.length})` : ""}: создана ${d(iso(new Date(links[0].created_at)))}${lastUse ? `, вход ${new Date(lastUse).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ", по ней ещё не входили"}` : "Личной ссылки нет";
     const isOwn = cur && ownerIds.has(cur.id), perms = cur ? closePerms(cur.permissions) : {};
