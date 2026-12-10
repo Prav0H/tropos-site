@@ -1233,6 +1233,7 @@ div.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--mu
 
 .ob-top{margin-bottom:10px}
 .ob-fbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:14px}
+.ob-fbar [hidden]{display:none}
 input.ob-q{width:220px;padding:6px 12px;border-radius:999px;font-size:13px}
 .ob-st{display:inline-flex;align-items:center;flex:none;font:600 11px/1 var(--body);padding:4px 8px;border-radius:999px;background:var(--sunk);color:var(--muted);white-space:nowrap}
 .ob-st.st-planned{background:rgba(125,160,220,.14);color:#a9c0e8}
