@@ -4,16 +4,16 @@
 // v26: в общем задачнике переключатель «Матрица / Календарь» (запоминается на устройстве, адрес #/tasks/cal); в календаре (workcal.js)
 // фильтр только «Ответственные» — тот же, что в матрице.
 // Плитки перетаскиваются мышью и пальцем (долгое нажатие). Что можно — решает база (task_can), экран лишь прячет кнопки.
-import { sb, S, check } from "./db.js?v=30";
-import { esc, d, $, $$, toast, modal, field, formData, msel, zk, confirmBox } from "./ui.js?v=30";
-import { today, iso, addDays } from "./calendar.js?v=30";
-import { isOwnerP, can } from "./access.js?v=30";
-import { delRec } from "./del.js?v=30";
-import { ava, personOf, firstName } from "./people.js?v=30";
-import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=30";
-import { putFile, openFile, kb } from "./files.js?v=30";
-import { dnd, justDragged } from "./drag.js?v=30";
-import { calView, calReset, calHome } from "./workcal.js?v=30";
+import { sb, S, check } from "./db.js?v=31";
+import { esc, d, $, $$, toast, modal, field, formData, msel, zk, confirmBox } from "./ui.js?v=31";
+import { today, iso, addDays } from "./calendar.js?v=31";
+import { isOwnerP, can } from "./access.js?v=31";
+import { delRec } from "./del.js?v=31";
+import { ava, personOf, firstName } from "./people.js?v=31";
+import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=31";
+import { putFile, openFile, kb } from "./files.js?v=31";
+import { dnd, justDragged } from "./drag.js?v=31";
+import { calView, calReset, calHome } from "./workcal.js?v=31";
 
 export const COLS = [
   ["q1", "Срочно Важно", { urgent: true, important: true }],
@@ -390,11 +390,12 @@ export async function taskCanvas(t, done, o = {}) {
     if (tdl) tdl.onclick = async () => { tdl.disabled = true; const ok = await delRec({ table: "tasks", id: t.id, what: `задачу «${t.title}»`, files: notes.map((n) => n.file_path).filter(Boolean), done: close }); if (!ok && tdl.isConnected) tdl.disabled = false; };
     $$("[data-ndel]", wrap).forEach((b) => (b.onclick = async () => {
       const n = notes.find((x) => x.id === b.dataset.ndel); if (!n) return;
-      if (!(await confirmBox(n.file_path && !n.text ? `Удалить файл «${n.file_name || "файл"}»?` : "Удалить комментарий?", "Удалить"))) return;
+      const fileOnly = n.file_path && !n.text, both = n.file_path && n.text, fn = n.file_name || "файл";
+      if (!(await confirmBox(fileOnly ? `Удалить файл «${fn}»?` : both ? `Удалить комментарий и файл «${fn}»?` : "Удалить комментарий?", "Удалить"))) return;
       const r = await sb.from("task_notes").delete().eq("id", n.id).select("id");
       if (r.error || !r.data || !r.data.length) return toast(r.error ? r.error.message : "Удалить комментарий может только автор или владелец", true);
       if (n.file_path) { try { await sb.storage.from("docs").remove([n.file_path]); } catch (er) { /* файл останется в хранилище — не страшно */ } }
-      await loadNotes(); render(); toast(n.file_path && !n.text ? "Файл удалён" : "Комментарий удалён");
+      await loadNotes(); render(); toast(fileOnly ? "Файл удалён" : both ? "Комментарий и файл удалены" : "Комментарий удалён");
     }));
     $$("[data-cdel]", wrap).forEach((b) => (b.onclick = async () => {
       const i = +b.dataset.cdel, list = Array.isArray(t.comments) ? t.comments : [];

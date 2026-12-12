@@ -1,19 +1,19 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=30";
-import { esc, toast, runLeave } from "./ui.js?v=30";
-import * as V from "./views.js?v=30";
-import * as CRM from "./crm.js?v=30";
-import { tasksPage } from "./tasks.js?v=30";
-import { objectsPage, objectPage } from "./objects.js?v=30";
-import { settings } from "./settings.js?v=30";
-import { unreadMap, loadObjMeta } from "./objlib.js?v=30";
-import { ava } from "./people.js?v=30";
-import { offerNew } from "./offers.js?v=30";
-import { financePage } from "./finance.js?v=30";
-import { telegramDialog } from "./cal.js?v=30";
-import { dashboard } from "./dash.js?v=30";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=30";
-import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=30";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=31";
+import { esc, toast, runLeave } from "./ui.js?v=31";
+import * as V from "./views.js?v=31";
+import * as CRM from "./crm.js?v=31";
+import { tasksPage } from "./tasks.js?v=31";
+import { objectsPage, objectPage } from "./objects.js?v=31";
+import { settings } from "./settings.js?v=31";
+import { unreadMap, loadObjMeta } from "./objlib.js?v=31";
+import { ava } from "./people.js?v=31";
+import { offerNew } from "./offers.js?v=31";
+import { financePage } from "./finance.js?v=31";
+import { telegramDialog } from "./cal.js?v=31";
+import { dashboard } from "./dash.js?v=31";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=31";
+import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=31";
 
 export const APP_VERSION = "1.0.0";
 // v27: номер версии — из адреса этого файла (main.js?v=N); на сервере версия записана в sw.js («tropos-vN»)
@@ -80,7 +80,6 @@ function shell() {
       ${nav.map(([k, l, h]) => (k === "sep" ? `<div class="nav-sep"></div>` : `<a class="nav" data-k="${k}" href="${h}"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ""}</svg>${l}${k === "impl" || k === "projects" ? `<em class="nav-n" data-nn="${k}" hidden></em>` : ""}</a>`)).join("")}
       <div class="sp"></div>
       <div class="me">${S.profile.person_id ? `<a href="#/me" class="me-ava" data-mebtn aria-haspopup="true" aria-expanded="false" title="${esc(S.profile.name)}">${ava(S.profile.person_id, "m")}</a>` : ""}<div class="me-txt"><a href="#/me" class="me-link"><b>${esc(S.profile.name)}</b> · ${isOwner() ? "владелец" : "сотрудник"}</a><br><a href="#/me" class="me-sm">Профиль</a> · <button id="tgcon">Telegram</button> · <button id="logout">Выйти</button></div></div>
-      <span class="ver" title="Версия программы">v${VER}</span>
     </aside>
     <main id="main"></main>
   </div>`;

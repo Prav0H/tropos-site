@@ -1,20 +1,23 @@
 // Настройки. Владелец: «Люди» (люди, вход, фото, доступы к разделам), «Компания» (реквизиты, прайс, шаблон договора),
 // «Рабочие настройки» (этапы внедрения, счета и статьи, шаблоны задач и графиков, воронки, резервная копия). У всех — «Моё меню».
 // v23: производственного календаря больше нет (праздники встроены в js/calendar.js), лишние пояснения убраны.
-import { sb, S, check, loadRefs, isOwner } from "./db.js?v=30";
-import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=30";
-import { today, iso } from "./calendar.js?v=30";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=30";
-import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=30";
-import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=30";
-import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=30";
-import { templatesSettings } from "./settings2.js?v=30";
-import { gprTemplates } from "./gprtpl.js?v=30";
-import { finSetup } from "./finance.js?v=30";
-import { priceList } from "./offers.js?v=30";
-import { serviceForm, packageForm } from "./views.js?v=30";
-import { implStagesDialog } from "./objects.js?v=30";
-import { delRec } from "./del.js?v=30";
+import { sb, S, check, loadRefs, isOwner } from "./db.js?v=31";
+import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=31";
+import { today, iso } from "./calendar.js?v=31";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=31";
+import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=31";
+import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=31";
+import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=31";
+import { templatesSettings } from "./settings2.js?v=31";
+import { gprTemplates } from "./gprtpl.js?v=31";
+import { finSetup } from "./finance.js?v=31";
+import { priceList } from "./offers.js?v=31";
+import { serviceForm, packageForm } from "./views.js?v=31";
+
+// номер версии — из адреса этого файла (?v=N, как у всех файлов программы); внизу меню его больше нет (v31)
+const VER = +(new URL(import.meta.url).searchParams.get("v") || 0);
+import { implStagesDialog } from "./objects.js?v=31";
+import { delRec } from "./del.js?v=31";
 
 // старые адреса вкладок → новые
 const OLD = { access: ["people"], roles: ["people"], dirs: ["people"], price: ["company", "price"], docs: ["company", "docs"], finance: ["work", "finance"], templates: ["work", "templates"] };
@@ -27,11 +30,11 @@ export async function settings(main, tab, sub) {
   await loadRefs();
   if (OLD[tab]) return location.replace(`#/settings/${OLD[tab].join("/")}`);
   const own = isOwner();
-  const TABS = own ? [["people", "Люди"], ["company", "Компания"], ["work", "Рабочие настройки"], ["mine", "Моё меню"]] : [["mine", "Моё меню"]];
+  const TABS = own ? [["work", "Рабочие настройки"], ["people", "Люди"], ["company", "Компания"], ["mine", "Моё меню"]] : [["mine", "Моё меню"]];
   if (!TABS.some((t) => t[0] === tab)) tab = TABS[0][0];
   const subs = SUB[tab] || [];
   if (subs.length && !subs.some((s) => s[0] === sub)) sub = subs[0][0];
-  main.innerHTML = `<div class="page-head"><h1>Настройки</h1></div>
+  main.innerHTML = `<div class="page-head"><h1>Настройки</h1><span class="ver" title="Версия программы">Версия ${VER}</span></div>
     <nav class="set-tabs">${TABS.map(([k, l]) => `<a href="#/settings/${k}" class="${tab === k ? "on" : ""}"${tab === k ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav>
     ${subs.length ? `<nav class="seg set-sub">${subs.map(([k, l]) => `<a href="#/settings/${tab}/${k}" aria-pressed="${sub === k}">${l}</a>`).join("")}</nav>` : ""}
     <div id="sb"></div>`;

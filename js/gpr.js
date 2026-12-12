@@ -13,8 +13,8 @@
 // за полосой при перетаскивании; «Этапы» — работы видны, но без сроков; строки двигаются за ⠿ (мышь, палец, ↑ ↓, меню).
 // v29: шаг правки — как у шкалы: в «Днях» полоса двигается и тянется по дню, в «Неделях» — на целые недели;
 // новая работа в «Неделях» — неделя (5 раб. дней), запас шкалы справа — не меньше трёх недель.
-import { esc, rub, d, toast, confirmBox, zk } from "./ui.js?v=30";
-import { today, nextWorkday, isWorkday, parse, addDays } from "./calendar.js?v=30";
+import { esc, rub, d, toast, confirmBox, zk } from "./ui.js?v=31";
+import { today, nextWorkday, isWorkday, parse, addDays } from "./calendar.js?v=31";
 
 const nid = () => "r" + Math.random().toString(36).slice(2, 9);
 const REL0 = () => ({ type: "after", days: 0, day: 1, dep: null });
@@ -247,9 +247,14 @@ export function gprEditor(root, opts) {
   };
 
   root.innerHTML = `<div class="gp-head" data-head></div><div class="gp-bulk" data-bulk hidden></div>
-    <div class="gp-wrap${narrow ? " gp-narrow" : ""}" data-gw><div class="gp-body" data-gb></div></div>
+    <div class="gp-wrap gp-hd" data-ghd hidden><div class="gp-body" data-ghb></div></div><div class="gp-wrap${narrow ? " gp-narrow" : ""}" data-gw><div class="gp-body" data-gb></div></div>
     <div class="gp-menu" data-menu hidden></div>`;
   const head = root.querySelector("[data-head]"), gw = root.querySelector("[data-gw]"), body = root.querySelector("[data-gb]"), menu = root.querySelector("[data-menu]"), bulk = root.querySelector("[data-bulk]");
+  // v31: в «Днях» график листается вбок, а шапка с датами нарисована отдельно над ним (hd, см. renderGrid): прилипает к верху окна
+  // и двигается вбок вместе с графиком; колесо вбок (или с Shift) над шапкой листает график
+  const hd = root.querySelector("[data-ghd]"), hdb = root.querySelector("[data-ghb]");
+  gw.addEventListener("scroll", () => { if (!hd.hidden) hd.scrollLeft = gw.scrollLeft; }, { passive: true });
+  hd.addEventListener("wheel", (e) => { const dx = e.deltaX || (e.shiftKey ? e.deltaY : 0); if (!dx) return; e.preventDefault(); gw.scrollLeft += dx; }, { passive: false });
 
   function render() { renderGrid(); renderHead(); save(); }
 
@@ -414,10 +419,13 @@ export function gprEditor(root, opts) {
     body.style.cssText = `--rh:${ROW_H}px;--lw:${LW}px;--gw:${AX.w}px;--dw:${dw}px;--wk:${(TPL ? 5 : 7) * dw}px;--c-lead:${COLS.lead}px;--c-name:${COLS.name}px;--c-amt:${COLS.amt}px`;
     const rows = visRows(), geo = {};
     const L = leaves(T), sumAll = MONEY ? L.reduce((a, l) => a + amountOf(l.x.amount, totalSum).rub, 0) : 0;
-    let h = `<div class="gr ghead"><div class="gl"><div class="c lead">${P && ui.picking ? `<input type="checkbox" class="pk" data-pickall aria-label="Выбрать все"${rows.length && rows.every((r) => ui.pick.has(r.ref.id)) ? " checked" : ""}>` : ""}</div>
+    const hh = `<div class="gr ghead"><div class="gl"><div class="c lead">${P && ui.picking ? `<input type="checkbox" class="pk" data-pickall aria-label="Выбрать все"${rows.length && rows.every((r) => ui.pick.has(r.ref.id)) ? " checked" : ""}>` : ""}</div>
       <div class="c title"><b>${ui.view === "stages" ? "Сроки по этапам" : "Этапы и работы"}</b><span>${L.length} ${plural(L.length, ["работа", "работы", "работ"])}${sumAll ? " · " + rub(sumAll) : ""}</span></div>
       ${COLS.who ? `<div class="c who">Ответственный</div>` : ""}${COLS.amt ? `<div class="c amt">Сумма</div>` : ""}${COLS.dts ? `<div class="c dts">Сроки</div>` : ""}${COLS.dur ? `<div class="c dur">Длит., дн.</div>` : ""}</div>
       <div class="grt">${headCells()}</div></div>`;
+    // прокрутка вбок (компьютер): шапка — в hd над графиком, в графике на её месте пустая строка той же высоты (стрелки и «сегодня» не сдвигаются)
+    const OUT = rows.length > 0 && !!AX.scroll && !matchMedia("(max-width:860px)").matches;
+    let h = OUT ? `<div class="gr ghead" aria-hidden="true"></div>` : hh;
     rows.forEach((row) => (h += rowHtml(row, res, geo, td)));
     if (!rows.length) h = `<div class="gp-empty">Графика пока нет.${RO ? "" : ` <button type="button" class="btn primary" data-addstage>${ICON.plus}Добавить первый этап</button>`}</div>`;
     else {
@@ -427,7 +435,10 @@ export function gprEditor(root, opts) {
     }
     body.innerHTML = h;
     if (rows.length && P) drawConnectors(res, rows, geo);
+    hd.className = ["gp-wrap", "gp-hd", ...[...gw.classList].filter((c) => c !== "gp-wrap" && c !== "gp-scroll")].join(" "); hd.hidden = !OUT;
+    hdb.style.cssText = body.style.cssText; hdb.innerHTML = OUT ? hh : "";
     gw.scrollLeft = sl; lastW = gw.clientWidth;
+    if (OUT) { hdb.style.minWidth = gw.scrollWidth + "px"; hd.scrollLeft = gw.scrollLeft; }
     // пока рисовали, ширина могла измениться (появилась полоса прокрутки страницы) — пересчитать шкалу один раз
     if (lastW && Math.abs(lastW - AX.cw) > 1 && !reflow) { reflow = true; try { renderGrid(); } finally { reflow = false; } }
   }

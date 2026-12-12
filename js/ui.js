@@ -1,6 +1,6 @@
 // Мелкие помощники интерфейса.
-import { fmtMoney } from "./words.js?v=30";
-import { dmy } from "./calendar.js?v=30";
+import { fmtMoney } from "./words.js?v=31";
+import { dmy } from "./calendar.js?v=31";
 
 export const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const rub = (n) => fmtMoney(n).replace(/,00$/, "") + " ₽";
@@ -174,4 +174,43 @@ export function msel(host, o) {
   };
   paint();
   return { get: () => [...sel], set: (s) => { sel = [...s]; paint(); }, setOpts: (x) => { opts = x; paint(); } };
+}
+
+/**
+ * Поле с поиском — выбор одного варианта: пишешь — список совпадений; выбор мышью или стрелками и Enter, Esc — закрыть список.
+ * Значение — в скрытом поле name (его собирает formData). Стёр текст и ушёл из поля — значение пустое.
+ * spick(host, { name, opts: [[value, label]], value, ph }) → { get(), set(value) }
+ */
+export function spick(host, o) {
+  const opts = o.opts || [], lab = (v) => { const x = opts.find(([k]) => String(k) === String(v)); return x ? x[1] : ""; };
+  let pop = null, list = [], hi = -1;
+  host.classList.add("sp");
+  host.innerHTML = `<input type="text" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="${esc(o.ph || "Начните вводить…")}"><input type="hidden" name="${esc(o.name)}">`;
+  const inp = host.firstElementChild, hid = host.lastElementChild;
+  const close = () => { if (!pop) return; pop.remove(); pop = null; inp.setAttribute("aria-expanded", "false"); };
+  const set = (v) => { hid.value = v == null ? "" : String(v); inp.value = lab(hid.value); close(); };
+  const draw = (all) => {
+    const q = all ? "" : inp.value.trim().toLowerCase();
+    list = opts.filter(([, l]) => !q || String(l).toLowerCase().includes(q)).slice(0, 60);
+    if (!pop) {
+      pop = document.createElement("div"); pop.className = "ms-pop sp-pop"; pop.setAttribute("role", "listbox"); host.appendChild(pop); inp.setAttribute("aria-expanded", "true");
+      pop.onmousedown = (e) => e.preventDefault(); // фокус остаётся в поле
+      pop.onclick = (e) => { const x = e.target.closest("[data-v]"); if (x) set(x.dataset.v); };
+    }
+    hi = list.length ? Math.min(Math.max(hi, 0), list.length - 1) : -1;
+    pop.innerHTML = list.length ? list.map(([v, l], i) => `<div class="ms-o${i === hi ? " hi" : ""}" role="option" aria-selected="${i === hi}" data-v="${esc(v)}">${esc(l)}</div>`).join("") : `<div class="ms-none">Ничего не найдено</div>`;
+    const h = pop.querySelector(".hi"); if (h) h.scrollIntoView({ block: "nearest" });
+  };
+  const typed = () => !!inp.value.trim() && inp.value !== lab(hid.value);
+  // фокус (в том числе возврат в окно): набранный текст не теряется — список по нему; иначе весь список и текст выделен
+  inp.onfocus = () => { hi = -1; const t = typed(); draw(!t); if (!t) inp.select(); };
+  inp.oninput = () => { hi = 0; draw(false); };
+  inp.onblur = () => { if (!inp.value.trim()) hid.value = ""; inp.value = lab(hid.value); close(); };
+  inp.onkeydown = (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (!pop) draw(!typed()); const k = list.length; if (!k) return; hi = e.key === "ArrowDown" ? (hi + 1) % k : hi <= 0 ? k - 1 : hi - 1; draw(!typed()); }
+    else if (e.key === "Enter" && pop) { e.preventDefault(); e.stopPropagation(); if (list[hi]) set(list[hi][0]); }
+    else if (e.key === "Escape" && pop) { e.stopPropagation(); close(); }
+  };
+  set(o.value);
+  return { get: () => hid.value, set };
 }

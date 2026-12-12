@@ -1,11 +1,11 @@
 // Финансы компании — по образцу раздела «Финансы» во «Включи систему»:
 // Деньги (счета и операции), Календарь (платёжный, с остатком на начало дня), Бюджет (план/факт по статьям),
 // Движение средств (по месяцам), Зарплата (начисления и выплаты). Счета и статьи — в «Настройках».
-import { sb, S, check, personName, accruals } from "./db.js?v=30";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=30";
-import { today, iso, parse, addDays } from "./calendar.js?v=30";
-import { can } from "./access.js?v=30";
-import { payouts } from "./views.js?v=30";
+import { sb, check, personName, accruals } from "./db.js?v=31";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, spick } from "./ui.js?v=31";
+import { today, iso, parse, addDays } from "./calendar.js?v=31";
+import { can } from "./access.js?v=31";
+import { payouts } from "./views.js?v=31";
 
 const TYPE = { in: "Доход", out: "Расход", transfer: "Перевод" };
 const KIND = { bank: "Банк", cash: "Наличные", card: "Карта" };
@@ -110,16 +110,19 @@ export function opForm(o, R, done) {
   modal({
     title: o.id ? `${TYPE[o.type]}${o.planned ? " (плановый)" : ""}` : `Новая операция`,
     body: `${synced ? `<div class="note info">Операция создана автоматически из ${o.payment_id ? "оплаты клиента по договору" : "выплаты сотруднику"}. Дата и сумма меняются там же, здесь — счёт, статья и комментарий.</div>` : ""}
-      <div class="grid3">${field("Операция", "type", o.type || "out", { options: Object.entries(TYPE), attrs: lock })}${field("Дата", "date", o.date || today(), { type: "date", attrs: lock })}${field("Сумма, ₽", "amount", o.amount, { type: "number", attrs: `min="0" step="0.01" ${lock}` })}</div>
-      <div class="grid3">${field("Счёт", "account_id", o.account_id || (acc[0] && acc[0].id) || "", { options: accOpts })}<div data-to>${field("На счёт", "to_account_id", o.to_account_id || "", { options: accOpts })}</div><div data-cat>${field("Статья", "category_id", o.category_id || "", { options: catOpts(o.type === "in" ? "in" : "out") })}</div></div>
-      <div class="grid3">${field("Договор", "contract_id", o.contract_id || "", { options: [["", "—"], ...R.cs.map((c) => [c.id, "№ " + c.number])], attrs: lock })}${field("Проект", "project_id", o.project_id || "", { options: [["", "—"], ...R.prj.map((p) => [p.id, (p.kind === "dev" ? "Развитие: " : "") + p.name])] })}${field("Сотрудник", "person_id", o.person_id || "", { options: [["", "—"], ...S.people.map((p) => [p.id, p.name])], attrs: lock })}</div>
+      <div class="grid3">${field("Операция", "type", o.type || "out", { options: Object.entries(TYPE), attrs: lock })}<div data-cat>${field("Статья", "category_id", o.category_id || "", { options: catOpts(o.type === "in" ? "in" : "out") })}</div>${field("Счёт", "account_id", o.account_id || (acc[0] && acc[0].id) || "", { options: accOpts })}<div data-to>${field("На счёт", "to_account_id", o.to_account_id || "", { options: accOpts })}</div></div>
+      <div class="grid3">${field("Сумма, ₽", "amount", o.amount, { type: "number", attrs: `min="0" step="0.01" ${lock}` })}<label class="f">Проект или внедрение<div data-prj></div></label>${field("Дата", "date", o.date || today(), { type: "date", attrs: lock })}</div>
       ${field("Комментарий", "comment", o.comment)}
-      ${synced ? "" : `<label class="chk"><input type="checkbox" name="planned"${o.planned ? " checked" : ""}> Плановая — ещё не прошла (попадёт в платёжный календарь)</label>`}`,
+      ${synced ? "" : `<label class="chk"><input type="checkbox" name="planned"${o.planned ? " checked" : ""}> Плановая</label>`}`,
     footer: edit ? `${o.id && !synced && can("finance", "delete") ? `<button class="btn danger" data-del>Удалить</button>` : ""}${o.id && o.planned ? `<button class="btn" data-run>Провести сегодня</button>` : ""}<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok>Сохранить</button>` : `<button class="btn" data-close>Закрыть</button>`,
     onMount: (el, close) => {
       const ty = el.querySelector("[name=type]"), catBox = el.querySelector("[data-cat]"), toBox = el.querySelector("[data-to]");
+      // проект или внедрение — поиском по названию (v31)
+      spick(el.querySelector("[data-prj]"), { name: "project_id", value: o.project_id || "", ph: "Начните вводить название",
+        opts: R.prj.map((p) => [p.id, (p.kind === "dev" ? "Проект: " : "Внедрение: ") + p.name]).sort((a, b) => a[1].localeCompare(b[1], "ru")) });
+      // у перевода вместо статьи — «На счёт» (после «Счёт»)
       const sync = (keep) => {
-        const tr = ty.value === "transfer"; toBox.style.visibility = tr ? "" : "hidden"; catBox.style.visibility = tr ? "hidden" : "";
+        const tr = ty.value === "transfer"; toBox.hidden = !tr; catBox.hidden = tr;
         if (!keep) catBox.innerHTML = field("Статья", "category_id", "", { options: catOpts(ty.value === "in" ? "in" : "out") });
       };
       ty.onchange = () => sync(false); sync(true);
@@ -130,7 +133,7 @@ export function opForm(o, R, done) {
         if (!(v.amount > 0)) { toast("Укажите сумму", true); return null; }
         if (!v.account_id) { toast("Выберите счёт", true); return null; }
         if (v.type === "transfer" && (!v.to_account_id || v.to_account_id === v.account_id)) { toast("Выберите другой счёт, на который переводите", true); return null; }
-        return { type: v.type, date: v.date || today(), amount: v.amount, account_id: v.account_id, to_account_id: v.type === "transfer" ? v.to_account_id : null, category_id: v.type === "transfer" ? null : v.category_id || null, contract_id: v.contract_id || null, project_id: v.project_id || null, person_id: v.person_id || null, comment: v.comment, planned: !!v.planned };
+        return { type: v.type, date: v.date || today(), amount: v.amount, account_id: v.account_id, to_account_id: v.type === "transfer" ? v.to_account_id : null, category_id: v.type === "transfer" ? null : v.category_id || null, contract_id: o.contract_id || null, project_id: v.project_id || null, person_id: o.person_id || null, comment: v.comment, planned: !!v.planned };
       };
       const write = async (row) => { const r = o.id ? await sb.from("fin_ops").update(row).eq("id", o.id) : await sb.from("fin_ops").insert(row); if (r.error) return toast(r.error.message, true); close(); done && done(); };
       el.querySelector("[data-ok]").onclick = () => { const row = collect(); if (row) write(row); };
