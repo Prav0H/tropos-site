@@ -13,8 +13,8 @@
 // за полосой при перетаскивании; «Этапы» — работы видны, но без сроков; строки двигаются за ⠿ (мышь, палец, ↑ ↓, меню).
 // v29: шаг правки — как у шкалы: в «Днях» полоса двигается и тянется по дню, в «Неделях» — на целые недели;
 // новая работа в «Неделях» — неделя (5 раб. дней), запас шкалы справа — не меньше трёх недель.
-import { esc, rub, d, toast, confirmBox, zk } from "./ui.js?v=29";
-import { today, nextWorkday, isWorkday, parse, addDays } from "./calendar.js?v=29";
+import { esc, rub, d, toast, confirmBox, zk } from "./ui.js?v=30";
+import { today, nextWorkday, isWorkday, parse, addDays } from "./calendar.js?v=30";
 
 const nid = () => "r" + Math.random().toString(36).slice(2, 9);
 const REL0 = () => ({ type: "after", days: 0, day: 1, dep: null });
@@ -30,9 +30,10 @@ const fmtP = (n) => (Math.round(n * 10) / 10).toLocaleString("ru-RU") + " %";
 // работа — после своей связи, иначе после предыдущей работы этапа, первая — от начала этапа; этап (его начало) — после своей
 // связи, иначе после предыдущего этапа; полоса этапа — от начала до конца самой поздней из его работ (но не короче своего срока).
 // Замкнутый круг (А после Б, Б после А — в том числе через порядок этапов) не учитывается: cycle = true, связь берётся по умолчанию.
+// v30: cycles — сколько раз связи замкнулись (редактор не даёт правке их прибавить), warn — строки, у которых связь сорвалась.
 export function resolve(t) {
   const res = {}, warn = {}, info = {}, anc = {}, busy = new Set(), CYC = "связь по кругу — не учтена";
-  let cycle = false;
+  let cycles = 0;
   t.stages.forEach((s, si) => { info[s.id] = { s, si }; (s.works || []).forEach((w, wi) => (info[w.id] = { s, si, w, wi })); });
   const startFrom = (r, pred, fb) => {
     if (r.type === "free") return Math.max(0, (r.day || 1) - 1);
@@ -48,7 +49,7 @@ export function resolve(t) {
   const get = (id) => {
     if (res[id]) return res[id];
     const it = info[id]; if (!it) return null;
-    if (busy.has(id)) { cycle = true; return null; }
+    if (busy.has(id)) { cycles++; return null; }
     busy.add(id);
     if (it.w) work(it); else stage(it);
     busy.delete(id);
@@ -58,26 +59,31 @@ export function resolve(t) {
   const anchorOf = (s, si) => {
     if (anc[s.id]) return anc[s.id];
     const key = "a:" + s.id;
-    if (busy.has(key)) { cycle = true; return { anchor: 0, pred: null, explicit: false }; }
+    if (busy.has(key)) { cycles++; return { anchor: 0, pred: null, explicit: false, cyc: true }; }
     busy.add(key);
     let pred = null, explicit = false;
+    // связь этапа со своей же работой не учитывается (интерфейс её не даёт; в старых графиках — как в v27) и кругом не считается
+    const dep = s.rel.dep && info[s.rel.dep] && info[s.rel.dep].s !== s ? s.rel.dep : null;
     if (s.rel.type !== "free") {
-      if (s.rel.dep && info[s.rel.dep]) { pred = get(s.rel.dep); if (pred) explicit = true; else warn[s.id] = CYC; }
-      if (!pred && si > 0) pred = get(t.stages[si - 1].id);
+      if (dep) { pred = get(dep); if (pred) explicit = true; else warn[s.id] = CYC; }
+      if (!pred && si > 0) { pred = get(t.stages[si - 1].id); if (!pred) warn[s.id] = CYC; }
     }
     busy.delete(key);
     return (anc[s.id] = { anchor: startFrom(s.rel, pred, 0), pred, explicit });
   };
   const work = (it) => {
     const { s, si, w, wi } = it;
-    let p = null, explicit = false, anchor = 0;
+    let p = null, explicit = false;
+    // связь работы со своим же этапом не учитывается (интерфейс её не даёт; в старых графиках — как в v27) и кругом не считается
+    const dep = w.rel.dep && w.rel.dep !== s.id && info[w.rel.dep] ? w.rel.dep : null;
     if (w.rel.type !== "free") {
-      anchor = anchorOf(s, si).anchor;
-      if (w.rel.dep && info[w.rel.dep]) { p = get(w.rel.dep); if (p) explicit = true; else warn[w.id] = CYC; }
-      if (!p && wi > 0) p = get(s.works[wi - 1].id);
-      if (!p) p = { id: s.id, start: anchor, end: anchor, dur: 0 };
+      if (dep) { p = get(dep); if (p) explicit = true; else warn[w.id] = CYC; }
+      if (!p && wi > 0) { p = get(s.works[wi - 1].id); if (!p) warn[w.id] = CYC; }
+      // начало этапа нужно, только если работе не от чего отсчитываться (v30: раньше бралось всегда, и лишняя зависимость
+      // давала ложный круг: этап после работы, которая ждёт работу этого этапа со своей связью)
+      if (!p) { const A = anchorOf(s, si); if (A.cyc) warn[w.id] = CYC; p = { id: s.id, start: A.anchor, end: A.anchor, dur: 0 }; }
     }
-    const start = startFrom(w.rel, p, anchor);
+    const start = startFrom(w.rel, p, 0);
     res[w.id] = { id: w.id, start, dur: w.dur, end: start + w.dur, predId: p ? p.id : null, predBar: bar(p), explicit };
   };
   const stage = (it) => {
@@ -90,7 +96,7 @@ export function resolve(t) {
   };
   t.stages.forEach((s) => { get(s.id); (s.works || []).forEach((w) => get(w.id)); });
   let total = 0; Object.values(res).forEach((r) => (total = Math.max(total, r.end)));
-  return { res, warn, total, cycle };
+  return { res, warn, total, cycle: cycles > 0, cycles };
 }
 
 /** Даты рабочих дней: dates[i] — i-й рабочий день от начала. */
@@ -140,7 +146,7 @@ export function gprSummary(gpr, start) {
 // v28: шкала — все календарные дни подряд (суббота, воскресенье и праздники — как обычные дни, без своего цвета); график
 // показывается целиком: без своей прокрутки по высоте, в «Просмотре» и «Неделях» — по ширине окна; «Дни» (только в
 // планировании) — крупно, при длинном графике прокручиваются вбок. Работа вставляется в любое место: «+» слева у строки.
-const ROW_H = 40, HEAD_H = 46, DW = { day: 48, week: 22 };
+const ROW_H = 40, HEAD_H = 46, DW = { day: 48 };
 const WD2 = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"], MON3 = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
 const AV = [["#332d1c", "#f0d98a"], ["#3a2430", "#f0a3c4"], ["#21302a", "#8fd8b0"], ["#2c2536", "#c9b2f2"], ["#382a20", "#f2b48a"], ["#2a2f22", "#cfe08a"]];
 const sv = (p, w = 16, sw = 2) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
@@ -157,6 +163,39 @@ const ICON = {
   grip: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
   dots: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
 };
+/* ---------- шкала и шаг правки (v29; проверяются в tests/gpr.test.mjs) ---------- */
+// шаг правки в столбцах шкалы: «Дни» — день; «Недели» — неделя (7 дней календаря, в шаблоне — 5 рабочих)
+export const stepCols = (scale, tpl) => (scale === "week" ? (tpl ? 5 : 7) : 1);
+// сдвиг мыши (в точках страницы) → сдвиг в столбцах, кратный шагу
+export const snapCols = (px, dw, unit) => Math.round(px / dw / unit) * unit;
+// конец полосы при растягивании: не левее начала; при шаге больше дня — только целыми шагами от прежнего конца
+export function endColSnap(c0, c1, dc, unit) { let c = c1 + dc; if (unit > 1) while (c < c0) c += unit; return Math.max(c0, c); }
+// «Недели» в планировании: шапка и сетка — по неделям, пока неделя шире 18 точек (иначе — месяцы)
+export const weeksHead = (plan, scale, dw, tpl) => plan && scale === "week" && dw * (tpl ? 5 : 7) >= 18;
+// подпись недели: широкая — «07.12 – 13.12», средняя — «07.12», узкая — число понедельника, у первого понедельника месяца — «янв»
+export function weekLabel(w, monday, last, newMonth) {
+  if (w >= 106) return `<b>${d(monday).slice(0, 5)} – ${d(last).slice(0, 5)}</b>`;
+  if (w >= 42) return `<b>${d(monday).slice(0, 5)}</b>`;
+  const x = parse(monday);
+  return `<b>${x.getDate()}</b><i>${newMonth ? MON3[x.getMonth()] : ""}</i>`;
+}
+// запас справа в «Просмотре» (столбцов шкалы): под подпись последней полосы («12 д») — около 30 точек, но шкала
+// не мельче minDw точек на день (иначе появилась бы прокрутка) и не меньше 2 столбцов
+export const viewTail = (base, avail, minDw) => Math.max(2, Math.min(Math.ceil((30 * base) / Math.max(1, avail - 30)), Math.floor(avail / minDw) - base));
+// сроки в шаблоне графика (без дат): «день 3» или «дни 3–5»
+export const tplRangeText = (start, dur) => (!dur ? "" : dur === 1 ? `день ${start + 1}` : `дни ${start + 1}–${start + dur}`);
+// шкала из столбцов календаря: столбец рабочего дня и рабочий день в столбце (выходной или праздник — ближайший рабочий)
+export function finishAxis(cols, dw, scroll) {
+  const colOf = [], last = cols.length - 1; cols.forEach((c, i) => { if (c.wd != null) colOf[c.wd] = i; });
+  const find = (c, step) => { for (let j = c; j >= 0 && j <= last; j += step) if (cols[j].wd != null) return cols[j].wd; return null; };
+  return {
+    cols, dw, w: cols.length * dw, scroll,
+    colOfWd: (i) => (colOf[Math.max(0, i)] != null ? colOf[Math.max(0, i)] : last),
+    // рабочий день в столбце c; выходной или праздник — ближайший рабочий вперёд (dir 1) или назад (dir −1)
+    wdAt: (c, dir) => { c = Math.max(0, Math.min(last, c)); const a = find(c, dir < 0 ? -1 : 1); return a != null ? a : find(c, dir < 0 ? 1 : -1) || 0; },
+  };
+}
+
 let cleanup = null;
 /**
  * @param root  контейнер
@@ -295,42 +334,33 @@ export function gprEditor(root, opts) {
   let LW = 0, COLS = null, AX = null, lastW = 0, reflow = false;
   const FIT = () => !PLAN() || ui.scale === "week";
   // шаг перетаскивания и растягивания в столбцах шкалы: день; в «Неделях» — неделя (7 дней календаря, в шаблоне — 5 рабочих)
-  const STEP = () => (ui.scale === "week" ? (TPL ? 5 : 7) : 1);
+  const STEP = () => stepCols(ui.scale, TPL);
   // «Недели» в планировании: шапка и сетка — по неделям, пока неделя шире 18 точек (иначе — месяцы)
-  const WKS = () => PLAN() && ui.scale === "week" && AX && AX.dw * (TPL ? 5 : 7) >= 18;
+  const WKS = () => !!AX && weeksHead(PLAN(), ui.scale, AX.dw, TPL);
   const colSet = () => {
     const P = PLAN();
     if (narrow) return { lead: P ? (ui.picking ? 80 : 56) : 40, name: P ? 190 : 150, who: 0, amt: 0, dts: 0, dur: 0 };
     return { lead: P ? (ui.picking ? 96 : 72) : 44, name: 300, who: ui.cols.who ? 140 : 0, amt: MONEY && ui.cols.amt ? (P ? 150 : 112) : 0, dts: P && ui.cols.dates ? 116 : 0, dur: P && ui.cols.dur ? 80 : 0 };
   };
-  function finishAxis(cols, dw, scroll) {
-    const colOf = [], last = cols.length - 1; cols.forEach((c, i) => { if (c.wd != null) colOf[c.wd] = i; });
-    const find = (c, step) => { for (let j = c; j >= 0 && j <= last; j += step) if (cols[j].wd != null) return cols[j].wd; return null; };
-    return {
-      cols, dw, w: cols.length * dw, scroll,
-      colOfWd: (i) => (colOf[Math.max(0, i)] != null ? colOf[Math.max(0, i)] : last),
-      // рабочий день в столбце c; выходной или праздник — ближайший рабочий вперёд (dir 1) или назад (dir −1)
-      wdAt: (c, dir) => { c = Math.max(0, Math.min(last, c)); const a = find(c, dir < 0 ? -1 : 1); return a != null ? a : find(c, dir < 0 ? 1 : -1) || 0; },
-    };
-  }
   function axis(total) {
     const P = PLAN(), cw = gw.clientWidth || 1000, avail = Math.max(narrow ? 100 : 200, cw - LW - 2);
-    // запас справа: в планировании — чтобы было куда тянуть полосу, в просмотре — под подпись последней полосы
-    // в «Неделях» — не меньше трёх недель, чтобы последнюю полосу можно было удлинить на неделю-другую
-    const tail = P ? Math.max(ui.scale === "week" ? (TPL ? 15 : 21) : 5, Math.ceil(total * 0.15)) : 2;
-    let first = null, s0 = null, need;
-    if (TPL) need = total + tail;
+    let first = null, s0 = null, base;
+    if (TPL) base = total;
     else {
       s0 = workDates(opts.start, 1)[0];
       first = addDays(s0, -((parse(s0).getDay() + 6) % 7)); // понедельник недели начала
       let last = total ? workDates(s0, total)[total - 1] : s0;
       const td = today();
       if (!P && td > last && td <= addDays(last, 14)) last = td; // график недавно закончился — «сегодня» тоже видно
-      need = Math.round((parse(last) - parse(first)) / 864e5) + 1 + tail;
+      base = Math.round((parse(last) - parse(first)) / 864e5) + 1;
     }
-    need = Math.max(need, 7);
+    // запас справа: в планировании — чтобы было куда тянуть полосу (в «Неделях» — не меньше трёх недель, чтобы последнюю
+    // полосу можно было удлинить на неделю-другую); в просмотре — под подпись последней полосы (viewTail, около 30 точек)
+    const minDw = narrow ? 3 : 2.5;
+    const tail = P ? Math.max(ui.scale === "week" ? (TPL ? 15 : 21) : 5, Math.ceil(total * 0.15)) : viewTail(base, avail, minDw);
+    const need = Math.max(base + tail, 7);
     let dw = DW.day;
-    if (FIT()) { dw = avail / need; dw = dw >= 6 ? Math.floor(dw) : Math.max(narrow ? 3 : 2.5, dw); }
+    if (FIT()) { dw = avail / need; dw = dw >= 6 ? Math.floor(dw) : Math.max(minDw, dw); }
     const n = Math.max(need, Math.floor(avail / dw)), scroll = n * dw > avail + 1;
     if (TPL) return { ...finishAxis(Array.from({ length: n }, (_, i) => ({ wd: i, date: null, wk: Math.floor(i / 5) })), dw, scroll), cw };
     const cols = []; let cur = first, k = 0;
@@ -345,7 +375,7 @@ export function gprEditor(root, opts) {
   const dateOfWd = (i) => (TPL ? null : AX.cols[AX.colOfWd(i)].date);
   const wdLabel = (i) => (TPL ? `день ${i + 1}` : d(workDates(opts.start, i + 1)[i]));
   const daysAgo = (s) => Math.max(1, Math.round((parse(today()) - parse(s)) / 864e5));
-  const rangeText = (r) => (!r.dur ? "" : TPL ? (r.dur === 1 ? `день ${r.end}` : `дни ${r.start + 1}–${r.end}`) : `${d(dateOfWd(r.start)).slice(0, 5)}–${d(dateOfWd(r.end - 1)).slice(0, 5)}`);
+  const rangeText = (r) => (!r.dur ? "" : TPL ? tplRangeText(r.start, r.dur) : `${d(dateOfWd(r.start)).slice(0, 5)}–${d(dateOfWd(r.end - 1)).slice(0, 5)}`);
   // полоса: от первого до последнего своего столбца, с маленьким отступом (на мелкой шкале — меньше)
   const barPad = () => Math.min(2, AX.dw / 6);
   const barBox = (r) => { const p = barPad(), c0 = AX.colOfWd(r.start), c1 = AX.colOfWd(r.end - 1); return { x: c0 * AX.dw + p, w: Math.max(4, (c1 - c0 + 1) * AX.dw - 2 * p) }; };
@@ -367,9 +397,8 @@ export function gprEditor(root, opts) {
       // неделя: широкая — «07.12 – 13.12», средняя — «07.12», узкая — число понедельника, а под первым понедельником месяца — «янв»
       let pm = -1;
       return groups(cols, (c) => addDays(c.date, -((c.dow + 6) % 7))).map((g) => {
-        const w = g.n * dw, x = parse(g.key), m = x.getMonth(), nm = m !== pm; pm = m;
-        const lbl = w >= 106 ? `<b>${d(g.a.date).slice(0, 5)} – ${d(g.b.date).slice(0, 5)}</b>` : w >= 42 ? `<b>${d(g.a.date).slice(0, 5)}</b>` : `<b>${x.getDate()}</b><i>${nm ? MON3[m] : ""}</i>`;
-        return cell(w, ` wk${w < 42 ? " wkn" : ""}${has(g) ? " td" : ""}`, lbl);
+        const w = g.n * dw, m = parse(g.key).getMonth(), nm = m !== pm; pm = m;
+        return cell(w, ` wk${w < 42 ? " wkn" : ""}${has(g) ? " td" : ""}`, weekLabel(w, g.key, g.b.date, nm));
       }).join("");
     }
     return groups(cols, (c) => c.date.slice(0, 7)).map((g) => { const x = parse(g.a.date); return cell(g.n * dw, ` wk${has(g) ? " td" : ""}`, `<b>${g.n * dw >= 34 ? MON3[x.getMonth()] + (g.n * dw >= 62 ? " " + String(x.getFullYear()).slice(2) : "") : ""}</b>`); }).join("");
@@ -460,7 +489,8 @@ export function gprEditor(root, opts) {
         // этап в виде «Этапы» — полная полоса (тянется и двигается, как работа); светлая часть — доля выполненных работ
         const pr = hasW ? `<i class="pr" style="width:${Math.round((x.works.filter((w) => w.done).length / x.works.length) * 100)}%"></i>` : "";
         bar = `<div class="bar${isS && SV ? " stg" : ""}${stc}${P && x.rel.type === "free" ? " free" : ""}${sel}${src}" data-bar="${x.id}" style="left:${bx}px;width:${bw}px" title="${esc(tip)}">${pr}${x.done && bw >= 16 ? ICON.tickS : ""}${P ? `<span class="rz" data-rz="${x.id}"></span>` : ""}</div>`;
-        bar += `<span class="blb${late && !P ? " late" : ""}" style="left:${bx + bw + (P ? 24 : 6)}px">${r.dur} д${late && !P ? ` · просрочено ${daysAgo(endD)} дн.` : ""}</span>`;
+        const lx = bx + bw + (P ? 24 : 6);
+        bar += `<span class="blb${late && !P ? " late" : ""}" style="left:${lx}px;max-width:${Math.max(0, AX.w - lx)}px">${r.dur} д${late && !P ? ` · просрочено ${daysAgo(endD)} дн.` : ""}</span>`;
       }
       if (P) bar += `<span class="lk" data-lk="${x.id}" style="left:${bx + bw + 5}px" title="Потяните к другой строке — связь"></span>`;
     }
@@ -548,6 +578,7 @@ export function gprEditor(root, opts) {
   function moveRow(srcId, tgtId, pos) {
     if (srcId === tgtId) return;
     const src = findRow(srcId), tgt = findRow(tgtId); if (!src || !tgt) return;
+    const m = mark();
     if (src.kind === "stage") {
       if (tgt.stage.id === srcId) return;
       const s = removeRow(srcId); let i = T.stages.findIndex((x) => x.id === tgt.stage.id);
@@ -558,7 +589,7 @@ export function gprEditor(root, opts) {
       if (tgt.kind === "work") { const st = T.stages.find((s) => s.id === tgt.stage.id); let i = st.works.findIndex((x) => x.id === tgtId); if (pos === "after") i += 1; st.works.splice(i, 0, w); }
       else { const si = T.stages.findIndex((s) => s.id === tgtId); if (pos === "after" || si === 0) T.stages[si].works.splice(0, 0, w); else T.stages[si - 1].works.push(w); }
     }
-    render();
+    if (!refuse(m, noMove(src.ref))) render();
   }
   // mark — строка, у которой рисуется золотая черта (сверху — «до», снизу — «после»)
   function dropTargetFor(srcId, rowEl, cy) {
@@ -596,30 +627,33 @@ export function gprEditor(root, opts) {
     if (t.kind === "stage" && s.kind === "work" && s.stage.id === tgtId) return toast("Этап не может зависеть от своей работы", true);
     // v28: связать можно с любой строкой — выше или ниже. Если зависимая строка стоит выше своего предшественника в том же
     // этапе (или этап — выше этапа), а иначе получился бы круг, она переносится сразу под предшественника. Настоящий круг — нельзя.
-    const snap = JSON.stringify(T.stages), had = resolve(T).cycle, tn = t.ref.title || (t.kind === "stage" ? "Этап" : "Работа"), sn = s.ref.title || "строка";
+    // v30: сравниваем число кругов до и после (в старом графике круг мог уже быть — новый всё равно нельзя)
+    const snap = JSON.stringify(T.stages), n0 = resolve(T).cycles, tn = t.ref.title || (t.kind === "stage" ? "Этап" : "Работа"), sn = s.ref.title || "строка";
     t.ref.rel.dep = srcId; t.ref.rel.type = "after";
     let moved = false;
-    if (!had && resolve(T).cycle) {
+    if (resolve(T).cycles > n0) {
       const same = s.kind === t.kind && (t.kind === "stage" || s.stage.id === t.stage.id);
       if (same) { placeAfter(tgtId, srcId); moved = true; }
-      if (!same || resolve(T).cycle) { restoreStages(snap); renderGrid(); return toast(`Так связать нельзя: «${sn}» сама идёт после «${tn}» — получился бы круг. Переставьте строки или отвяжите срок.`, true); }
+      if (!same || resolve(T).cycles > n0) { restoreStages(snap); renderGrid(); return toast(`Так связать нельзя: «${sn}» сама идёт после «${tn}» — получился бы круг. Переставьте строки или отвяжите срок.`, true); }
     }
     render();
     toast(moved ? `«${tn}» перенесена под «${sn}» и идёт после неё` : `«${tn}» теперь после «${sn}»`);
   }
   function toggleLink(id) {
     const x = getRef(id); if (!x) return;
-    if (x.rel.type === "free") { if (linkKeep(x)) toast("Срок привязан: " + relText(findRow(id))); }
+    if (x.rel.type === "free") { const m = mark(); if (linkKeep(x)) { if (refuse(m, NO_LINK)) return; toast("Срок привязан: " + relText(findRow(id))); } }
     else { x.rel.type = "free"; x.rel.day = resolve(T).res[id].start + 1; toast("Срок отвязан — строка стоит на своём дне"); }
     render();
   }
   function unlinkAll(list) { const { res } = resolve(T); let n = 0; list.forEach((r) => { const x = r.ref; if (x.rel.type === "free") return; x.rel.type = "free"; x.rel.day = res[x.id].start + 1; x.rel.dep = null; n++; }); render(); toast(n ? `Отвязано сроков: ${n}` : "Все сроки уже свободные"); }
-  function linkAll(list) { let n = 0, sk = 0; list.forEach((r) => { if (r.ref.rel.type !== "free") return; if (linkKeep(r.ref)) n++; else sk++; }); render(); toast(n ? `Связано строк: ${n}${sk ? `, не связано ${sk} (начинаются раньше предшественника)` : ""}` : sk ? "Эти строки начинаются раньше предшественников — сначала сдвиньте их" : "Все сроки уже связаны"); }
+  function linkAll(list) { const m = mark(); let n = 0, sk = 0; list.forEach((r) => { if (r.ref.rel.type !== "free") return; if (linkKeep(r.ref)) n++; else sk++; }); if (refuse(m, NO_LINK)) return; render(); toast(n ? `Связано строк: ${n}${sk ? `, не связано ${sk} (начинаются раньше предшественника)` : ""}` : sk ? "Эти строки начинаются раньше предшественников — сначала сдвиньте их" : "Все сроки уже связаны"); }
   async function deleteRow(id) {
     const row = findRow(id); if (!row) return; const x = row.ref, isS = row.kind === "stage";
     if (isS && x.works.length && !(await confirmBox(`Удалить этап «${x.title}» и ${x.works.length} ${plural(x.works.length, ["работу", "работы", "работ"])}? Связи других строк с ними будут сняты.`, "Удалить"))) return;
+    const m = mark();
     removeRow(id);
     flatRows().forEach((rr) => { if (rr.ref.rel.dep === id || (isS && x.works.some((w) => w.id === rr.ref.rel.dep))) rr.ref.rel.dep = null; });
+    if (refuse(m, `«${x.title || (isS ? "Этап" : "Работа")}» нельзя удалить: без ${isS ? "него" : "неё"} связи соседних строк замкнулись бы в круг. Сначала отвяжите их сроки.`)) return;
     if (ui.sel === id) ui.sel = null;
     render(); toast(isS ? "Этап удалён" : "Работа удалена");
   }
@@ -640,9 +674,16 @@ export function gprEditor(root, opts) {
     else { const st = r.stage, [w] = st.works.splice(r.wi, 1); st.works.splice(st.works.findIndex((x) => x.id === afterId) + 1, 0, w); }
   }
   const restoreStages = (snap) => T.stages.splice(0, T.stages.length, ...JSON.parse(snap));
+  // v30: никакая правка (перестановка, удаление, привязка) не замыкает связи в круг — иначе сроки встают неверно,
+  // а неверный срок конца уходит в базу. mark() — график до правки; refuse() — если кругов стало больше, откат и объяснение
+  const mark = () => ({ snap: JSON.stringify(T.stages), n: resolve(T).cycles });
+  function refuse(m, msg) { if (resolve(T).cycles <= m.n) return false; restoreStages(m.snap); render(); toast(msg, true); return true; }
+  const NO_LINK = "Так связать нельзя: получился бы круг. Переставьте строки или отвяжите срок.";
+  const noMove = (x) => `«${x.title || "Строка"}» нельзя поставить сюда${x.rel.type !== "free" && x.rel.dep && findRow(x.rel.dep) ? ` — она идёт после «${titleOf(x.rel.dep)}»` : ""}: получился бы круг. Сначала отвяжите срок или свяжите с другой строкой.`;
   // строку на одно место выше (−1) или ниже (1); работа с края этапа переходит в соседний этап
   function nudgeRow(id, dir, focus) {
     const row = findRow(id); if (!row) return;
+    const m = mark();
     if (row.kind === "stage") {
       const j = row.si + dir; if (j < 0 || j >= T.stages.length) return toast(dir < 0 ? "Этап и так первый" : "Этап и так последний");
       const [st] = T.stages.splice(row.si, 1); T.stages.splice(j, 0, st);
@@ -654,7 +695,7 @@ export function gprEditor(root, opts) {
         const [w] = st.works.splice(row.wi, 1); if (dir < 0) T.stages[k].works.push(w); else T.stages[k].works.unshift(w); ui.fold.delete(T.stages[k].id);
       }
     }
-    render();
+    if (!refuse(m, noMove(row.ref))) render();
     if (focus) { const g = body.querySelector(`[data-grip="${id}"]`); if (g) g.focus(); }
   }
   const placeMenu = (pos) => { const k = zk(), W = innerWidth / k, H = innerHeight / k; menu.style.left = Math.max(8, Math.min(pos.x / k, W - 330)) + "px"; menu.style.top = Math.max(8, Math.min(pos.y / k, H - menu.offsetHeight - 10)) + "px"; };
@@ -677,7 +718,7 @@ export function gprEditor(root, opts) {
       const bar = el.querySelector(`[data-bar="${id}"]`);
       if (bar && r.dur > 0) {
         const b = barBox(r); geo[id] = b; bar.style.left = b.x + "px"; bar.style.width = b.w + "px";
-        const lb = el.querySelector(".blb"); if (lb) { lb.style.left = b.x + b.w + (P ? 24 : 6) + "px"; if (P) lb.textContent = `${r.dur} д`; }
+        const lb = el.querySelector(".blb"); if (lb) { const lx = b.x + b.w + (P ? 24 : 6); lb.style.left = lx + "px"; lb.style.maxWidth = Math.max(0, AX.w - lx) + "px"; if (P) lb.textContent = `${r.dur} д`; }
         const lk = el.querySelector(".lk"); if (lk) lk.style.left = b.x + b.w + 5 + "px";
       }
       const dt = el.querySelector(".c.dts"); if (dt && dt.textContent) dt.textContent = rangeText(r);
@@ -720,10 +761,12 @@ export function gprEditor(root, opts) {
       if (a === "insw") return insertWork(x.id);
       if (a === "inss") return insertStage(row.si + 1);
       if (a === "del") return deleteRow(x.id);
+      const m = mark();
       if (a === "after" || a === "with" || a === "mid") x.rel.type = a;
       if (a === "unlink") { x.rel.type = "free"; x.rel.day = resolve(T).res[id].start + 1; }
       if (a === "relink") linkKeep(x);
       if (a === "undep") { x.rel.dep = null; x.rel.type = "after"; }
+      if (refuse(m, NO_LINK)) return;
       render();
     };
   }
@@ -747,9 +790,9 @@ export function gprEditor(root, opts) {
     if (bar) { e.preventDefault(); const x = getRef(bar.dataset.bar), r = resolve(T).res[x.id]; ds = { kind: "move", x, bar, x0: e.clientX, c0: AX.colOfWd(r.start), start0: r.start, ns: r.start, k: zk(), moved: false }; bar.classList.add("moving"); select(x.id); return; }
     if (e.target.closest(".gl") && row && !e.target.closest("input,select,button")) ds = { kind: "row", id: row.dataset.row, rowEl: row, x0: e.clientX, y0: e.clientY, started: false, target: null, edit: e.target.closest("[data-edit]") };
   });
-  const colDelta = (e, s) => { const u = STEP(); return Math.round((e.clientX - s.x0) / s.k / AX.dw / u) * u; };
+  const colDelta = (e, s) => snapCols((e.clientX - s.x0) / s.k, AX.dw, STEP());
   // конец полосы при растягивании; в «Неделях» шаг всегда неделя — короче остатка недели полоса не становится
-  const endCol = (s, dc) => { let c = s.c1 + dc; const u = STEP(); if (u > 1) while (c < s.c0) c += u; return Math.max(s.c0, c); };
+  const endCol = (s, dc) => endColSnap(s.c0, s.c1, dc, STEP());
   // предпросмотр: на время считаем график с новым началом или сроком строки и двигаем всё на экране; сами данные не меняются
   const preview = (s) => {
     const e = s.ev; if (!e) return;
@@ -817,11 +860,13 @@ export function gprEditor(root, opts) {
   };
   const onKey = (e) => { if (e.key !== "Escape") return; menu.hidden = true; closePop(); if (ui.linkSrc) { ui.linkSrc = null; renderGrid(); } };
   document.addEventListener("pointermove", onMove); document.addEventListener("pointerup", onUp); document.addEventListener("pointercancel", onCancel);
+  window.addEventListener("blur", onCancel); // v30: Alt+Tab посреди перетаскивания — кнопку отпустят уже в другом окне
   document.addEventListener("click", onDocClick); document.addEventListener("keydown", onKey);
   // окно стало шире или уже (свернули меню, повернули телефон) — шкала заново подстраивается под ширину
   if (typeof ResizeObserver === "function") { ro = new ResizeObserver(() => { const w = gw.clientWidth; if (!gw.isConnected || !w || Math.abs(w - lastW) < 2 || ds) return; renderGrid(); }); ro.observe(gw); }
   cleanup = () => {
     document.removeEventListener("pointermove", onMove); document.removeEventListener("pointerup", onUp); document.removeEventListener("pointercancel", onCancel);
+    window.removeEventListener("blur", onCancel);
     document.removeEventListener("click", onDocClick); document.removeEventListener("keydown", onKey); if (ro) ro.disconnect();
   };
   // ⠿ с клавиатуры: ↑ и ↓ двигают строку

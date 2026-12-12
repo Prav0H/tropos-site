@@ -1474,7 +1474,7 @@ button.gp-ck.on:hover>span{border-color:#5cc98f}
 .gp-body .bar.sb i{display:block;height:100%;background:var(--b-st-ok)}
 .gp-body .bar.stg:not(.done):not(.late){background:var(--b-st);border-color:var(--b-now-bd)}
 .gp-body .bar .pr{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--b-st-ok);opacity:.35;pointer-events:none}
-.gp-body .blb{position:absolute;top:11px;z-index:2;font-size:12.5px;line-height:18px;color:var(--b-lbl);white-space:nowrap;pointer-events:none}
+.gp-body .blb{position:absolute;top:11px;z-index:2;font-size:12.5px;line-height:18px;color:var(--b-lbl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .gp-body .blb.late{color:var(--b-late-bd);font-weight:600}
 .gp-plan .gp-body .bar{cursor:grab}
 .gp-plan .gp-body .bar.free{border-style:dashed}
