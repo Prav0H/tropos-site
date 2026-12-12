@@ -4,16 +4,16 @@
 // v26: в общем задачнике переключатель «Матрица / Календарь» (запоминается на устройстве, адрес #/tasks/cal); в календаре (workcal.js)
 // фильтр только «Ответственные» — тот же, что в матрице.
 // Плитки перетаскиваются мышью и пальцем (долгое нажатие). Что можно — решает база (task_can), экран лишь прячет кнопки.
-import { sb, S, check } from "./db.js?v=28";
-import { esc, d, $, $$, toast, modal, field, formData, msel, zk, confirmBox } from "./ui.js?v=28";
-import { today, iso, addDays } from "./calendar.js?v=28";
-import { isOwnerP, can } from "./access.js?v=28";
-import { delRec } from "./del.js?v=28";
-import { ava, personOf, firstName } from "./people.js?v=28";
-import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=28";
-import { putFile, openFile, kb } from "./files.js?v=28";
-import { dnd, justDragged } from "./drag.js?v=28";
-import { calView, calReset, calHome } from "./workcal.js?v=28";
+import { sb, S, check } from "./db.js?v=29";
+import { esc, d, $, $$, toast, modal, field, formData, msel, zk, confirmBox } from "./ui.js?v=29";
+import { today, iso, addDays } from "./calendar.js?v=29";
+import { isOwnerP, can } from "./access.js?v=29";
+import { delRec } from "./del.js?v=29";
+import { ava, personOf, firstName } from "./people.js?v=29";
+import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=29";
+import { putFile, openFile, kb } from "./files.js?v=29";
+import { dnd, justDragged } from "./drag.js?v=29";
+import { calView, calReset, calHome } from "./workcal.js?v=29";
 
 export const COLS = [
   ["q1", "Срочно Важно", { urgent: true, important: true }],

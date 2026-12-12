@@ -11,8 +11,10 @@
 // v28: шкала — все дни подряд, выходные и праздники ничем не выделены; график целиком, без своей прокрутки (в «Просмотре»
 // и «Неделях» — по ширине окна); связь с любой строкой (нельзя только замкнутый круг); стрелки, связанные строки и сроки идут
 // за полосой при перетаскивании; «Этапы» — работы видны, но без сроков; строки двигаются за ⠿ (мышь, палец, ↑ ↓, меню).
-import { esc, rub, d, toast, confirmBox, zk } from "./ui.js?v=28";
-import { today, nextWorkday, isWorkday, parse, addDays } from "./calendar.js?v=28";
+// v29: шаг правки — как у шкалы: в «Днях» полоса двигается и тянется по дню, в «Неделях» — на целые недели;
+// новая работа в «Неделях» — неделя (5 раб. дней), запас шкалы справа — не меньше трёх недель.
+import { esc, rub, d, toast, confirmBox, zk } from "./ui.js?v=29";
+import { today, nextWorkday, isWorkday, parse, addDays } from "./calendar.js?v=29";
 
 const nid = () => "r" + Math.random().toString(36).slice(2, 9);
 const REL0 = () => ({ type: "after", days: 0, day: 1, dep: null });
@@ -292,6 +294,10 @@ export function gprEditor(root, opts) {
      «Дни» — 48 точек на день; если не влезает — прокрутка вбок (только в планировании). --- */
   let LW = 0, COLS = null, AX = null, lastW = 0, reflow = false;
   const FIT = () => !PLAN() || ui.scale === "week";
+  // шаг перетаскивания и растягивания в столбцах шкалы: день; в «Неделях» — неделя (7 дней календаря, в шаблоне — 5 рабочих)
+  const STEP = () => (ui.scale === "week" ? (TPL ? 5 : 7) : 1);
+  // «Недели» в планировании: шапка и сетка — по неделям, пока неделя шире 18 точек (иначе — месяцы)
+  const WKS = () => PLAN() && ui.scale === "week" && AX && AX.dw * (TPL ? 5 : 7) >= 18;
   const colSet = () => {
     const P = PLAN();
     if (narrow) return { lead: P ? (ui.picking ? 80 : 56) : 40, name: P ? 190 : 150, who: 0, amt: 0, dts: 0, dur: 0 };
@@ -310,7 +316,8 @@ export function gprEditor(root, opts) {
   function axis(total) {
     const P = PLAN(), cw = gw.clientWidth || 1000, avail = Math.max(narrow ? 100 : 200, cw - LW - 2);
     // запас справа: в планировании — чтобы было куда тянуть полосу, в просмотре — под подпись последней полосы
-    const tail = P ? Math.max(5, Math.ceil(total * 0.15)) : 2;
+    // в «Неделях» — не меньше трёх недель, чтобы последнюю полосу можно было удлинить на неделю-другую
+    const tail = P ? Math.max(ui.scale === "week" ? (TPL ? 15 : 21) : 5, Math.ceil(total * 0.15)) : 2;
     let first = null, s0 = null, need;
     if (TPL) need = total + tail;
     else {
@@ -347,16 +354,24 @@ export function gprEditor(root, opts) {
   function headCells() {
     const { cols, dw } = AX, td = today(), cell = (w, cls, inner) => `<div class="hc${cls}" style="width:${w}px">${inner}</div>`;
     if (TPL) {
-      if (dw >= 20) return cols.map((c) => cell(dw, "", `<b>${c.wd + 1}</b><i>${c.wd % 5 === 0 && dw * 5 >= 40 ? "нед " + (c.wk + 1) : ""}</i>`)).join("");
+      if (dw >= 20 && !WKS()) return cols.map((c) => cell(dw, "", `<b>${c.wd + 1}</b><i>${c.wd % 5 === 0 && dw * 5 >= 40 ? "нед " + (c.wk + 1) : ""}</i>`)).join("");
       return groups(cols, (c) => c.wk).map((g) => cell(g.n * dw, " wk", `<b>${g.n * dw >= 52 ? "нед. " + (g.key + 1) : g.key + 1}</b>`)).join("");
     }
-    if (dw >= 20) {
+    if (dw >= 20 && !WKS()) {
       // под первым числом месяца (и в первом столбце) — «дек», «янв» вместо дня недели; отдельной строки с месяцем нет
       let pm = -1;
       return cols.map((c) => { const x = parse(c.date), m = x.getMonth(), nm = m !== pm; pm = m; return cell(dw, `${c.date === td ? " td" : ""}${nm ? " mon" : ""}`, `<b>${x.getDate()}</b><i>${nm ? MON3[m] : dw >= 26 ? WD2[c.dow] : ""}</i>`); }).join("");
     }
     const has = (g) => g.a.date <= td && td <= g.b.date;
-    if (dw >= 6) return groups(cols, (c) => addDays(c.date, -((c.dow + 6) % 7))).map((g) => cell(g.n * dw, ` wk${has(g) ? " td" : ""}`, `<b>${g.n * dw >= 106 ? d(g.a.date).slice(0, 5) + " – " + d(g.b.date).slice(0, 5) : g.n * dw >= 42 ? d(g.a.date).slice(0, 5) : ""}</b>`)).join("");
+    if (dw >= 6 || WKS()) {
+      // неделя: широкая — «07.12 – 13.12», средняя — «07.12», узкая — число понедельника, а под первым понедельником месяца — «янв»
+      let pm = -1;
+      return groups(cols, (c) => addDays(c.date, -((c.dow + 6) % 7))).map((g) => {
+        const w = g.n * dw, x = parse(g.key), m = x.getMonth(), nm = m !== pm; pm = m;
+        const lbl = w >= 106 ? `<b>${d(g.a.date).slice(0, 5)} – ${d(g.b.date).slice(0, 5)}</b>` : w >= 42 ? `<b>${d(g.a.date).slice(0, 5)}</b>` : `<b>${x.getDate()}</b><i>${nm ? MON3[m] : ""}</i>`;
+        return cell(w, ` wk${w < 42 ? " wkn" : ""}${has(g) ? " td" : ""}`, lbl);
+      }).join("");
+    }
     return groups(cols, (c) => c.date.slice(0, 7)).map((g) => { const x = parse(g.a.date); return cell(g.n * dw, ` wk${has(g) ? " td" : ""}`, `<b>${g.n * dw >= 34 ? MON3[x.getMonth()] + (g.n * dw >= 62 ? " " + String(x.getFullYear()).slice(2) : "") : ""}</b>`); }).join("");
   }
 
@@ -366,7 +381,7 @@ export function gprEditor(root, opts) {
     const { res, total } = resolve(T);
     AX = axis(total);
     const dw = AX.dw, td = today();
-    gw.classList.toggle("gp-plan", P); gw.classList.toggle("gp-wk", dw < 20); gw.classList.toggle("gp-nogrid", dw < 4); gw.classList.toggle("gp-scroll", !!AX.scroll); gw.classList.toggle("gp-picking", P && ui.picking); gw.classList.toggle("gp-linkmode", P && ui.linkMode);
+    gw.classList.toggle("gp-plan", P); gw.classList.toggle("gp-wk", dw < 20 || WKS()); gw.classList.toggle("gp-nogrid", dw < 4 && !WKS()); gw.classList.toggle("gp-scroll", !!AX.scroll); gw.classList.toggle("gp-picking", P && ui.picking); gw.classList.toggle("gp-linkmode", P && ui.linkMode);
     body.style.cssText = `--rh:${ROW_H}px;--lw:${LW}px;--gw:${AX.w}px;--dw:${dw}px;--wk:${(TPL ? 5 : 7) * dw}px;--c-lead:${COLS.lead}px;--c-name:${COLS.name}px;--c-amt:${COLS.amt}px`;
     const rows = visRows(), geo = {};
     const L = leaves(T), sumAll = MONEY ? L.reduce((a, l) => a + amountOf(l.x.amount, totalSum).rub, 0) : 0;
@@ -444,7 +459,7 @@ export function gprEditor(root, opts) {
         const stc = x.done ? " done" : late ? " late" : now ? " now" : "";
         // этап в виде «Этапы» — полная полоса (тянется и двигается, как работа); светлая часть — доля выполненных работ
         const pr = hasW ? `<i class="pr" style="width:${Math.round((x.works.filter((w) => w.done).length / x.works.length) * 100)}%"></i>` : "";
-        bar = `<div class="bar${isS && SV ? " stg" : ""}${stc}${P && x.rel.type === "free" ? " free" : ""}${sel}${src}" data-bar="${x.id}" style="left:${bx}px;width:${bw}px" title="${esc(tip)}">${pr}${x.done ? ICON.tickS : ""}${P ? `<span class="rz" data-rz="${x.id}"></span>` : ""}</div>`;
+        bar = `<div class="bar${isS && SV ? " stg" : ""}${stc}${P && x.rel.type === "free" ? " free" : ""}${sel}${src}" data-bar="${x.id}" style="left:${bx}px;width:${bw}px" title="${esc(tip)}">${pr}${x.done && bw >= 16 ? ICON.tickS : ""}${P ? `<span class="rz" data-rz="${x.id}"></span>` : ""}</div>`;
         bar += `<span class="blb${late && !P ? " late" : ""}" style="left:${bx + bw + (P ? 24 : 6)}px">${r.dur} д${late && !P ? ` · просрочено ${daysAgo(endD)} дн.` : ""}</span>`;
       }
       if (P) bar += `<span class="lk" data-lk="${x.id}" style="left:${bx + bw + 5}px" title="Потяните к другой строке — связь"></span>`;
@@ -610,7 +625,7 @@ export function gprEditor(root, opts) {
   }
   function insertWork(rowId) {
     const row = findRow(rowId); if (!row) return;
-    const w = mkW("Новая работа", 3);
+    const w = mkW("Новая работа", ui.scale === "week" ? 5 : 3);
     if (row.kind === "stage") { row.ref.works.unshift(w); ui.fold.delete(row.ref.id); } else row.stage.works.splice(row.wi + 1, 0, w);
     ui.sel = w.id; render(); startEdit(w.id);
   }
@@ -732,7 +747,9 @@ export function gprEditor(root, opts) {
     if (bar) { e.preventDefault(); const x = getRef(bar.dataset.bar), r = resolve(T).res[x.id]; ds = { kind: "move", x, bar, x0: e.clientX, c0: AX.colOfWd(r.start), start0: r.start, ns: r.start, k: zk(), moved: false }; bar.classList.add("moving"); select(x.id); return; }
     if (e.target.closest(".gl") && row && !e.target.closest("input,select,button")) ds = { kind: "row", id: row.dataset.row, rowEl: row, x0: e.clientX, y0: e.clientY, started: false, target: null, edit: e.target.closest("[data-edit]") };
   });
-  const colDelta = (e, s) => Math.round((e.clientX - s.x0) / s.k / AX.dw);
+  const colDelta = (e, s) => { const u = STEP(); return Math.round((e.clientX - s.x0) / s.k / AX.dw / u) * u; };
+  // конец полосы при растягивании; в «Неделях» шаг всегда неделя — короче остатка недели полоса не становится
+  const endCol = (s, dc) => { let c = s.c1 + dc; const u = STEP(); if (u > 1) while (c < s.c0) c += u; return Math.max(s.c0, c); };
   // предпросмотр: на время считаем график с новым началом или сроком строки и двигаем всё на экране; сами данные не меняются
   const preview = (s) => {
     const e = s.ev; if (!e) return;
@@ -742,9 +759,9 @@ export function gprEditor(root, opts) {
       if (ns !== s.ns) { s.ns = ns; const keep = JSON.stringify(s.x.rel); applyStart(s.x, ns, true); const R = resolve(T).res; s.x.rel = JSON.parse(keep); layout(R); }
       showTip(e, `с ${wdLabel(ns)}`);
     } else {
-      const c1 = Math.max(s.c0, s.c1 + colDelta(e, s)), nd = Math.max(1, AX.wdAt(c1, -1) - s.start0 + 1), dur = Math.max(1, nd - s.off);
+      const c1 = endCol(s, colDelta(e, s)), nd = Math.max(1, AX.wdAt(c1, -1) - s.start0 + 1), dur = Math.max(1, nd - s.off);
       if (dur !== s.nd) { s.nd = dur; const keep = s.x.dur; s.x.dur = dur; const R = resolve(T).res; s.x.dur = keep; layout(R); }
-      showTip(e, daysText(nd));
+      showTip(e, STEP() === 1 ? daysText(nd) : TPL ? `дни ${s.start0 + 1}–${s.start0 + nd} · ${daysText(nd)}` : `до ${wdLabel(s.start0 + nd - 1)} · ${daysText(nd)}`);
     }
   };
   // строку тянут к краю окна — страница сама прокручивается (у графика больше нет своей прокрутки)
@@ -780,7 +797,7 @@ export function gprEditor(root, opts) {
     if (x.kind === "move") { x.bar.classList.remove("moving"); const dc = colDelta(e, x); if (!x.moved || !dc) return renderGrid(); const ns = Math.max(0, AX.wdAt(x.c0 + dc, 1)); if (ns === x.start0) return renderGrid(); applyStart(x.x, ns); render(); }
     else if (x.kind === "resize") {
       x.bar.classList.remove("moving");
-      const c1 = Math.max(x.c0, x.c1 + colDelta(e, x)), nd = Math.max(1, AX.wdAt(c1, -1) - x.start0 + 1);
+      const c1 = endCol(x, colDelta(e, x)), nd = Math.max(1, AX.wdAt(c1, -1) - x.start0 + 1);
       x.x.dur = Math.max(1, nd - x.off); render();
       if (x.x.works && x.x.works.length && resolve(T).res[x.x.id].dur > nd) toast("Этап не может быть короче своих работ. Чтобы сократить его, уменьшите работы в виде «Работы».");
     }

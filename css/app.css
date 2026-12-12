@@ -1460,9 +1460,12 @@ button.gp-ck.on:hover>span{border-color:#5cc98f}
 .gp-body .hc.td b{font-weight:600} .gp-body .hc.td i{color:var(--g-tdfg)}
 .gp-body .hc.wk{align-items:flex-start;padding-left:4px}
 .gp-body .hc.wk b{font-size:14px;font-weight:500;white-space:nowrap}
+/* v29: узкая неделя — число понедельника, под ним месяц у первой недели месяца */
+.gp-body .hc.wk.wkn{align-items:center;padding-left:0}
 .gp-body .gp-now{position:absolute;top:46px;bottom:0;width:1px;background:var(--g-line);pointer-events:none;z-index:1}
 /* полосы: впереди — кремовая с золотой рамкой, идёт — золотая, выполнено — зелёная, просрочено — красная */
-.gp-body .bar{position:absolute;top:9px;height:22px;border-radius:5px;border:1px solid var(--b-ah-bd);background:var(--b-ah);z-index:2;display:flex;align-items:center;padding-left:4px;color:var(--b-ok-bd)}
+/* v29: overflow:visible — общий .bar (полоска прогресса) обрезал край для растягивания: попасть можно было лишь в 3 точки */
+.gp-body .bar{position:absolute;top:9px;height:22px;border-radius:5px;border:1px solid var(--b-ah-bd);background:var(--b-ah);z-index:2;display:flex;align-items:center;padding-left:4px;color:var(--b-ok-bd);overflow:visible}
 .gp-body .bar.now{background:var(--b-now);border-color:var(--b-now-bd)}
 .gp-body .bar.done{background:var(--b-ok);border-color:var(--b-ok-bd)}
 .gp-body .bar.late{background:var(--b-late);border-color:var(--b-late-bd)}
