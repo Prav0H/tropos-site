@@ -2,6 +2,7 @@
 // dnd(root, { item, zone, onDrop(el, zone, before), canDrag(el), sort, scroll })
 //   item — плитка, zone — куда кладём; sort: true — показывать место вставки (before — плитка, перед которой положили);
 //   grid: true — плитки стоят по несколько в ряд (рабочий стол): место ищется по строке и столбцу, подсвечивается соседняя плитка.
+import { zk } from "./ui.js?v=27";
 const LIVE = new Set();
 export let dndAt = 0; // когда закончилось последнее перетаскивание (чтобы не сработал щелчок)
 export const justDragged = () => Date.now() - dndAt < 350;
@@ -23,7 +24,7 @@ export function dnd(root, o) {
     const r = st.el.getBoundingClientRect();
     st.dx = Math.min(st.x0 - r.left, r.width - 10); st.dy = Math.min(st.y0 - r.top, r.height - 6);
     st.ghost = st.el.cloneNode(true);
-    st.ghost.classList.add("dnd-ghost"); st.ghost.style.width = r.width + "px";
+    st.k = zk(); st.ghost.classList.add("dnd-ghost"); st.ghost.style.width = r.width / st.k + "px";
     document.body.appendChild(st.ghost);
     st.el.classList.add("dnd-src"); document.body.classList.add("dnd-on");
     if (st.touch && navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
@@ -37,7 +38,7 @@ export function dnd(root, o) {
     return z && root.contains(z) ? z : null;
   };
   const place = () => {
-    st.ghost.style.transform = `translate(${st.x - st.dx}px,${st.y - st.dy}px)`;
+    st.ghost.style.transform = `translate(${(st.x - st.dx) / st.k}px,${(st.y - st.dy) / st.k}px)`;
     const z = zoneAt(st.x, st.y);
     if (st.zone !== z) { if (st.zone) st.zone.classList.remove("dnd-over"); st.zone = z; if (z) z.classList.add("dnd-over"); }
     if (o.sort) {

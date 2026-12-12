@@ -1,7 +1,7 @@
 // Люди: имя и фото. Должностей и оргсхемы нет. Без фото показываем имя без фамилии (имя хранится как «Фамилия Имя Отчество»).
 // Своё имя и фото меняет каждый (функция set_my_card), чужие — только владелец («Настройки → Люди»).
-import { sb, S, check, loadRefs } from "./db.js?v=26";
-import { esc, toast } from "./ui.js?v=26";
+import { sb, S, check, loadRefs } from "./db.js?v=27";
+import { esc, toast } from "./ui.js?v=27";
 
 export const personOf = (id) => S.people.find((p) => p.id === id) || null;
 export const firstName = (name) => { const a = String(name || "").trim().split(/\s+/).filter(Boolean); return a.length >= 2 ? a[1] : a[0] || "—"; };
@@ -14,6 +14,15 @@ export function ava(id, size = "s") {
   if (!p) return `<span class="ava ava-${size} none" title="Не назначен">—</span>`;
   if (okAva(p.avatar)) return `<img class="ava ava-${size}" src="${esc(p.avatar)}" alt="${esc(p.name)}" title="${esc(p.name)}">`;
   return `<span class="ava ava-${size} nm" title="${esc(p.name)}">${esc(firstName(p.name))}</span>`;
+}
+/** v27: кружок 24 px для списков (рабочий стол, график): фото или первая буква имени на своём цвете. */
+export const AVC = [["#332d1c", "#f0d98a"], ["#3a2430", "#f0a3c4"], ["#21302a", "#8fd8b0"], ["#2c2536", "#c9b2f2"], ["#382a20", "#f2b48a"], ["#2a2f22", "#cfe08a"]];
+export function avaDot(id) {
+  const p = personOf(id);
+  if (!p) return `<span class="ava-d none" title="Не назначен">?</span>`;
+  if (okAva(p.avatar)) return `<img class="ava-d" src="${esc(p.avatar)}" alt="${esc(p.name)}" title="${esc(p.name)}">`;
+  const c = AVC[Math.max(0, S.people.indexOf(p)) % AVC.length];
+  return `<span class="ava-d" style="background:${c[0]};color:${c[1]}" title="${esc(p.name)}">${esc((firstName(p.name)[0] || "?").toUpperCase())}</span>`;
 }
 /** Фото для заданной строки (для владельца в настройках — ещё не сохранённое). */
 export function avaRaw(name, avatar, size = "l") {

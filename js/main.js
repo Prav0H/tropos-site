@@ -1,21 +1,23 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=26";
-import { esc, toast, runLeave } from "./ui.js?v=26";
-import * as V from "./views.js?v=26";
-import * as CRM from "./crm.js?v=26";
-import { tasksPage } from "./tasks.js?v=26";
-import { objectsPage, objectPage } from "./objects.js?v=26";
-import { settings } from "./settings.js?v=26";
-import { unreadMap, loadObjMeta } from "./objlib.js?v=26";
-import { ava } from "./people.js?v=26";
-import { offerNew } from "./offers.js?v=26";
-import { financePage } from "./finance.js?v=26";
-import { telegramDialog } from "./cal.js?v=26";
-import { dashboard } from "./dash.js?v=26";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=26";
-import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=26";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=27";
+import { esc, toast, runLeave } from "./ui.js?v=27";
+import * as V from "./views.js?v=27";
+import * as CRM from "./crm.js?v=27";
+import { tasksPage } from "./tasks.js?v=27";
+import { objectsPage, objectPage } from "./objects.js?v=27";
+import { settings } from "./settings.js?v=27";
+import { unreadMap, loadObjMeta } from "./objlib.js?v=27";
+import { ava } from "./people.js?v=27";
+import { offerNew } from "./offers.js?v=27";
+import { financePage } from "./finance.js?v=27";
+import { telegramDialog } from "./cal.js?v=27";
+import { dashboard } from "./dash.js?v=27";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=27";
+import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=27";
 
 export const APP_VERSION = "1.0.0";
+// v27: номер версии — из адреса этого файла (main.js?v=N); на сервере версия записана в sw.js («tropos-vN»)
+export const VER = +(new URL(import.meta.url).searchParams.get("v") || 0);
 const app = document.getElementById("app");
 
 
@@ -74,14 +76,22 @@ function shell() {
   const nav = [...top, ...(top.length ? [["sep"]] : []), NAV.find((n) => n[0] === "settings")];
   app.innerHTML = `<div class="shell">
     <aside class="side">
-      <div class="logo">tropos <span class="pill"></span></div>
+      <a class="logo" href="#/" aria-label="Tropos — рабочий стол"><span class="lg-t" aria-hidden="true">T</span><span class="lg-w">tropos</span></a>
       ${nav.map(([k, l, h]) => (k === "sep" ? `<div class="nav-sep"></div>` : `<a class="nav" data-k="${k}" href="${h}"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ""}</svg>${l}${k === "impl" || k === "projects" ? `<em class="nav-n" data-nn="${k}" hidden></em>` : ""}</a>`)).join("")}
       <div class="sp"></div>
-      <div class="me">${S.profile.person_id ? `<a href="#/me" class="me-ava">${ava(S.profile.person_id, "m")}</a>` : ""}<div><a href="#/me" class="me-link"><b>${esc(S.profile.name)}</b> · ${isOwner() ? "владелец" : "сотрудник"}</a><br><a href="#/me" class="me-sm">Профиль</a> · <button id="tgcon">Telegram</button> · <button id="logout">Выйти</button></div></div>
+      <div class="me">${S.profile.person_id ? `<a href="#/me" class="me-ava" data-mebtn aria-haspopup="true" aria-expanded="false" title="${esc(S.profile.name)}">${ava(S.profile.person_id, "m")}</a>` : ""}<div class="me-txt"><a href="#/me" class="me-link"><b>${esc(S.profile.name)}</b> · ${isOwner() ? "владелец" : "сотрудник"}</a><br><a href="#/me" class="me-sm">Профиль</a> · <button id="tgcon">Telegram</button> · <button id="logout">Выйти</button></div></div>
+      <span class="ver" title="Версия программы">v${VER}</span>
     </aside>
     <main id="main"></main>
   </div>`;
   document.getElementById("tgcon").onclick = telegramDialog;
+  // узкое меню (компьютер): имя, «Профиль», «Telegram», «Выйти» — во всплывающем окошке по нажатию на фото
+  const me = app.querySelector(".side .me"), mb = app.querySelector("[data-mebtn]");
+  if (me && mb) {
+    mb.onclick = (e) => { if (window.innerWidth <= 860) return; e.preventDefault(); const on = !me.classList.contains("open"); me.classList.toggle("open", on); mb.setAttribute("aria-expanded", String(on)); };
+    document.addEventListener("click", (e) => { if (me.classList.contains("open") && !me.contains(e.target)) { me.classList.remove("open"); mb.setAttribute("aria-expanded", "false"); } });
+    me.querySelectorAll(".me-txt a, .me-txt button").forEach((x) => x.addEventListener("click", () => me.classList.remove("open")));
+  }
   document.getElementById("logout").onclick = async () => { await sb.auth.signOut(); location.hash = "#/"; loginView(); };
 }
 
@@ -189,3 +199,36 @@ document.addEventListener("click", (e) => {
 }, true);
 window.addEventListener("unhandledrejection", (e) => toast((e.reason && e.reason.message) || "Ошибка", true));
 start();
+
+/* ---------- v27: «Вышла новая версия — Обновить» ----------
+   Открытая страница и приложение на iPhone сами не перезагружаются. Раз в 10 минут и при возвращении в программу
+   читаем sw.js с сервера (мимо кэша): если там версия новее — показываем плашку с кнопкой «Обновить». */
+let verShown = false;
+async function checkVersion() {
+  if (verShown || !VER || document.hidden) return;
+  try {
+    const r = await fetch(new URL("../sw.js", import.meta.url), { cache: "no-store" });
+    if (!r.ok) return;
+    const m = /tropos-v(\d+)/.exec(await r.text());
+    if (m && +m[1] > VER) showUpdate(+m[1]);
+  } catch (e) {}
+}
+function showUpdate(n) {
+  verShown = true;
+  const b = document.createElement("div");
+  b.className = "upd"; b.setAttribute("role", "status");
+  b.innerHTML = `<span>Вышла новая версия ${n}</span><button type="button" class="btn primary sm" data-upd>Обновить</button><button type="button" class="upd-x" data-updx aria-label="Напомнить позже">✕</button>`;
+  document.body.appendChild(b);
+  b.querySelector("[data-upd]").onclick = async () => {
+    b.querySelector("[data-upd]").disabled = true;
+    try { const reg = navigator.serviceWorker && (await navigator.serviceWorker.getRegistration()); if (reg) await reg.update(); } catch (e) {}
+    // страница могла остаться в кэше браузера (до 10 минут) — сначала забираем свежую с сервера
+    const base = new URL("../", import.meta.url);
+    await Promise.all([fetch(base, { cache: "reload" }), fetch(new URL("index.html", base), { cache: "reload" })].map((p) => p.catch(() => {})));
+    location.reload();
+  };
+  b.querySelector("[data-updx]").onclick = () => { b.remove(); setTimeout(() => { verShown = false; }, 60 * 60 * 1000); };
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkVersion(); });
+setInterval(checkVersion, 10 * 60 * 1000);
+setTimeout(checkVersion, 8000);

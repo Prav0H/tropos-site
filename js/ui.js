@@ -1,12 +1,15 @@
 // Мелкие помощники интерфейса.
-import { fmtMoney } from "./words.js?v=26";
-import { dmy } from "./calendar.js?v=26";
+import { fmtMoney } from "./words.js?v=27";
+import { dmy } from "./calendar.js?v=27";
 
 export const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const rub = (n) => fmtMoney(n).replace(/,00$/, "") + " ₽";
 export const d = (s) => (s ? dmy(s) : "—");
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+/** v27: увеличение всей программы (CSS zoom 1.17 на широком экране). Координаты мыши и getBoundingClientRect — в точках экрана,
+ *  а left/top/width в style — в точках страницы: экранные величины делить на zk(). На телефоне zk() = 1. */
+export const zk = () => { const h = document.documentElement; return h.currentCSSZoom || parseFloat(getComputedStyle(h).zoom) || 1; };
 /** Что сделать при уходе со страницы (отписаться от чата, снять обработчики). main.js вызывает runLeave() перед каждым переходом. */
 const LEAVE = [];
 export const onLeave = (fn) => LEAVE.push(fn);

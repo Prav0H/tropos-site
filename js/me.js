@@ -1,11 +1,11 @@
 // Вход только по коду (без выбора имени) и по личной ссылке; «Профиль» — код, Telegram, уведомления, ссылки для входа. Доступен всем.
-import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=26";
-import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=26";
-import { iso } from "./calendar.js?v=26";
-import { telegramDialog } from "./cal.js?v=26";
-import { navSee, navOrdered } from "./access.js?v=26";
-import { dnd } from "./drag.js?v=26";
-import { avaRaw, pickAvatar, saveCard } from "./people.js?v=26";
+import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=27";
+import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=27";
+import { iso } from "./calendar.js?v=27";
+import { telegramDialog } from "./cal.js?v=27";
+import { navSee, navOrdered } from "./access.js?v=27";
+import { dnd } from "./drag.js?v=27";
+import { avaRaw, pickAvatar, saveCard } from "./people.js?v=27";
 
 const FN = SB_URL + "/functions/v1/tg";
 const BASE = location.origin + location.pathname;
@@ -134,7 +134,7 @@ export async function profilePage(main, o = {}) {
         <div class="pin-show">${pin.data ? `<b data-pin>${"•".repeat(pin.data.pin.length)}</b><button class="btn sm ghost" id="sp">Показать</button>` : `<span class="muted">не задан</span>`}</div>
         <button class="btn sm" id="sv" style="margin-top:10px">${pin.data ? "Новый код" : "Получить код"}</button></div>
       <div class="card"><div class="sec-t">Telegram</div>${tg.data ? `<div>Подключён${tg.data.username ? ` к @${esc(tg.data.username)}` : ""}</div>` : `<div class="muted">Не подключён</div>`}<button class="btn sm" id="tgc2" style="margin-top:8px">${tg.data ? "Настроить" : "Подключить"}</button></div>
-      <div class="card"><div class="sec-t">Приложение на телефоне</div><p class="small" style="margin:0">iPhone: откройте Tropos в Safari → кнопка «Поделиться» → «На экран „Домой“». Войдите в приложении один раз — дальше оно помнит вход.</p></div>
+      <div class="card"><div class="sec-t">Приложение на телефоне</div><p class="small" style="margin:0">iPhone: откройте Tropos в Safari → кнопка «Поделиться» → «На экран „Домой“». Войдите в приложении один раз — дальше оно помнит вход.</p><p class="small muted" style="margin:8px 0 0">Версия программы: ${+(new URL(import.meta.url).searchParams.get("v") || 0) || "—"}</p></div>
     </div></div>`;
   $$("[data-n]", main).forEach((cb) => (cb.onchange = async () => { const r = await sb.rpc("set_my_notify", { p: { [cb.dataset.n]: cb.checked } }); if (r.error) return toast(r.error.message, true); toast(cb.checked ? "Включено" : "Выключено"); await loadRefs(); }));
   bindNameCard(main, me, re);

@@ -1,20 +1,20 @@
 // «Внедрение» — доска этапов (клиенты и договоры) и «Проекты» — внутренние, списком.
 // Карточка объекта: График, Задачи, Чат, Финансы, Участники. Что видно — галочки участника (objlib.js; в базе — obj_can).
 // Менять объект, этапы и участников может только владелец; участник с галочкой «График: редактировать» — только график.
-import { sb, S, check, personName } from "./db.js?v=26";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=26";
-import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=26";
-import { isOwnerP, can } from "./access.js?v=26";
-import { taskBoard } from "./tasks.js?v=26";
-import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=26";
-import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta } from "./objlib.js?v=26";
-import { ava, personOf, firstName } from "./people.js?v=26";
-import { dnd, justDragged } from "./drag.js?v=26";
-import { chatView } from "./chat.js?v=26";
-import { delRec } from "./del.js?v=26";
-import { applyTemplateDialog, runBar } from "./settings2.js?v=26";
-import { gprCopy } from "./gprtpl.js?v=26";
-import { meetOnMove, meetForm } from "./cal.js?v=26";
+import { sb, S, check, personName } from "./db.js?v=27";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=27";
+import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=27";
+import { isOwnerP, can } from "./access.js?v=27";
+import { taskBoard } from "./tasks.js?v=27";
+import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=27";
+import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta } from "./objlib.js?v=27";
+import { ava, personOf, firstName } from "./people.js?v=27";
+import { dnd, justDragged } from "./drag.js?v=27";
+import { chatView } from "./chat.js?v=27";
+import { delRec } from "./del.js?v=27";
+import { applyTemplateDialog, runBar } from "./settings2.js?v=27";
+import { gprCopy } from "./gprtpl.js?v=27";
+import { meetOnMove, meetForm } from "./cal.js?v=27";
 
 const owner = () => isOwnerP();
 const clientLabel = (c) => (c ? `${c.kind === "ИП" ? "ИП" : c.kind || ""} ${c.name}`.trim() : "");
@@ -469,8 +469,22 @@ async function gprTab(box, p, contract, perms, members, hooks) {
     if (gpr.stages.length && !(await confirmBox("Собрать график заново из услуг договора? Текущий график заменится.", "Собрать"))) return;
     ed.cancel(); const n = await buildSchedule(p, contract); toast(`Работ в графике: ${n}`); hooks.re();
   } }] : [];
+  // «Из шаблона» (v27, в «Планировании»): заменить график готовым шаблоном из «Настройки → Шаблоны графиков»
+  const fromTpl = edit ? async () => {
+    const r = await sb.from("gpr_templates").select("id,name,gpr").order("sort").order("created_at");
+    const list = (r.data || []).filter((t) => t.gpr && (t.gpr.stages || []).length);
+    if (r.error || !list.length) return toast(r.error ? "Шаблоны не загрузились: " + r.error.message : "Шаблонов графиков пока нет — их заводит владелец в «Настройки → Шаблоны графиков»", !!r.error);
+    modal({ title: "График из шаблона", body: `<p class="small muted" style="margin:0 0 10px">${gpr.stages.length ? "Текущие этапы и работы заменятся этапами шаблона." : "Этапы и работы шаблона встанут в график."} Начало работ — ${d(start)}.</p>
+      <div class="tpl-pick">${list.map((t) => { const n = leaves(t.gpr).length; return `<button class="tpl-it" data-gt="${t.id}"><b>${esc(t.name)}</b><span>${t.gpr.stages.length} ${plural(t.gpr.stages.length, ["этап", "этапа", "этапов"])} · ${n} ${plural(n, ["работа", "работы", "работ"])}</span></button>`; }).join("")}</div>`,
+      onMount: (el, close) => $$("[data-gt]", el).forEach((b) => (b.onclick = async () => {
+        const t = list.find((x) => x.id === b.dataset.gt);
+        if (gpr.stages.length && !(await confirmBox(`Заменить график шаблоном «${t.name}»? Текущие этапы и работы удалятся.`, "Заменить"))) return;
+        close(); ed.cancel();
+        try { await saveGpr(p, gprCopy(t.gpr), start, money); toast(`График — из шаблона «${t.name}»`); hooks.re(); } catch (e) { toast("График не сохранён: " + e.message, true); }
+      })) });
+  } : null;
   const ed = gprEditor($("[data-ed]", box), {
-    gpr, start, total: contract ? contract.total : 0, people, readOnly: !edit, money, actions, services: S.services,
+    gpr, start, total: contract ? contract.total : 0, people, readOnly: !edit, money, actions, services: S.services, fromTpl,
     onSave: async (g) => { try { await saveGpr(p, g, start, money); hooks.dates(); } catch (e) { toast("График не сохранён: " + e.message, true); } },
     onStart: async (ns, g) => { const s2 = isWorkday(ns) ? ns : nextWorkday(ns); try { ed.cancel(); await saveGpr(p, g, s2, money); toast("Начало работ: " + d(s2)); hooks.re(); } catch (e) { toast(e.message, true); } },
     onDone: (x, on) => { sb.from("tasks").update({ status: on ? "done" : "todo", done_at: on ? new Date().toISOString() : null }).eq("project_id", p.id).eq("gpr_id", x.id).then(() => {}); },

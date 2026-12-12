@@ -1,11 +1,11 @@
 // Окна календаря: встреча, «Я занят», настройки записи, ссылка для клиентов, подключение Telegram.
 // Сам календарь с v26 — внутри «Задач» (js/workcal.js); отдельного раздела «Календарь» больше нет.
-import { sb, S, check, personName, loadRefs } from "./db.js?v=26";
-import { esc, d, $, $$, toast, modal, field, formData, busy } from "./ui.js?v=26";
-import { today, iso, nextWorkday } from "./calendar.js?v=26";
-import { can, isOwnerP } from "./access.js?v=26";
-import { delRec } from "./del.js?v=26";
-import { objOf } from "./objlib.js?v=26";
+import { sb, S, check, personName, loadRefs } from "./db.js?v=27";
+import { esc, d, $, $$, toast, modal, field, formData, busy } from "./ui.js?v=27";
+import { today, iso, nextWorkday } from "./calendar.js?v=27";
+import { can, isOwnerP } from "./access.js?v=27";
+import { delRec } from "./del.js?v=27";
+import { objOf } from "./objlib.js?v=27";
 
 const WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const ST = { planned: ["Запланирована", "info"], done: ["Проведена", "good"], cancelled: ["Отменена", ""], noshow: ["Не пришёл", "bad"] };
@@ -119,7 +119,7 @@ export function meetForm(m, done) {
         if (r.error) return toast(r.error.message, true); close(); toast("Сохранено"); done();
       };
       const del = el.querySelector("[data-del]"); if (del) del.onclick = () => { close(); delRec({ table: "meetings", id: m.id, what: `встречу «${m.client_name || m.title}»`, done }); };
-      const dl = el.querySelector("[data-deal]"); if (dl) dl.onclick = async (e) => { e.preventDefault(); close(); const { dealCard } = await import("./crm.js?v=26"); const r = await sb.from("deals").select("*").eq("id", m.deal_id).maybeSingle(); if (r.data) dealCard(r.data, done); else toast("Сделка не найдена — возможно, её удалили", true); };
+      const dl = el.querySelector("[data-deal]"); if (dl) dl.onclick = async (e) => { e.preventDefault(); close(); const { dealCard } = await import("./crm.js?v=27"); const r = await sb.from("deals").select("*").eq("id", m.deal_id).maybeSingle(); if (r.data) dealCard(r.data, done); else toast("Сделка не найдена — возможно, её удалили", true); };
     },
   });
 }

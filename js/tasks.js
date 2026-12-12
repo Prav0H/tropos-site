@@ -4,16 +4,16 @@
 // v26: в общем задачнике переключатель «Матрица / Календарь» (запоминается на устройстве, адрес #/tasks/cal); в календаре (workcal.js)
 // фильтр только «Ответственные» — тот же, что в матрице.
 // Плитки перетаскиваются мышью и пальцем (долгое нажатие). Что можно — решает база (task_can), экран лишь прячет кнопки.
-import { sb, S, check } from "./db.js?v=26";
-import { esc, d, $, $$, toast, modal, field, formData, msel } from "./ui.js?v=26";
-import { today, iso, addDays } from "./calendar.js?v=26";
-import { isOwnerP, can } from "./access.js?v=26";
-import { delRec } from "./del.js?v=26";
-import { ava, personOf, firstName } from "./people.js?v=26";
-import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=26";
-import { putFile, openFile, kb } from "./files.js?v=26";
-import { dnd, justDragged } from "./drag.js?v=26";
-import { calView, calReset, calHome } from "./workcal.js?v=26";
+import { sb, S, check } from "./db.js?v=27";
+import { esc, d, $, $$, toast, modal, field, formData, msel, zk } from "./ui.js?v=27";
+import { today, iso, addDays } from "./calendar.js?v=27";
+import { isOwnerP, can } from "./access.js?v=27";
+import { delRec } from "./del.js?v=27";
+import { ava, personOf, firstName } from "./people.js?v=27";
+import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=27";
+import { putFile, openFile, kb } from "./files.js?v=27";
+import { dnd, justDragged } from "./drag.js?v=27";
+import { calView, calReset, calHome } from "./workcal.js?v=27";
 
 export const COLS = [
   ["q1", "Срочно Важно", { urgent: true, important: true }],
@@ -217,7 +217,7 @@ export async function taskBoard(root, opts = {}) {
     };
     render();
     document.body.appendChild(pop);
-    if (window.innerWidth > 640) { const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 12)) + "px"; pop.style.top = r.bottom + 6 + "px"; }
+    if (window.innerWidth > 640) { const k = zk(), r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left / k, window.innerWidth / k - pop.offsetWidth - 12)) + "px"; pop.style.top = r.bottom / k + 6 + "px"; }
     setTimeout(() => { document.addEventListener("mousedown", outside, true); document.addEventListener("keydown", onKey); }, 0);
   };
 

@@ -1,12 +1,12 @@
 // Воронки продаж, сделки, автозадачи, настройки воронок, аналитика.
-import { delRec } from "./del.js?v=26";
-import { sb, S, check, isOwner, personName } from "./db.js?v=26";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=26";
-import { today, addWorkdays, iso, addDays } from "./calendar.js?v=26";
-import { taskForm } from "./tasks.js?v=26";
-import { clientForm } from "./views.js?v=26";
-import { onlyOwn, can } from "./access.js?v=26";
-import { ava } from "./people.js?v=26";
+import { delRec } from "./del.js?v=27";
+import { sb, S, check, isOwner, personName } from "./db.js?v=27";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, zk } from "./ui.js?v=27";
+import { today, addWorkdays, iso, addDays } from "./calendar.js?v=27";
+import { taskForm } from "./tasks.js?v=27";
+import { clientForm } from "./views.js?v=27";
+import { onlyOwn, can } from "./access.js?v=27";
+import { ava } from "./people.js?v=27";
 
 let P = [], ST = [], TK = [], FL = [];
 async function loadCfg() {
@@ -305,7 +305,7 @@ export async function dealCard(deal, done, opts = {}) {
   };
 
   const stageMenu = (btn) => {
-    const r = btn.getBoundingClientRect();
+    const k = zk(), r0 = btn.getBoundingClientRect(), r = { left: r0.left / k, bottom: r0.bottom / k, width: r0.width / k };
     const m = document.createElement("div"); m.className = "dcv-stage-menu";
     m.style.left = r.left + "px"; m.style.top = r.bottom + 4 + "px"; m.style.width = Math.max(r.width, 300) + "px";
     m.innerHTML = P.filter((p) => p.active).map((p) => `<div class="dcv-sm-h">${esc(p.name)}</div>${stagesOf(p.id).map((s) => `<button data-to="${s.id}" class="${s.id === deal.stage_id ? "cur" : ""}"><span class="dot" style="background:${esc(s.color)}"></span>${esc(s.name)}${s.kind === "won" ? " ✓" : ""}</button>`).join("")}`).join("");
@@ -315,7 +315,7 @@ export async function dealCard(deal, done, opts = {}) {
   };
 
   const actionMenu = (btn) => {
-    const r = btn.getBoundingClientRect();
+    const k = zk(), r0 = btn.getBoundingClientRect(), r = { bottom: r0.bottom / k, right: r0.right / k };
     const m = document.createElement("div"); m.className = "dcv-menu"; m.style.top = r.bottom + 4 + "px"; m.style.left = Math.max(8, r.right - 220) + "px";
     m.innerHTML = `<button data-a="kp">Создать КП</button><button data-a="ct">Создать договор</button><button data-a="copy">Скопировать телефон</button>${can("deals", "delete") ? `<hr><button data-a="del" class="danger">Удалить сделку</button>` : ""}`;
     const back = document.createElement("div"); back.className = "dcv-backdrop"; back.onclick = () => { m.remove(); back.remove(); };

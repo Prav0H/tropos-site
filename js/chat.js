@@ -2,10 +2,10 @@
 // Новые сообщения приходят сразу (Supabase Realtime — доступ проверяют те же правила базы, что и для чтения).
 // Безопасность: текст всегда экранируется; кликабельны только ссылки http(s), они открываются в новой вкладке без доступа к программе;
 // файлы лежат в закрытом хранилище (chat/<объект>/…), ссылки на них временные; HTML и прочее открывается только скачиванием.
-import { sb, S } from "./db.js?v=26";
-import { esc, $, $$, toast, confirmBox, onLeave } from "./ui.js?v=26";
-import { ava, personOf, firstName } from "./people.js?v=26";
-import { putFile, openFile, thumbUrls, isImage, kb } from "./files.js?v=26";
+import { sb, S } from "./db.js?v=27";
+import { esc, $, $$, toast, confirmBox, onLeave, zk } from "./ui.js?v=27";
+import { ava, personOf, firstName } from "./people.js?v=27";
+import { putFile, openFile, thumbUrls, isImage, kb } from "./files.js?v=27";
 
 const URL_RE = /\bhttps?:\/\/[^\s<>"'`]+/gi;
 /** Текст сообщения → безопасный HTML: всё экранировано, ссылки http(s) — кликабельные. */
@@ -36,7 +36,7 @@ export async function chatView(root, p, perms, onRead) {
   root.innerHTML = `<div class="ch" data-ch><div class="ch-feed" data-feed role="log" aria-live="polite" aria-label="Сообщения"><div class="boot">Загрузка…</div></div>
     ${perms.chat_write ? `<div class="ch-comp"><button type="button" class="ch-clip" data-clip data-pt="1" title="Прикрепить файл" aria-label="Прикрепить файл">📎</button><textarea data-text rows="1" maxlength="8000" placeholder="Сообщение" aria-label="Сообщение"></textarea><button type="button" class="ch-send" data-send data-pt="1" title="Отправить" aria-label="Отправить">➤</button></div>` : `<div class="ch-ro small muted">Вы можете только читать этот чат</div>`}</div>`;
   const box = $("[data-ch]", root), feed = $("[data-feed]", root), ta = $("[data-text]", root);
-  const fit = () => { if (!box.isConnected) return; const top = box.getBoundingClientRect().top + window.scrollY; box.style.height = Math.max(320, window.innerHeight - (top - window.scrollY) - 12) + "px"; };
+  const fit = () => { if (!box.isConnected) return; const k = zk(), m = box.closest("main"), pb = m ? parseFloat(getComputedStyle(m).paddingBottom) || 0 : 0; box.style.height = Math.max(320, window.innerHeight / k - box.getBoundingClientRect().top / k - pb - 6) + "px"; };
 
   const load = async () => {
     const r = await sb.from("obj_messages").select("*").eq("project_id", p.id).order("created_at", { ascending: false }).limit(300);

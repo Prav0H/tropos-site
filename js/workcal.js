@@ -2,13 +2,13 @@
 // Фильтр — только «Ответственные», общий с матрицей (tasks.js). У каждой задачи — подпись, из какого объекта, проекта или сделки она.
 // Просроченные задачи переезжают на сегодня и горят красным. Встречи, которые никто не взял, видны всем при любом фильтре.
 // Встречи, «Я занят», настройки записи и ссылка для клиентов — окна из cal.js. Что видно — решает база (права calendar и tasks).
-import { sb, S, check, personName } from "./db.js?v=26";
-import { esc, d, $, $$ } from "./ui.js?v=26";
-import { today, iso, addDays, addMonths } from "./calendar.js?v=26";
-import { can, isOwnerP } from "./access.js?v=26";
-import { firstName } from "./people.js?v=26";
-import { objOf } from "./objlib.js?v=26";
-import { cfg, meetForm, busyForm, settingsForm, clientLinkDialog, slotDialog } from "./cal.js?v=26";
+import { sb, S, check, personName } from "./db.js?v=27";
+import { esc, d, $, $$, zk } from "./ui.js?v=27";
+import { today, iso, addDays, addMonths } from "./calendar.js?v=27";
+import { can, isOwnerP } from "./access.js?v=27";
+import { firstName } from "./people.js?v=27";
+import { objOf } from "./objlib.js?v=27";
+import { cfg, meetForm, busyForm, settingsForm, clientLinkDialog, slotDialog } from "./cal.js?v=27";
 
 const WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const MON = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
@@ -213,7 +213,7 @@ function bind(box, ctx, data) {
   }));
   $$(".wc-col", box).forEach((col) => (col.onclick = (e) => {
     if (e.target.closest("[data-meet],[data-busy]")) return;
-    const r = col.getBoundingClientRect(), min = Math.min(23 * 60 + 30, Math.max(0, Math.round(((e.clientY - r.top) / PXM + CV.h0) / 30) * 30));
+    const r = col.getBoundingClientRect(), min = Math.min(23 * 60 + 30, Math.max(0, Math.round(((e.clientY - r.top) / zk() / PXM + CV.h0) / 30) * 30));
     slotDialog(col.dataset.day, `${pad(Math.floor(min / 60))}:${pad(min % 60)}`, refresh);
   }));
   if (ctx.newTask) $$("[data-ad]", box).forEach((cell) => { cell.title = "Нажмите на пустое место — новая задача на этот день"; cell.onclick = (e) => { if (!e.target.closest("button")) ctx.newTask(cell.dataset.ad); }; });
