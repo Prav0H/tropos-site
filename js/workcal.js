@@ -2,13 +2,13 @@
 // Фильтр — только «Ответственные», общий с матрицей (tasks.js). У каждой задачи — подпись, из какого объекта, проекта или сделки она.
 // Просроченные задачи переезжают на сегодня и горят красным. Встречи, которые никто не взял, видны всем при любом фильтре.
 // Встречи, «Я занят», настройки записи и ссылка для клиентов — окна из cal.js. Что видно — решает база (права calendar и tasks).
-import { sb, S, check, personName } from "./db.js?v=27";
-import { esc, d, $, $$, zk } from "./ui.js?v=27";
-import { today, iso, addDays, addMonths } from "./calendar.js?v=27";
-import { can, isOwnerP } from "./access.js?v=27";
-import { firstName } from "./people.js?v=27";
-import { objOf } from "./objlib.js?v=27";
-import { cfg, meetForm, busyForm, settingsForm, clientLinkDialog, slotDialog } from "./cal.js?v=27";
+import { sb, S, check, personName } from "./db.js?v=28";
+import { esc, d, $, $$, zk } from "./ui.js?v=28";
+import { today, iso, addDays, addMonths } from "./calendar.js?v=28";
+import { can, isOwnerP } from "./access.js?v=28";
+import { firstName } from "./people.js?v=28";
+import { objOf } from "./objlib.js?v=28";
+import { cfg, meetForm, busyForm, settingsForm, clientLinkDialog, slotDialog } from "./cal.js?v=28";
 
 const WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const MON = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];

@@ -5,14 +5,14 @@
 // «Проекты» (только проекты с задачами на сегодня, под проектом — задачи). «Настроить стол»: перетащить плитку,
 // размер — за правый нижний угол (или стрелками), скрыть, «Добавить». Стол у каждого свой и хранится в базе
 // (profiles.prefs.dash) — одинаковый на телефоне и компьютере; новому сотруднику — «Задачи», «Внедрение», «Проекты».
-import { sb, S, autoAcceptActs } from "./db.js?v=27";
-import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=27";
-import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=27";
-import { can, onlyOwn } from "./access.js?v=27";
-import { taskCanvas, taskForm } from "./tasks.js?v=27";
-import { planDates, leaves } from "./gpr.js?v=27";
-import { avaDot } from "./people.js?v=27";
-import { dnd } from "./drag.js?v=27";
+import { sb, S, autoAcceptActs } from "./db.js?v=28";
+import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=28";
+import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=28";
+import { can, onlyOwn } from "./access.js?v=28";
+import { taskCanvas, taskForm } from "./tasks.js?v=28";
+import { planDates, leaves } from "./gpr.js?v=28";
+import { avaDot } from "./people.js?v=28";
+import { dnd } from "./drag.js?v=28";
 
 const W = {
   today: { title: "Задачи", href: "#/tasks", w: 8, h: 6, see: () => can("tasks", "see") },

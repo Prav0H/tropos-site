@@ -1,6 +1,6 @@
 // Мелкие помощники интерфейса.
-import { fmtMoney } from "./words.js?v=27";
-import { dmy } from "./calendar.js?v=27";
+import { fmtMoney } from "./words.js?v=28";
+import { dmy } from "./calendar.js?v=28";
 
 export const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const rub = (n) => fmtMoney(n).replace(/,00$/, "") + " ₽";
@@ -45,12 +45,17 @@ export function modal({ title, body, footer = "", wide = false, onMount }) {
 /** Окно подтверждения внутри страницы (вместо confirm). */
 export function confirmBox(text, okLabel = "Да") {
   return new Promise((res) => {
+    // v28: ответ приходит при любом закрытии окна, в том числе по Esc (раньше Esc оставлял вопрос «висеть»)
+    let done = false;
+    const fin = (v) => { if (done) return; done = true; document.removeEventListener("keydown", onEsc); res(v); };
+    const onEsc = (e) => { if (e.key === "Escape") fin(false); };
+    document.addEventListener("keydown", onEsc);
     modal({
       title: "Подтверждение", body: `<p style="margin:0">${esc(text)}</p>`,
       footer: `<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok>${esc(okLabel)}</button>`,
       onMount: (el, close) => {
-        el.querySelector("[data-ok]").onclick = () => { close(); res(true); };
-        el.closest(".scrim").addEventListener("click", (e) => { if (e.target.closest("[data-close]") || e.target.classList.contains("scrim")) res(false); });
+        el.querySelector("[data-ok]").onclick = () => { close(); fin(true); };
+        el.closest(".scrim").addEventListener("click", (e) => { if (e.target.closest("[data-close]") || e.target.classList.contains("scrim")) fin(false); });
       },
     });
   });

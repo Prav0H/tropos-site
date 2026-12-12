@@ -4,16 +4,16 @@
 // v26: в общем задачнике переключатель «Матрица / Календарь» (запоминается на устройстве, адрес #/tasks/cal); в календаре (workcal.js)
 // фильтр только «Ответственные» — тот же, что в матрице.
 // Плитки перетаскиваются мышью и пальцем (долгое нажатие). Что можно — решает база (task_can), экран лишь прячет кнопки.
-import { sb, S, check } from "./db.js?v=27";
-import { esc, d, $, $$, toast, modal, field, formData, msel, zk } from "./ui.js?v=27";
-import { today, iso, addDays } from "./calendar.js?v=27";
-import { isOwnerP, can } from "./access.js?v=27";
-import { delRec } from "./del.js?v=27";
-import { ava, personOf, firstName } from "./people.js?v=27";
-import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=27";
-import { putFile, openFile, kb } from "./files.js?v=27";
-import { dnd, justDragged } from "./drag.js?v=27";
-import { calView, calReset, calHome } from "./workcal.js?v=27";
+import { sb, S, check } from "./db.js?v=28";
+import { esc, d, $, $$, toast, modal, field, formData, msel, zk, confirmBox } from "./ui.js?v=28";
+import { today, iso, addDays } from "./calendar.js?v=28";
+import { isOwnerP, can } from "./access.js?v=28";
+import { delRec } from "./del.js?v=28";
+import { ava, personOf, firstName } from "./people.js?v=28";
+import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=28";
+import { putFile, openFile, kb } from "./files.js?v=28";
+import { dnd, justDragged } from "./drag.js?v=28";
+import { calView, calReset, calHome } from "./workcal.js?v=28";
 
 export const COLS = [
   ["q1", "Срочно Важно", { urgent: true, important: true }],
@@ -296,16 +296,18 @@ export async function taskForm(t, done, o = {}) {
 }
 
 /* ====================== карточка задачи ====================== */
-/** Полноэкранная карточка: слева параметры, справа комментарии, отчёты и файлы. o: { members, deals } */
+/** Карточка задачи — шторка справа (около четверти экрана, v28): параметры сверху, ниже комментарии, отчёты и файлы,
+ *  внизу — маленькое поле комментария. Свой комментарий удаляет автор, любой — владелец. o: { members, deals } */
 export async function taskCanvas(t, done, o = {}) {
   const meta = await loadObjMeta();
   const members = (o && !Array.isArray(o) && o.members) || meta.members;
   let deals = (o && !Array.isArray(o) && o.deals) || [];
   if (t.deal_id && !deals.some((x) => x.id === t.deal_id)) { const r = await sb.from("deals").select("id,title,pipeline_id").eq("id", t.deal_id); deals = r.error ? [] : r.data; }
   const root = document.getElementById("modalRoot");
-  const wrap = document.createElement("div"); wrap.className = "dcv-scrim"; root.appendChild(wrap);
+  const wrap = document.createElement("div"); wrap.className = "dcv-scrim tdr-s"; root.appendChild(wrap);
   const close = () => { wrap.remove(); document.removeEventListener("keydown", onKey); done && done(); };
-  const onKey = (e) => { if (e.key === "Escape" && !e.target.closest("input,textarea,select")) close(); };
+  // Esc закрывает шторку, только если поверх неё нет окна (например, «Удалить?» — его Esc закрывает само)
+  const onKey = (e) => { if (e.key === "Escape" && !(e.target.closest && e.target.closest("input,textarea,select")) && !wrap.nextElementSibling) close(); };
   document.addEventListener("keydown", onKey);
   let notes = [];
   const loadNotes = async () => { const r = await sb.from("task_notes").select("*").eq("task_id", t.id).order("created_at"); notes = r.error ? [] : r.data; };
@@ -317,16 +319,19 @@ export async function taskCanvas(t, done, o = {}) {
     Object.assign(t, patch); return true;
   };
   const row = (key, label, display, editable) => `<div class="dcv-f${editable ? "" : " ro"}" ${editable ? `data-fk="${key}" tabindex="0" role="button"` : ""}><div class="dcv-fl">${label}</div><div class="dcv-fv${display ? "" : " is-empty"}">${display || "—"}</div></div>`;
+  const canDelNote = (n) => n.person_id === S.profile.person_id || isOwnerP();
   const render = () => {
-    const prev = wrap.querySelector("#ctext"), draft = prev ? prev.value : "";
+    const prev = wrap.querySelector("#ctext"), draft = prev ? prev.value : "", pb = wrap.querySelector(".tdr-body"), top = pb ? pb.scrollTop : 0;
     const s = srcOf(t, deals), dl = dueLabel(t), e = E(), comments = Array.isArray(t.comments) ? t.comments : [];
     const srcHtml = !s ? "Без привязки" : s.obj ? `<span class="tc-src k-${s.kind}">${esc(kindOne(s.obj))}</span> ${esc(s.name)} <button class="btn sm" data-open-obj data-pt="1">Открыть ↗</button>` : s.kind === "deal" && s.deal ? `<span class="tc-src k-deal">Сделка</span> ${esc(s.name)} <button class="btn sm" data-open-deal data-pt="1">Открыть ↗</button>` : esc(s.name);
-    const feed = [...comments.map((c) => ({ at: c.at, who: c.user, text: c.text })), ...notes.map((n) => ({ at: n.created_at, who: (personOf(n.person_id) || {}).name || "—", pid: n.person_id, text: n.text, n }))].sort((a, b) => String(a.at).localeCompare(String(b.at)));
-    wrap.innerHTML = `<div class="dcv" role="dialog" aria-label="Задача">
-      <aside class="dcv-left" style="flex-basis:46%">
-        <header class="dcv-head"><div class="grow" style="min-width:0"><div class="dcv-title"><span ${e ? `data-title tabindex="0" role="button" title="Нажмите, чтобы изменить"` : ""} class="dcv-title-t">${t.header && HEADERS[t.header] ? HEADERS[t.header] + " " : ""}${esc(t.title)}</span>${t.status === "done" ? `<span class="st good">выполнена</span>` : isOverdue(t) ? `<span class="st bad">просрочена</span>` : ""}</div>
-          <div class="dcv-sub">создана ${d(iso(new Date(t.created_at)))}${t.created_person ? " · поставил(а) " + esc(firstName((personOf(t.created_person) || {}).name)) : ""}${t.auto ? " · автозадача" : ""}</div></div>
-          ${DEL() ? `<button class="dcv-hbtn danger" data-del data-pt="1" title="Удалить задачу" aria-label="Удалить задачу">🗑</button>` : ""}<button class="dcv-hbtn" data-close data-pt="1" title="Закрыть (Esc)" aria-label="Закрыть">✕</button></header>
+    const feed = [...comments.map((c, i) => ({ at: c.at, who: c.user, text: c.text, ci: i })), ...notes.map((n) => ({ at: n.created_at, who: (personOf(n.person_id) || {}).name || "—", pid: n.person_id, text: n.text, n }))].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    // крестик «удалить»: свой комментарий — автору, любой — владельцу; старые комментарии из карточки — тому, кто правит задачу
+    const delB = (c) => ((c.n ? canDelNote(c.n) : e) ? `<button type="button" class="tdr-x" ${c.n ? `data-ndel="${c.n.id}"` : `data-cdel="${c.ci}"`} title="Удалить комментарий" aria-label="Удалить комментарий">✕</button>` : "");
+    wrap.innerHTML = `<div class="dcv tdr" role="dialog" aria-label="Задача">
+      <header class="dcv-head"><div class="grow" style="min-width:0"><div class="dcv-title"><span ${e ? `data-title tabindex="0" role="button" title="Нажмите, чтобы изменить"` : ""} class="dcv-title-t">${t.header && HEADERS[t.header] ? HEADERS[t.header] + " " : ""}${esc(t.title)}</span>${t.status === "done" ? `<span class="st good">выполнена</span>` : isOverdue(t) ? `<span class="st bad">просрочена</span>` : ""}</div>
+        <div class="dcv-sub">создана ${d(iso(new Date(t.created_at)))}${t.created_person ? " · поставил(а) " + esc(firstName((personOf(t.created_person) || {}).name)) : ""}${t.auto ? " · автозадача" : ""}</div></div>
+        ${DEL() ? `<button class="dcv-hbtn danger" data-del data-pt="1" title="Удалить задачу" aria-label="Удалить задачу">🗑</button>` : ""}<button class="dcv-hbtn" data-close data-pt="1" title="Закрыть (Esc)" aria-label="Закрыть">✕</button></header>
+      <div class="tdr-body">
         <div class="tc-quad" role="group" aria-label="Столбец">${COLS.slice(0, 4).map(([k, l, f]) => `<button data-q="${k}" data-pt="1" class="c-${k}" aria-pressed="${t.urgent === f.urgent && t.important === f.important}"${e ? "" : " disabled"}>${l}</button>`).join("")}</div>
         <div class="dcv-fields">
           ${row("assignee", "Исполнитель", t.assignee ? `${ava(t.assignee)} ${esc((personOf(t.assignee) || {}).name || "")}` : "", e)}
@@ -334,18 +339,19 @@ export async function taskCanvas(t, done, o = {}) {
           <div class="dcv-f ro"><div class="dcv-fl">Источник</div><div class="dcv-fv">${srcHtml}</div></div>
           ${t.stage_name || t.run_id ? `<div class="dcv-f ro"><div class="dcv-fl">Шаг шаблона</div><div class="dcv-fv">${t.step ? esc(t.step) : ""}${t.step && t.stage_name ? " · " : ""}${esc(t.stage_name || "")}</div></div>` : ""}
           ${Array.isArray(t.checklist) && t.checklist.length ? `<div class="tc-desc"><div class="dcv-fl" style="margin-bottom:4px">Чек-лист · ${t.checklist.filter((c) => c.done).length}/${t.checklist.length}</div><div class="tk-cl">${t.checklist.map((c, i) => `<label class="${c.done ? "done" : ""}"><input type="checkbox" data-cl="${i}"${c.done ? " checked" : ""}${e ? "" : " disabled"}><span>${esc(c.t)}</span></label>`).join("")}</div></div>` : ""}
-          <div class="tc-desc"><div class="dcv-fl" style="margin-bottom:6px">Описание</div>${e ? `<textarea id="tdesc" rows="6" placeholder="Подробности, ссылки…">${esc(t.description)}</textarea>` : `<div class="dcv-fv" style="white-space:pre-wrap">${esc(t.description) || `<span class="muted">—</span>`}</div>`}</div>
+          <div class="tc-desc"><div class="dcv-fl" style="margin-bottom:6px">Описание</div>${e ? `<textarea id="tdesc" rows="4" placeholder="Подробности, ссылки…">${esc(t.description)}</textarea>` : `<div class="dcv-fv" style="white-space:pre-wrap">${esc(t.description) || `<span class="muted">—</span>`}</div>`}</div>
         </div>
         <div class="dcv-contact"><label class="chk" style="font-weight:600"><input type="checkbox" data-complete${t.status === "done" ? " checked" : ""}${e ? "" : " disabled"}> ${t.status === "done" ? "Выполнена " + (t.done_at ? d(iso(new Date(t.done_at))) : "") : "Отметить выполненной"}</label></div>
-      </aside><div class="dcv-split"></div>
-      <section class="dcv-right"><div class="dcv-feed" id="tfeed">
-          <div class="dcv-day"><span>Комментарии, отчёты и файлы · ${feed.length}</span></div>
-          ${feed.map((c) => `<div class="dcv-note${c.n && c.n.via === "telegram" ? " tg" : ""}"><div class="dcv-note-h">${c.pid ? ava(c.pid) : ""}<b>${esc(c.who)}</b>${c.n && c.n.via === "telegram" ? `<span class="tg-b">Telegram</span>` : ""}<span class="muted">${new Date(c.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></div>${c.text ? `<div class="dcv-note-t">${esc(c.text)}</div>` : ""}${c.n && c.n.file_path ? `<button class="tn-file" data-nf="${c.n.id}" data-pt="1">📎 ${esc(c.n.file_name || "файл")}${c.n.file_size ? ` <span class="muted">· ${kb(c.n.file_size)}</span>` : ""}</button>` : ""}</div>`).join("") || `<div class="muted small" style="text-align:center;padding:30px">Комментариев пока нет</div>`}</div>
-        <div class="dcv-composer"><div class="dcv-pill"><button class="dcv-clip" id="cfile" data-pt="1" title="Прикрепить файл" aria-label="Прикрепить файл">📎</button><textarea id="ctext" rows="1" placeholder="Комментарий или отчёт" maxlength="4000" aria-label="Комментарий"></textarea><button class="dcv-send" id="csend" data-pt="1" title="Отправить (Ctrl+Enter)" aria-label="Отправить">➤</button></div></div></section></div>`;
+        <section class="tdr-cm" aria-label="Комментарии"><div class="tdr-cm-h">Комментарии, отчёты и файлы${feed.length ? " · " + feed.length : ""}</div>
+          <div class="tdr-feed" id="tfeed">${feed.map((c) => `<div class="dcv-note${c.n && c.n.via === "telegram" ? " tg" : ""}"><div class="dcv-note-h">${c.pid ? ava(c.pid) : ""}<b>${esc(c.who)}</b>${c.n && c.n.via === "telegram" ? `<span class="tg-b">Telegram</span>` : ""}<span class="muted">${new Date(c.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>${delB(c)}</div>${c.text ? `<div class="dcv-note-t">${esc(c.text)}</div>` : ""}${c.n && c.n.file_path ? `<button class="tn-file" data-nf="${c.n.id}" data-pt="1">📎 ${esc(c.n.file_name || "файл")}${c.n.file_size ? ` <span class="muted">· ${kb(c.n.file_size)}</span>` : ""}</button>` : ""}</div>`).join("") || `<div class="muted small tdr-none">Комментариев пока нет</div>`}</div></section>
+      </div>
+      <div class="tdr-composer"><div class="dcv-pill"><button class="dcv-clip" id="cfile" data-pt="1" title="Прикрепить файл" aria-label="Прикрепить файл">📎</button><textarea id="ctext" rows="1" placeholder="Комментарий или отчёт" maxlength="4000" aria-label="Комментарий"></textarea><button class="dcv-send" id="csend" data-pt="1" title="Отправить (Ctrl+Enter)" aria-label="Отправить">➤</button></div></div></div>`;
     bind();
     if (draft) $("#ctext", wrap).value = draft;
-    const f = $("#tfeed", wrap); f.scrollTop = f.scrollHeight;
+    $(".tdr-body", wrap).scrollTop = top;
   };
+  // после нового комментария — прокрутить шторку вниз, к нему
+  const toEnd = () => { const b = $(".tdr-body", wrap); if (b) b.scrollTop = b.scrollHeight; };
   const edit = (rowEl) => {
     const key = rowEl.dataset.fk, box = rowEl.querySelector(".dcv-fv");
     if (box.querySelector("input,select")) return;
@@ -379,7 +385,22 @@ export async function taskCanvas(t, done, o = {}) {
     if (tt) { tt.onclick = (e) => editTitle(e.currentTarget); tt.onkeydown = (e) => { if (e.key === "Enter") editTitle(e.currentTarget); }; }
     const oo = $("[data-open-obj]", wrap); if (oo) oo.onclick = () => window.open(objHref(objOf(t.project_id)), "_blank", "noopener");
     const od = $("[data-open-deal]", wrap); if (od) od.onclick = () => { const dl = deals.find((x) => x.id === t.deal_id); window.open(location.origin + location.pathname + `#/deals/${dl.pipeline_id}`, "_blank", "noopener"); };
-    const tdl = $("[data-del]", wrap); if (tdl) tdl.onclick = () => delRec({ table: "tasks", id: t.id, what: `задачу «${t.title}»`, files: notes.map((n) => n.file_path).filter(Boolean), done: close });
+    // «Удалить задачу»: окно «Удалить?» открывается поверх шторки; пока оно открыто, кнопка не нажимается второй раз
+    const tdl = $("[data-del]", wrap);
+    if (tdl) tdl.onclick = async () => { tdl.disabled = true; const ok = await delRec({ table: "tasks", id: t.id, what: `задачу «${t.title}»`, files: notes.map((n) => n.file_path).filter(Boolean), done: close }); if (!ok && tdl.isConnected) tdl.disabled = false; };
+    $$("[data-ndel]", wrap).forEach((b) => (b.onclick = async () => {
+      const n = notes.find((x) => x.id === b.dataset.ndel); if (!n) return;
+      if (!(await confirmBox(n.file_path && !n.text ? `Удалить файл «${n.file_name || "файл"}»?` : "Удалить комментарий?", "Удалить"))) return;
+      const r = await sb.from("task_notes").delete().eq("id", n.id).select("id");
+      if (r.error || !r.data || !r.data.length) return toast(r.error ? r.error.message : "Удалить комментарий может только автор или владелец", true);
+      if (n.file_path) { try { await sb.storage.from("docs").remove([n.file_path]); } catch (er) { /* файл останется в хранилище — не страшно */ } }
+      await loadNotes(); render(); toast(n.file_path && !n.text ? "Файл удалён" : "Комментарий удалён");
+    }));
+    $$("[data-cdel]", wrap).forEach((b) => (b.onclick = async () => {
+      const i = +b.dataset.cdel, list = Array.isArray(t.comments) ? t.comments : [];
+      if (!list[i] || !(await confirmBox("Удалить комментарий?", "Удалить"))) return;
+      if (await save({ comments: list.filter((_, k) => k !== i) })) { render(); toast("Комментарий удалён"); }
+    }));
     const ta = $("#ctext", wrap);
     const send = async () => {
       const text = ta.value.trim(); if (!text) return;
@@ -387,9 +408,9 @@ export async function taskCanvas(t, done, o = {}) {
       const r = await sb.from("task_notes").insert({ task_id: t.id, person_id: S.profile.person_id, text: text.slice(0, 4000), via: "app" });
       b.disabled = false;
       if (r.error) return toast(r.error.message, true);
-      ta.value = ""; await loadNotes(); render(); $("#ctext", wrap).focus();
+      ta.value = ""; await loadNotes(); render(); toEnd(); $("#ctext", wrap).focus();
     };
-    ta.oninput = () => { ta.style.height = "auto"; ta.style.height = Math.min(160, ta.scrollHeight) + "px"; };
+    ta.oninput = () => { ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; };
     ta.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); };
     $("#csend", wrap).onclick = send;
     $$("[data-nf]", wrap).forEach((b) => (b.onclick = () => { const n = notes.find((x) => x.id === b.dataset.nf); openFile(n.file_path, n.file_name); }));
@@ -401,7 +422,7 @@ export async function taskCanvas(t, done, o = {}) {
           try { const up = await putFile(`tasks/${t.id}`, f); check(await sb.from("task_notes").insert({ task_id: t.id, person_id: S.profile.person_id, text: "", file_path: up.path, file_name: up.name, file_size: up.size, via: "app" })); ok++; }
           catch (e) { toast(e.message, true); }
         }
-        await loadNotes(); render(); if (ok) toast(ok > 1 ? `Прикреплено файлов: ${ok}` : "Файл прикреплён");
+        await loadNotes(); render(); toEnd(); if (ok) toast(ok > 1 ? `Прикреплено файлов: ${ok}` : "Файл прикреплён");
       };
       i.click();
     };
