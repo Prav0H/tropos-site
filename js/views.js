@@ -1,14 +1,14 @@
 // Экраны программы.
-import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=24";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=24";
-import { today, workdaysUntil, addWorkdays, dmy } from "./calendar.js?v=24";
-import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=24";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=24";
-import { moneyWords } from "./words.js?v=24";
-import { getSel, setSel, priceList, offersPage } from "./offers.js?v=24";
-import { projectFromContract } from "./objects.js?v=24";
-import { can } from "./access.js?v=24";
-import { delBtn, delHead, delRec, filePaths } from "./del.js?v=24";
+import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=25";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=25";
+import { today, workdaysUntil, addWorkdays, dmy } from "./calendar.js?v=25";
+import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=25";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=25";
+import { moneyWords } from "./words.js?v=25";
+import { getSel, setSel, priceList, offersPage } from "./offers.js?v=25";
+import { projectFromContract } from "./objects.js?v=25";
+import { can } from "./access.js?v=25";
+import { delBtn, delHead, delRec, filePaths } from "./del.js?v=25";
 
 const clientLabel = (c) => (c ? partyShort(c) : "—");
 const monthKey = (s) => String(s || "").slice(0, 7);
@@ -154,7 +154,8 @@ function delClient(c, nContracts, done) {
   return delRec({ table: "clients", id: c.id, what: `клиента «${clientLabel(c)}»`, warn: "Запросы в ВС клиента тоже удалятся; сделки и проекты останутся без привязки.", done });
 }
 export async function clientCard(main, id) {
-  const c = check(await sb.from("clients").select("*").eq("id", id).single());
+  const c = check(await sb.from("clients").select("*").eq("id", id).maybeSingle());
+  if (!c) { main.innerHTML = `<a href="#/clients" class="small">← Клиенты</a><div class="empty" style="margin-top:12px">Клиент не найден: его удалили или ссылка устарела.</div>`; return; }
   const [cs, reqs, objs] = await Promise.all([
     sb.from("contracts").select("*").eq("client_id", id).order("date", { ascending: false }),
     sb.from("vs_requests").select("*").eq("client_id", id).order("date", { ascending: false }),
@@ -418,7 +419,8 @@ function pickFile(accept) {
 /* ====================== КАРТОЧКА ДОГОВОРА ====================== */
 export async function contractCard(main, id) {
   await autoAcceptActs();
-  const c = check(await sb.from("contracts").select("*").eq("id", id).single());
+  const c = check(await sb.from("contracts").select("*").eq("id", id).maybeSingle());
+  if (!c) { main.innerHTML = `<a href="#/contracts/list" class="small">← Договоры</a><div class="empty" style="margin-top:12px">Договор не найден: его удалили или ссылка устарела.</div>`; return; }
   const [client, invs, acts, pays, evs, reqs] = await Promise.all([
     sb.from("clients").select("*").eq("id", c.client_id).single(),
     sb.from("invoices").select("*").eq("contract_id", id).order("seq"),

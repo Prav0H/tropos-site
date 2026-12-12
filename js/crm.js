@@ -1,12 +1,12 @@
 // Воронки продаж, сделки, автозадачи, настройки воронок, аналитика.
-import { delRec } from "./del.js?v=24";
-import { sb, S, check, isOwner, personName } from "./db.js?v=24";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=24";
-import { today, addWorkdays, iso, addDays } from "./calendar.js?v=24";
-import { taskForm } from "./tasks.js?v=24";
-import { clientForm } from "./views.js?v=24";
-import { onlyOwn, can } from "./access.js?v=24";
-import { ava } from "./people.js?v=24";
+import { delRec } from "./del.js?v=25";
+import { sb, S, check, isOwner, personName } from "./db.js?v=25";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=25";
+import { today, addWorkdays, iso, addDays } from "./calendar.js?v=25";
+import { taskForm } from "./tasks.js?v=25";
+import { clientForm } from "./views.js?v=25";
+import { onlyOwn, can } from "./access.js?v=25";
+import { ava } from "./people.js?v=25";
 
 let P = [], ST = [], TK = [], FL = [];
 async function loadCfg() {
@@ -85,7 +85,9 @@ const initialsOf = (s) => String(s || "?").trim().split(/\s+/).slice(0, 2).map((
 
 export async function dealsPage(main, pipeId) {
   await loadCfg();
-  const pid = pipeId || (P.find((p) => p.active) || P[0]).id;
+  // воронка из адреса; если её нет (удалили, старая ссылка) — первая рабочая
+  const pid = (pipeId && P.some((p) => p.id === pipeId) ? pipeId : null) || (P.find((p) => p.active) || P[0] || {}).id;
+  if (!pid) { main.innerHTML = `<div class="empty">Воронок пока нет. ${isOwner() ? `<a href="#/pipelines">Создать воронку</a>` : "Их создаёт владелец."}</div>`; return; }
   let preset = (() => { try { return localStorage.getItem("tr_dpreset") || "open"; } catch (e) { return "open"; } })();
   let q = "", resp = "", src = "";
   let deals = [], tasks = [];
@@ -149,7 +151,7 @@ export async function dealsPage(main, pipeId) {
       const t = $("[data-q=title]", box); t.focus();
       const add = async () => {
         const title = t.value.trim(); if (!title) return t.focus();
-        const first = stagesOf(pid)[0];
+        const first = stagesOf(pid)[0]; if (!first) return toast("В воронке нет этапов — добавьте их в настройках воронки (⚙)", true);
         const dl = check(await sb.from("deals").insert({ title, pipeline_id: pid, stage_id: first.id, responsible: S.profile.person_id, fields: { company: title, contactName: $("[data-q=name]", box).value.trim(), contactPhone: $("[data-q=phone]", box).value.trim() } }).select().single());
         await createAutoTasks(dl, first.id); await dealEvent(dl.id, `Сделка создана на этапе «${first.name}»`);
         await load(); draw();
@@ -165,7 +167,7 @@ export async function dealsPage(main, pipeId) {
   $("#fs", main).onchange = (e) => { src = e.target.value; draw(); };
   $$("[data-pr]", main).forEach((b) => (b.onclick = () => { preset = b.dataset.pr; try { localStorage.setItem("tr_dpreset", preset); } catch (e) {} $$("[data-pr]", main).forEach((x) => x.setAttribute("aria-pressed", x.dataset.pr === preset)); draw(); }));
   $("#nd", main).onclick = async () => {
-    const first = stagesOf(pid)[0];
+    const first = stagesOf(pid)[0]; if (!first) return toast("В воронке нет этапов — добавьте их в настройках воронки (⚙)", true);
     const dl = check(await sb.from("deals").insert({ title: "Новая сделка", pipeline_id: pid, stage_id: first.id, responsible: S.profile.person_id, fields: {} }).select().single());
     await createAutoTasks(dl, first.id); await dealEvent(dl.id, `Сделка создана на этапе «${first.name}»`);
     dealCard(dl, async () => { await load(); draw(); }, { editTitle: true });
@@ -220,7 +222,7 @@ export async function dealCard(deal, done, opts = {}) {
       return head + `<div class="dcv-ev sys"><span class="dcv-ev-ic">•</span><div>${esc(e.text)} <span class="muted">· ${esc(e.user_name || "")} ${tm}</span></div></div>`;
     }).join("");
     const taskCard = (t) => { const late = t.due_at && new Date(t.due_at) < new Date(); const h = HEADERS.find((x) => x[0] === t.header); return `<div class="dcv-task${late ? " late" : ""}"><input type="checkbox" data-tdone="${t.id}" aria-label="Выполнить"><div class="grow"><div class="dcv-task-meta">${t.due_at ? new Date(t.due_at).toLocaleString("ru-RU", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "без срока"} · ${esc(personName(t.assignee))}${t.auto ? " · авто" : ""}</div><div>${h && h[0] ? `<b>${h[2]} ${h[1]}:</b> ` : ""}${esc(t.title)}</div></div><button class="btn sm ghost" data-tedit="${t.id}" title="Изменить">✎</button></div>`; };
-    const due0 = (() => { const x = new Date(); x.setDate(x.getDate() + 1); return x.toISOString().slice(0, 10); })();
+    const due0 = addDays(today(), 1); // по местной дате: toISOString с 00:00 до 03:00 МСК давал «сегодня» вместо «завтра»
     wrap.innerHTML = `<div class="dcv" role="dialog" aria-label="Сделка">
       <aside class="dcv-left" style="flex-basis:${leftPct}%">
         <header class="dcv-head"><div class="grow" style="min-width:0">

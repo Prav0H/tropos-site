@@ -1,6 +1,6 @@
 // Мелкие помощники интерфейса.
-import { fmtMoney } from "./words.js?v=24";
-import { dmy } from "./calendar.js?v=24";
+import { fmtMoney } from "./words.js?v=25";
+import { dmy } from "./calendar.js?v=25";
 
 export const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const rub = (n) => fmtMoney(n).replace(/,00$/, "") + " ₽";
@@ -108,11 +108,24 @@ export function busy(btn, on, text) {
 
 /** Подгрузить скрипт один раз (тяжёлые библиотеки PDF и Word — только когда нужны). */
 const _scripts = {};
+// отпечатки библиотек (Subresource Integrity): подменённый на CDN файл браузер не запустит. Новая версия библиотеки — новый отпечаток (sha384, base64).
+const SRI = {
+  "https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js?sri=1": "sha384-vseuUuO/VRMn00lXYd5m/Pk4l/7RjMqhXGf6G0RALy+On0txYb39dQsUQDAd7q5L",
+  "https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/vfs_fonts.min.js?sri=1": "sha384-nXUiXap6sIVQQCtbYdJPsTOTJwv3rZjOdv8Ckh+3udRCVp3YLpdgHnjpPHD/LaC0",
+  "https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js?sri=1": "sha384-4xaIisuLEy2lo2HkB2C4rEf7v8jbTb2kuogX6TkuEt9feTWKBSFSOzsqNNbV+sKh",
+};
 export function loadScript(src) {
-  return (_scripts[src] = _scripts[src] || new Promise((res, rej) => { const e = document.createElement("script"); e.src = src; e.onload = res; e.onerror = () => { delete _scripts[src]; rej(new Error("Не загрузилась библиотека документов — проверьте интернет")); }; document.head.appendChild(e); }));
+  return (_scripts[src] = _scripts[src] || new Promise((res, rej) => { const e = document.createElement("script"); e.src = src; if (SRI[src]) { e.integrity = SRI[src]; e.crossOrigin = "anonymous"; } e.onload = res; e.onerror = () => { delete _scripts[src]; rej(new Error("Не загрузилась библиотека документов — проверьте интернет")); }; document.head.appendChild(e); }));
 }
-export async function needPdf() { if (!window.pdfMake) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js"); if (!window.pdfMake.vfs) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/vfs_fonts.min.js"); }
-export async function needDocx() { if (!window.docx) await loadScript("https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"); }
+export async function needPdf() { if (!window.pdfMake) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js?sri=1"); if (!window.pdfMake.vfs) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/vfs_fonts.min.js?sri=1"); }
+export async function needDocx() { if (!window.docx) await loadScript("https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js?sri=1"); }
+/** PDF из описания pdfmake. Не висит вечно: если библиотека споткнулась (битый шрифт, сбой) — понятная ошибка, а не вечная «загрузка». */
+export function pdfBlob(dd) {
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error("PDF не сформировался за минуту. Обновите страницу и попробуйте ещё раз")), 60000);
+    try { window.pdfMake.createPdf(dd).getBlob((b) => { clearTimeout(t); res(b); }); } catch (e) { clearTimeout(t); rej(e); }
+  });
+}
 
 /** Склонение: plural(5, ["день", "дня", "дней"]) → «дней». */
 export const plural = (n, f) => { n = Math.abs(n) % 100; const n1 = n % 10; if (n > 10 && n < 20) return f[2]; if (n1 > 1 && n1 < 5) return f[1]; if (n1 === 1) return f[0]; return f[2]; };

@@ -1,19 +1,19 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=24";
-import { esc, toast, runLeave } from "./ui.js?v=24";
-import * as V from "./views.js?v=24";
-import * as CRM from "./crm.js?v=24";
-import { tasksPage } from "./tasks.js?v=24";
-import { objectsPage, objectPage } from "./objects.js?v=24";
-import { settings } from "./settings.js?v=24";
-import { unreadMap, loadObjMeta } from "./objlib.js?v=24";
-import { ava } from "./people.js?v=24";
-import { offerNew } from "./offers.js?v=24";
-import { financePage } from "./finance.js?v=24";
-import { calendarPage, telegramDialog } from "./cal.js?v=24";
-import { dashboard } from "./dash.js?v=24";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=24";
-import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=24";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=25";
+import { esc, toast, runLeave } from "./ui.js?v=25";
+import * as V from "./views.js?v=25";
+import * as CRM from "./crm.js?v=25";
+import { tasksPage } from "./tasks.js?v=25";
+import { objectsPage, objectPage } from "./objects.js?v=25";
+import { settings } from "./settings.js?v=25";
+import { unreadMap, loadObjMeta } from "./objlib.js?v=25";
+import { ava } from "./people.js?v=25";
+import { offerNew } from "./offers.js?v=25";
+import { financePage } from "./finance.js?v=25";
+import { calendarPage, telegramDialog } from "./cal.js?v=25";
+import { dashboard } from "./dash.js?v=25";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=25";
+import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=25";
 
 export const APP_VERSION = "1.0.0";
 const app = document.getElementById("app");
@@ -128,8 +128,9 @@ async function route() {
   } catch (e) {
     console.error(e);
     if (my === routeN) {
-      box.innerHTML = `<div class="empty">Не удалось загрузить раздел: ${esc(e.message)}<br><br><button class="btn grad" data-retry>Повторить</button> <button class="btn ghost" onclick="location.reload()">Обновить страницу</button></div>`;
+      box.innerHTML = `<div class="empty">Не удалось загрузить раздел: ${esc(e.message)}<br><br><button class="btn grad" data-retry>Повторить</button> <button class="btn ghost" data-reload>Обновить страницу</button></div>`;
       const rb = box.querySelector("[data-retry]"); if (rb) rb.onclick = () => route();
+      box.querySelector("[data-reload]").onclick = () => location.reload();
     }
   }
   if (my === routeN) window.scrollTo(0, 0);
@@ -154,7 +155,8 @@ setInterval(() => { if (!document.hidden && document.getElementById("main")) ref
 const limit = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
 function bootStuck() {
   app.innerHTML = `<div class="boot" style="padding:40px 20px;line-height:1.5">Tropos долго не отвечает.<br><small class="muted">Проверьте интернет и нажмите «Обновить». Не помогло — «Войти заново».</small><br><br>
-    <button class="btn primary" onclick="location.reload()">Обновить</button> <button class="btn" id="relog">Войти заново</button></div>`;
+    <button class="btn primary" data-reload>Обновить</button> <button class="btn" id="relog">Войти заново</button></div>`;
+  app.querySelector("[data-reload]").onclick = () => location.reload();
   document.getElementById("relog").onclick = () => { try { localStorage.removeItem("tropos_auth"); } catch (e) {} location.reload(); };
 }
 
@@ -176,5 +178,15 @@ async function start() {
 // профиль: скрыли или вернули раздел — перерисовать меню
 window.addEventListener("tropos:menu", () => { shell(); route(); });
 window.addEventListener("hashchange", route);
+// ссылки-кнопки href="javascript:void 0": переход по ним запрещён правилом безопасности страницы — гасим его, обработчик кнопки срабатывает как обычно
+document.addEventListener("click", (e) => { const a = e.target.closest && e.target.closest('a[href^="javascript:"]'); if (a) e.preventDefault(); }, true);
+// двойной щелчок по кнопке «создать / сохранить» не должен делать запись дважды (две встречи, две сделки): второй щелчок двойного нажатия гасим.
+// Только главные кнопки, «Сохранить» в окнах и кнопки «+ …», «Создать», «Копировать» и т. п.; стрелки календаря, ↑↓ и прочие щёлкаются как обычно.
+const ONCE_TXT = /^\s*(\+|Создать|Сохранить|Добавить|Скопировать|Копировать|Отправить|Сформировать)/;
+document.addEventListener("click", (e) => {
+  if (e.detail < 2 || !e.target.closest) return;
+  const b = e.target.closest("button, a.btn");
+  if (b && (b.matches(".primary, .grad, [data-ok]") || ONCE_TXT.test(b.textContent))) { e.stopPropagation(); e.preventDefault(); }
+}, true);
 window.addEventListener("unhandledrejection", (e) => toast((e.reason && e.reason.message) || "Ошибка", true));
 start();

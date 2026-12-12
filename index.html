@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tropos</title>
 <meta name="robots" content="noindex,nofollow">
+<!-- Защита: скрипты — только свои и с двух CDN, данные — только в свою базу (Supabase) и DaData. Встроенные скрипты запрещены. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://evmqihsukrbasnoyaduv.supabase.co; media-src 'self' blob: https://evmqihsukrbasnoyaduv.supabase.co; connect-src 'self' https://evmqihsukrbasnoyaduv.supabase.co wss://evmqihsukrbasnoyaduv.supabase.co https://suggestions.dadata.ru; frame-src 'self' blob: https://evmqihsukrbasnoyaduv.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="theme-color" content="#121214">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -17,52 +19,42 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Onest:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=24">
-<link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js">
-<link rel="modulepreload" href="js/access.js?v=24">
-<link rel="modulepreload" href="js/cal.js?v=24">
-<link rel="modulepreload" href="js/calendar.js?v=24">
-<link rel="modulepreload" href="js/chat.js?v=24">
-<link rel="modulepreload" href="js/crm.js?v=24">
-<link rel="modulepreload" href="js/dash.js?v=24">
-<link rel="modulepreload" href="js/db.js?v=24">
-<link rel="modulepreload" href="js/del.js?v=24">
-<link rel="modulepreload" href="js/docs.js?v=24">
-<link rel="modulepreload" href="js/drag.js?v=24">
-<link rel="modulepreload" href="js/files.js?v=24">
-<link rel="modulepreload" href="js/finance.js?v=24">
-<link rel="modulepreload" href="js/gpr.js?v=24">
-<link rel="modulepreload" href="js/main.js?v=24">
-<link rel="modulepreload" href="js/me.js?v=24">
-<link rel="modulepreload" href="js/objects.js?v=24">
-<link rel="modulepreload" href="js/objlib.js?v=24">
-<link rel="modulepreload" href="js/offers.js?v=24">
-<link rel="modulepreload" href="js/people.js?v=24">
-<link rel="modulepreload" href="js/settings.js?v=24">
-<link rel="modulepreload" href="js/settings2.js?v=24">
-<link rel="modulepreload" href="js/tasks.js?v=24">
-<link rel="modulepreload" href="js/templates.js?v=24">
-<link rel="modulepreload" href="js/ui.js?v=24">
-<link rel="modulepreload" href="js/views.js?v=24">
-<link rel="modulepreload" href="js/words.js?v=24">
-<script>
-// Если программа не запустилась — показать причину вместо пустого экрана. Срабатывает только пока идёт запуск.
-window.__booted = false;
-window.__bootFail = function (msg) {
-  if (window.__booted) return;
-  var a = document.getElementById("app");
-  if (a) a.innerHTML = '<div class="boot" style="padding:40px 20px;line-height:1.5">Не удалось открыть Tropos.<br><small style="color:#999">' + String(msg || "").replace(/[<>&]/g, "") + '</small><br><br><button onclick="location.reload()" style="padding:10px 18px;border-radius:10px;border:1px solid #444;background:#17171a;color:#ece8df;font:inherit">Обновить</button></div>';
-};
-window.addEventListener("error", function (e) { if (e.target && e.target.tagName === "SCRIPT") window.__bootFail("не загрузилась часть программы, проверьте интернет"); }, true);
-window.__bootTimer = setTimeout(function () { window.__bootFail("Очень медленный интернет — нажмите «Обновить»"); }, 30000);
-if ("serviceWorker" in navigator) addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
-</script>
+<link rel="stylesheet" href="css/app.css?v=25">
+<link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js?sri=1" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous">
+<link rel="modulepreload" href="js/access.js?v=25">
+<link rel="modulepreload" href="js/cal.js?v=25">
+<link rel="modulepreload" href="js/calendar.js?v=25">
+<link rel="modulepreload" href="js/chat.js?v=25">
+<link rel="modulepreload" href="js/crm.js?v=25">
+<link rel="modulepreload" href="js/dash.js?v=25">
+<link rel="modulepreload" href="js/db.js?v=25">
+<link rel="modulepreload" href="js/del.js?v=25">
+<link rel="modulepreload" href="js/docs.js?v=25">
+<link rel="modulepreload" href="js/drag.js?v=25">
+<link rel="modulepreload" href="js/files.js?v=25">
+<link rel="modulepreload" href="js/finance.js?v=25">
+<link rel="modulepreload" href="js/gpr.js?v=25">
+<link rel="modulepreload" href="js/main.js?v=25">
+<link rel="modulepreload" href="js/me.js?v=25">
+<link rel="modulepreload" href="js/objects.js?v=25">
+<link rel="modulepreload" href="js/objlib.js?v=25">
+<link rel="modulepreload" href="js/offers.js?v=25">
+<link rel="modulepreload" href="js/people.js?v=25">
+<link rel="modulepreload" href="js/settings.js?v=25">
+<link rel="modulepreload" href="js/settings2.js?v=25">
+<link rel="modulepreload" href="js/tasks.js?v=25">
+<link rel="modulepreload" href="js/templates.js?v=25">
+<link rel="modulepreload" href="js/ui.js?v=25">
+<link rel="modulepreload" href="js/views.js?v=25">
+<link rel="modulepreload" href="js/words.js?v=25">
+<script src="js/boot.js?v=25"></script>
 </head>
 <body>
 <div id="app"><div class="boot"><div class="boot-logo">tropos <span class="pill"></span></div>Загрузка…</div></div>
 <div id="modalRoot"></div>
 <div id="toastRoot"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script type="module" src="js/main.js?v=24"></script>
+<!-- integrity: отпечаток файла — если CDN подменят, браузер не запустит чужой код. ?sri=1 — новый адрес, чтобы не взять из памяти телефона старую копию без отпечатка -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js?sri=1" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
+<script type="module" src="js/main.js?v=25"></script>
 </body>
 </html>

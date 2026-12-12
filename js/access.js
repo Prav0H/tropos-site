@@ -1,7 +1,7 @@
 // Права доступа у каждого человека — по образцу «Включи систему» (RoleResourceEnum):
 // раздел → набор галочек, у каждой галочки «implies» (включает нужные ей). Владелец видит всё.
 // Галочки проверяет и база (has_perm, sql/16_objects_security.sql). Объекты «Внедрение» и «Проекты» — по участникам (obj_can).
-import { S } from "./db.js?v=24";
+import { S } from "./db.js?v=25";
 
 const W = (t = "Просмотр") => ({ key: "watch", title: t });
 const OWN = (t) => ({ key: "watchOwn", title: t });

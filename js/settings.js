@@ -1,20 +1,20 @@
 // Настройки. Владелец: «Люди» (люди, вход, фото, доступы к разделам), «Компания» (реквизиты, прайс, шаблон договора),
 // «Рабочие настройки» (этапы внедрения, счета и статьи, шаблоны задач и графиков, воронки, резервная копия). У всех — «Моё меню».
 // v23: производственного календаря больше нет (праздники встроены в js/calendar.js), лишние пояснения убраны.
-import { sb, S, check, loadRefs, isOwner } from "./db.js?v=24";
-import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=24";
-import { today, iso } from "./calendar.js?v=24";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=24";
-import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=24";
-import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=24";
-import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=24";
-import { templatesSettings } from "./settings2.js?v=24";
-import { gprTemplates } from "./gprtpl.js?v=24";
-import { finSetup } from "./finance.js?v=24";
-import { priceList } from "./offers.js?v=24";
-import { serviceForm, packageForm } from "./views.js?v=24";
-import { implStagesDialog } from "./objects.js?v=24";
-import { delRec } from "./del.js?v=24";
+import { sb, S, check, loadRefs, isOwner } from "./db.js?v=25";
+import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=25";
+import { today, iso } from "./calendar.js?v=25";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=25";
+import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=25";
+import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=25";
+import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=25";
+import { templatesSettings } from "./settings2.js?v=25";
+import { gprTemplates } from "./gprtpl.js?v=25";
+import { finSetup } from "./finance.js?v=25";
+import { priceList } from "./offers.js?v=25";
+import { serviceForm, packageForm } from "./views.js?v=25";
+import { implStagesDialog } from "./objects.js?v=25";
+import { delRec } from "./del.js?v=25";
 
 // старые адреса вкладок → новые
 const OLD = { access: ["people"], roles: ["people"], dirs: ["people"], price: ["company", "price"], docs: ["company", "docs"], finance: ["work", "finance"], templates: ["work", "templates"] };

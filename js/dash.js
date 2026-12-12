@@ -4,14 +4,14 @@
 // финансы план / факт за день / неделю / месяц; лента событий. «Настроить стол»: перетаскивание (мышью и долгим нажатием),
 // ширина — за правый край плитки, убрать, добавить. v24: стол у каждого свой и хранится в базе (profiles.prefs.dash) —
 // одинаковый на телефоне и компьютере; готовых видов нет; новому сотруднику — «Задачи», «Внедрение», «Проекты».
-import { sb, S, check, personName, autoAcceptActs } from "./db.js?v=24";
-import { esc, rub, d, $, $$, toast } from "./ui.js?v=24";
-import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=24";
-import { can, onlyOwn } from "./access.js?v=24";
-import { taskCanvas, taskForm } from "./tasks.js?v=24";
-import { gprSummary } from "./gpr.js?v=24";
-import { ava } from "./people.js?v=24";
-import { dnd } from "./drag.js?v=24";
+import { sb, S, check, personName, autoAcceptActs } from "./db.js?v=25";
+import { esc, rub, d, $, $$, toast } from "./ui.js?v=25";
+import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=25";
+import { can, onlyOwn } from "./access.js?v=25";
+import { taskCanvas, taskForm } from "./tasks.js?v=25";
+import { gprSummary } from "./gpr.js?v=25";
+import { ava } from "./people.js?v=25";
+import { dnd } from "./drag.js?v=25";
 
 const W = {
   today: { title: "Задачи", desc: "Из сделок, внедрения и проектов", href: "#/tasks", w: 8, see: () => can("tasks", "see") },

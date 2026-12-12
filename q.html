@@ -67,7 +67,7 @@ html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:15
 <main class="chat" id="chat" aria-live="polite"></main>
 <div class="dock"><div class="in" id="dock"></div></div>
 <input class="hp" id="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js?sri=1" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
 <script>
 const sb = supabase.createClient("https://evmqihsukrbasnoyaduv.supabase.co", "sb_publishable_m0mzaiDkpVLo2rBEeKZhIQ_wDY0FM9W", { auth: { persistSession: false } });
 const chat = document.getElementById("chat"), dock = document.getElementById("dock");
@@ -150,7 +150,8 @@ async function run() {
   try {
     const { data, error } = await sb.rpc("q_start", { p_name: A.name, p_contact: A.contact, p_company: A.company, p_business: A.business, p_hp: document.getElementById("hp").value });
     if (error) throw error; lead = data;
-  } catch (e) { return bot(`<span class="err">Не получилось отправить: ${esc(e.message)}. Попробуйте обновить страницу.</span>`); }
+  } catch (e) { // P0001 — наш понятный текст из базы (например, предел заявок с одного адреса): показываем как есть, без «обновите страницу»
+    return bot(`<span class="err">${e && e.code === "P0001" ? esc(e.message) : `Не получилось отправить: ${esc(e.message)}. Попробуйте обновить страницу.`}</span>`); }
   await bot("Спасибо, записал. 🙌 Теперь главное:");
   await bot("Распишите проблему, которую хотите решить. Что сейчас мешает, где теряются деньги, время или клиенты?");
   A.pain = await ask({ ph: "Опишите своими словами — можно подробно", multi: true, min: 10, hint: "Ctrl+Enter — отправить" });

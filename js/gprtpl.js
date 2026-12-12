@@ -1,10 +1,10 @@
 // Настройки → Рабочие настройки → Шаблоны графиков (v23): график работ без дат — этапы, работы, длительности, связи, суммы.
 // Редактор — тот же, что в объекте (gpr.js, режим tpl: недели и дни по номерам). Шаблон выбирается при создании
 // внедрения или проекта и копируется в объект; дальше копия правится свободно, шаблон не меняется.
-import { sb, S, isOwner, loadRefs } from "./db.js?v=24";
-import { esc, $, $$, toast, confirmBox, plural } from "./ui.js?v=24";
-import { today, nextWorkday, isWorkday } from "./calendar.js?v=24";
-import { gprEditor, resolve } from "./gpr.js?v=24";
+import { sb, S, isOwner, loadRefs } from "./db.js?v=25";
+import { esc, $, $$, toast, confirmBox, plural } from "./ui.js?v=25";
+import { today, nextWorkday, isWorkday } from "./calendar.js?v=25";
+import { gprEditor, resolve } from "./gpr.js?v=25";
 
 const info = (g) => {
   const st = (g && g.stages) || [], w = st.reduce((a, s) => a + (s.works || []).length, 0);

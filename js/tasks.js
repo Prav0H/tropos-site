@@ -2,15 +2,15 @@
 // Кнопка «Фильтр»: ответственные, период сроков, «Сегодня», «Просрочено», объект; «Запомнить» — у каждого своё (profiles.prefs).
 // Рядом — «Все / Внедрение / Проекты». Та же доска — внутри объекта (вкладка «Задачи»).
 // Плитки перетаскиваются мышью и пальцем (долгое нажатие). Что можно — решает база (task_can), экран лишь прячет кнопки.
-import { sb, S, check } from "./db.js?v=24";
-import { esc, d, $, $$, toast, modal, field, formData, msel } from "./ui.js?v=24";
-import { today, iso, addDays } from "./calendar.js?v=24";
-import { isOwnerP, can } from "./access.js?v=24";
-import { delRec } from "./del.js?v=24";
-import { ava, personOf, firstName } from "./people.js?v=24";
-import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=24";
-import { putFile, openFile, kb } from "./files.js?v=24";
-import { dnd, justDragged } from "./drag.js?v=24";
+import { sb, S, check } from "./db.js?v=25";
+import { esc, d, $, $$, toast, modal, field, formData, msel } from "./ui.js?v=25";
+import { today, iso, addDays } from "./calendar.js?v=25";
+import { isOwnerP, can } from "./access.js?v=25";
+import { delRec } from "./del.js?v=25";
+import { ava, personOf, firstName } from "./people.js?v=25";
+import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=25";
+import { putFile, openFile, kb } from "./files.js?v=25";
+import { dnd, justDragged } from "./drag.js?v=25";
 
 export const COLS = [
   ["q1", "Срочно Важно", { urgent: true, important: true }],
@@ -245,6 +245,7 @@ export async function taskForm(t, done, o = {}) {
       $$("[name=urgent],[name=important]", el).forEach((c) => (c.onchange = colTxt));
       const ok = el.querySelector("[data-ok]");
       const submit = async () => {
+        if (ok.disabled) return; // Enter, пока первая задача ещё сохраняется, — не создавать вторую
         const v = formData(el); if (!v.title) return toast("Введите название задачи", true);
         const row = { title: v.title.slice(0, 300), description: v.description, assignee: v.assignee || null, urgent: !!v.urgent, important: !!v.important, priority: v.important ? "high" : "medium",
           project_id: (obj ? v.project_id : t.project_id) || null, deal_id: t.deal_id || null, due_at: v.due ? new Date(`${v.due}T${v.time || "18:00"}:00`).toISOString() : null };

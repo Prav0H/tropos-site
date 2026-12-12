@@ -1,8 +1,8 @@
-import { needPdf, needDocx } from "./ui.js?v=24";
+import { needPdf, needDocx, pdfBlob } from "./ui.js?v=25";
 // Сборка документов: договор, счёт, акт. Одна модель -> PDF (pdfmake) и DOCX (docx).
-import { moneyWords, moneyWordsCap, fmtMoney, intWords, plural } from "./words.js?v=24";
-import { dateText, dmy } from "./calendar.js?v=24";
-import { CONTRACT_TEMPLATE } from "./templates.js?v=24";
+import { moneyWords, moneyWordsCap, fmtMoney, intWords, plural } from "./words.js?v=25";
+import { dateText, dmy } from "./calendar.js?v=25";
+import { CONTRACT_TEMPLATE } from "./templates.js?v=25";
 
 /* ---------- стороны ---------- */
 export function initials(fio) {
@@ -296,12 +296,15 @@ async function loadFonts() {
   if (fontsReady) return fontsReady.catch(() => { fontsReady = null; return loadFonts(); });
   fontsReady = (async () => {
     await needPdf();
-    const files = { "PTSerif-Regular.ttf": "fonts/PTSerif-Regular.ttf", "PTSerif-Bold.ttf": "fonts/PTSerif-Bold.ttf", "PTSerif-Italic.ttf": "fonts/PTSerif-Italic.ttf", "PTSerif-BoldItalic.ttf": "fonts/PTSerif-BoldItalic.ttf" };
+    // шрифты лежат в fonts/ рядом с js/ — адрес считаем от этого файла, а не от страницы
+    const files = ["PTSerif-Regular.ttf", "PTSerif-Bold.ttf", "PTSerif-Italic.ttf", "PTSerif-BoldItalic.ttf"];
     const vfs = Object.assign({}, window.pdfMake.vfs || {});
     let ok = true;
-    for (const [name, url] of Object.entries(files)) {
+    for (const name of files) {
       try {
-        const buf = await (await fetch(url)).arrayBuffer();
+        const r = await fetch(new URL("../fonts/" + name, import.meta.url).href);
+        if (!r.ok) throw new Error("шрифт " + name + ": " + r.status); // иначе страница ошибки попадёт в PDF как «шрифт» и PDF зависнет
+        const buf = await r.arrayBuffer();
         let bin = ""; const bytes = new Uint8Array(buf);
         for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
         vfs[name] = btoa(bin);
@@ -344,7 +347,7 @@ export async function toPdf(model) {
     footer: (cur, total) => ({ text: `Страница ${cur} из ${total}`, alignment: "center", fontSize: 9, margin: [0, 16, 0, 0] }),
     info: { title: model.title },
   };
-  return new Promise((res) => window.pdfMake.createPdf(dd).getBlob(res));
+  return pdfBlob(dd);
 }
 
 /* ---------- DOCX ---------- */

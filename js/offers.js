@@ -1,10 +1,10 @@
 // Прайс (выбор услуг кликом) и коммерческие предложения (фирменный PDF + ссылка).
-import { sb, S, check, isOwner, loadRefs, uploadFile } from "./db.js?v=24";
-import { esc, rub, d, $, $$, toast, modal, field, formData, busy, needPdf } from "./ui.js?v=24";
-import { today, addDays, dateText } from "./calendar.js?v=24";
-import { moneyWords } from "./words.js?v=24";
-import { SCHEME_LABEL } from "./docs.js?v=24";
-import { delBtn, delRec } from "./del.js?v=24";
+import { sb, S, check, isOwner, loadRefs, uploadFile } from "./db.js?v=25";
+import { esc, rub, d, $, $$, toast, modal, field, formData, busy, needPdf, pdfBlob } from "./ui.js?v=25";
+import { today, addDays, dateText } from "./calendar.js?v=25";
+import { moneyWords } from "./words.js?v=25";
+import { SCHEME_LABEL } from "./docs.js?v=25";
+import { delBtn, delRec } from "./del.js?v=25";
 
 const SEL_KEY = "tr_sel";
 export const getSel = () => { try { return JSON.parse(sessionStorage.getItem(SEL_KEY) || "null"); } catch (e) { return null; } };
@@ -176,5 +176,5 @@ export async function offerPdf(o, pk, valid) {
     footer: (cur, total) => cur > 1 ? { text: `tropos · ${String(cur).padStart(2, "0")} / ${String(total).padStart(2, "0")}`, alignment: "right", fontSize: 8, color: C.muted, margin: [0, 10, 40, 0] } : null,
     info: { title: `КП № ${o.number} — ${o.client_name}` },
   };
-  return new Promise((res) => window.pdfMake.createPdf(dd).getBlob(res));
+  return pdfBlob(dd);
 }
