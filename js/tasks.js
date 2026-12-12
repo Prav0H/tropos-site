@@ -1,16 +1,19 @@
 // Задачник: одна доска из 5 столбцов — «Срочно Важно», «Срочно Неважно», «Важно Несрочно», «Неважно Несрочно», «Выполнено» (за 14 дней).
 // Кнопка «Фильтр»: ответственные, период сроков, «Сегодня», «Просрочено», объект; «Запомнить» — у каждого своё (profiles.prefs).
 // Рядом — «Все / Внедрение / Проекты». Та же доска — внутри объекта (вкладка «Задачи»).
+// v26: в общем задачнике переключатель «Матрица / Календарь» (запоминается на устройстве, адрес #/tasks/cal); в календаре (workcal.js)
+// фильтр только «Ответственные» — тот же, что в матрице.
 // Плитки перетаскиваются мышью и пальцем (долгое нажатие). Что можно — решает база (task_can), экран лишь прячет кнопки.
-import { sb, S, check } from "./db.js?v=25";
-import { esc, d, $, $$, toast, modal, field, formData, msel } from "./ui.js?v=25";
-import { today, iso, addDays } from "./calendar.js?v=25";
-import { isOwnerP, can } from "./access.js?v=25";
-import { delRec } from "./del.js?v=25";
-import { ava, personOf, firstName } from "./people.js?v=25";
-import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=25";
-import { putFile, openFile, kb } from "./files.js?v=25";
-import { dnd, justDragged } from "./drag.js?v=25";
+import { sb, S, check } from "./db.js?v=26";
+import { esc, d, $, $$, toast, modal, field, formData, msel } from "./ui.js?v=26";
+import { today, iso, addDays } from "./calendar.js?v=26";
+import { isOwnerP, can } from "./access.js?v=26";
+import { delRec } from "./del.js?v=26";
+import { ava, personOf, firstName } from "./people.js?v=26";
+import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=26";
+import { putFile, openFile, kb } from "./files.js?v=26";
+import { dnd, justDragged } from "./drag.js?v=26";
+import { calView, calReset, calHome } from "./workcal.js?v=26";
 
 export const COLS = [
   ["q1", "Срочно Важно", { urgent: true, important: true }],
@@ -66,6 +69,7 @@ export async function taskBoard(root, opts = {}) {
   const st = embedded ? { scope: "all", F: EMPTY_F() } : (SESSION = SESSION || savedState());
   let tasks = [], deals = [], meta = null;
   let openDone = pref("tdone") ? pref("tdone") === "1" : window.innerWidth > 760;
+  let view = embedded ? "matrix" : opts.view === "cal" || opts.view === "matrix" ? opts.view : pref("tview") === "cal" ? "cal" : "matrix";
 
   const load = async () => {
     const since = new Date(Date.now() - DONE_DAYS * 864e5).toISOString();
@@ -112,6 +116,7 @@ export async function taskBoard(root, opts = {}) {
   const byDue = (a, b) => tm(a.due_at) - tm(b.due_at) || tm(a.created_at) - tm(b.created_at);
   const byDone = (a, b) => (b.done_at ? new Date(b.done_at).getTime() : 0) - (a.done_at ? new Date(a.done_at).getTime() : 0);
   const draw = () => {
+    if (!embedded && view === "cal") return drawCal();
     const list = tasks.filter(pass);
     const n = fCount(st.F, embedded);
     const chips = [];
@@ -121,7 +126,7 @@ export async function taskBoard(root, opts = {}) {
     if (st.F.overdue) chips.push(["overdue", "просрочено"]);
     if (!embedded && st.F.obj) chips.push(["obj", (objOf(st.F.obj) || {}).name || "объект"]);
     const createOk = canCreate();
-    root.innerHTML = `<div class="tb-bar">${opts.title ? `<h1 class="tb-h1">${esc(opts.title)}</h1>` : ""}
+    root.innerHTML = `<div class="tb-bar">${opts.title ? `<h1 class="tb-h1">${esc(opts.title)}</h1>` : ""}${viewSeg()}
         <button class="btn sm tb-fbtn${n ? " on" : ""}" data-filter data-pt="1" aria-haspopup="dialog">Фильтр${n ? ` <em>${n}</em>` : ""}</button>
         ${embedded ? "" : `<div class="seg sm tb-scope" role="group" aria-label="Какие задачи">${[["all", "Все"], ["impl", "Внедрение"], ["proj", "Проекты"]].map(([k, l]) => `<button data-scope="${k}" data-pt="1" aria-pressed="${st.scope === k}">${l}</button>`).join("")}</div>`}
         ${chips.map(([k, l]) => `<span class="tb-chip">${esc(l)}<button data-unf="${k}" data-pt="1" aria-label="Убрать условие «${esc(l)}»">✕</button></span>`).join("")}
@@ -132,6 +137,34 @@ export async function taskBoard(root, opts = {}) {
         return `<section class="tb-col c-${k}" data-col="${k}" aria-label="${l}"><header class="tb-ch"><b>${l}</b><em>${col.length}</em>${k === "done" ? `<button class="tb-tg" data-tdone-open data-pt="1" aria-expanded="${openDone}" aria-label="${openDone ? "Свернуть выполненные" : "Показать выполненные"}">${openDone ? "−" : "+"}</button>` : createOk ? `<button class="tb-add" data-add="${k}" data-pt="1" title="Новая задача в «${l}»" aria-label="Новая задача в «${l}»">+</button>` : ""}</header>
           <div class="tb-list">${col.map(tile).join("") || `<div class="tb-empty">${k === "done" ? `За ${DONE_DAYS} дней пусто` : "Пусто"}</div>`}</div></section>`; }).join("")}</div>`;
     bind();
+  };
+
+  /* ---------- вид: матрица или календарь ---------- */
+  const viewSeg = () => (embedded ? "" : `<div class="seg sm tb-view" role="group" aria-label="Вид задач"><button data-view="matrix" data-pt="1" aria-pressed="${view === "matrix"}">Матрица</button><button data-view="cal" data-pt="1" aria-pressed="${view === "cal"}">Календарь</button></div>`);
+  const bindView = () => $$("[data-view]", root).forEach((b) => (b.onclick = () => {
+    if (view === b.dataset.view) return;
+    view = b.dataset.view; pref("tview", view);
+    try { history.replaceState(null, "", view === "cal" ? "#/tasks/cal" : "#/tasks"); } catch (e) { /* адрес — не главное */ }
+    draw();
+  }));
+  const passWho = (t) => !st.F.people.length || st.F.people.includes(t.assignee || "none");
+  const peopleOpts = () => {
+    const me = S.profile.person_id, ppl = S.people.filter((p) => p.active !== false);
+    return [...ppl.filter((p) => p.id === me), ...ppl.filter((p) => p.id !== me)].map((p) => [p.id, p.id === me ? "Я" : p.name]).concat([["none", "Без исполнителя"]]);
+  };
+  // в календаре фильтров объекта и «Все / Внедрение / Проекты» нет — новая задача без скрытых условий матрицы
+  const newTaskOn = (day) => taskForm({ project_id: null, assignee: S.profile.person_id, urgent: false, important: true, ...(day ? { due_at: new Date(`${day}T18:00:00`).toISOString() } : {}) }, reload, { members: members(), scope: "all" });
+  const calCtx = () => ({ tasks: () => tasks.filter(passWho), people: () => st.F.people, src: (t) => srcOf(t, deals), openTask: (t) => taskCanvas(t, reload, { members: members(), deals }), newTask: canCreate() ? newTaskOn : null });
+  const drawCal = () => {
+    const createOk = canCreate();
+    root.innerHTML = `<div class="tb-bar">${opts.title ? `<h1 class="tb-h1">${esc(opts.title)}</h1>` : ""}${viewSeg()}<div class="tb-who" data-who></div>
+        <span class="grow"></span>${createOk ? `<button class="btn primary sm" data-new data-pt="1">+ Задача</button>` : ""}</div><div class="wc" data-cal></div>`;
+    msel($("[data-who]", root), { label: "Ответственные", sel: st.F.people, opts: peopleOpts(),
+      text: (sel, names) => (!names.length ? "Ответственные: все" : names.length <= 2 ? "Ответственные: " + names.join(", ") : `Ответственные: ${names.length}`),
+      onChange: (v) => { st.F.people = v; calView($("[data-cal]", root), calCtx()); } });
+    bindView();
+    const nb = $("[data-new]", root); if (nb) nb.onclick = () => newTaskOn(null);
+    calReset(); calView($("[data-cal]", root), calCtx());
   };
 
   const patchTask = async (t, patch) => {
@@ -190,6 +223,7 @@ export async function taskBoard(root, opts = {}) {
 
   const newTask = (k) => taskForm({ project_id: opts.projectId || st.F.obj || null, assignee: S.profile.person_id, ...(k && k !== "done" ? COLS.find((c) => c[0] === k)[2] : { urgent: false, important: true }) }, reload, { members: members(), scope: embedded ? null : st.scope, fixed: embedded });
   const bind = () => {
+    bindView();
     $("[data-filter]", root).onclick = (e) => filterPanel(e.currentTarget);
     $$("[data-scope]", root).forEach((b) => (b.onclick = () => { st.scope = b.dataset.scope; const o = st.F.obj && objOf(st.F.obj); if (o && st.scope !== "all" && (st.scope === "impl") !== (o.kind === "client")) st.F.obj = ""; draw(); }));
     $$("[data-unf]", root).forEach((b) => (b.onclick = () => { const k = b.dataset.unf; if (k === "people") st.F.people = []; else if (k === "period") { st.F.from = ""; st.F.to = ""; } else if (k === "obj") st.F.obj = ""; else st.F[k] = false; draw(); }));
@@ -377,7 +411,8 @@ export async function taskCanvas(t, done, o = {}) {
 }
 
 /** Раздел «Задачи». */
-export async function tasksPage(main) {
+export async function tasksPage(main, view) {
   main.innerHTML = `<div class="tb-page" id="tb"></div>`;
-  await taskBoard($("#tb", main), { title: "Задачи" });
+  calHome();
+  await taskBoard($("#tb", main), { title: "Задачи", view: view === "cal" || view === "matrix" ? view : "" });
 }

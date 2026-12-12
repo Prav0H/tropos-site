@@ -1,19 +1,20 @@
 // «Внедрение» — доска этапов (клиенты и договоры) и «Проекты» — внутренние, списком.
 // Карточка объекта: График, Задачи, Чат, Финансы, Участники. Что видно — галочки участника (objlib.js; в базе — obj_can).
 // Менять объект, этапы и участников может только владелец; участник с галочкой «График: редактировать» — только график.
-import { sb, S, check } from "./db.js?v=25";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=25";
-import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=25";
-import { isOwnerP } from "./access.js?v=25";
-import { taskBoard } from "./tasks.js?v=25";
-import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=25";
-import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta } from "./objlib.js?v=25";
-import { ava, personOf, firstName } from "./people.js?v=25";
-import { dnd, justDragged } from "./drag.js?v=25";
-import { chatView } from "./chat.js?v=25";
-import { delRec } from "./del.js?v=25";
-import { applyTemplateDialog, runBar } from "./settings2.js?v=25";
-import { gprCopy } from "./gprtpl.js?v=25";
+import { sb, S, check, personName } from "./db.js?v=26";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=26";
+import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=26";
+import { isOwnerP, can } from "./access.js?v=26";
+import { taskBoard } from "./tasks.js?v=26";
+import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=26";
+import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta } from "./objlib.js?v=26";
+import { ava, personOf, firstName } from "./people.js?v=26";
+import { dnd, justDragged } from "./drag.js?v=26";
+import { chatView } from "./chat.js?v=26";
+import { delRec } from "./del.js?v=26";
+import { applyTemplateDialog, runBar } from "./settings2.js?v=26";
+import { gprCopy } from "./gprtpl.js?v=26";
+import { meetOnMove, meetForm } from "./cal.js?v=26";
 
 const owner = () => isOwnerP();
 const clientLabel = (c) => (c ? `${c.kind === "ИП" ? "ИП" : c.kind || ""} ${c.name}`.trim() : "");
@@ -24,9 +25,15 @@ const ownerPeople = () => new Set(S.profiles.filter((x) => x.role === "owner").m
 const sgn = (v) => (v < 0 ? "−" : "") + rub(Math.abs(v));
 const firstStage = () => S.implStages[0] || null;
 const stageOf = (p) => S.implStages.find((s) => s.id === p.stage_id) || firstStage();
+/** У этапа галочка «спросить встречу»: при уходе объекта с него открывается окно встречи (v26). */
+const askMeet = (stId) => !!(S.implStages.find((s) => s.id === stId) || {}).ask_meeting;
+const WD2 = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
+const p2 = (n) => String(n).padStart(2, "0");
+/** «пн 15.12, 11:00 · Никита» */
+const meetWhen = (m) => { const x = new Date(m.start_at); return `${WD2[x.getDay()]} ${p2(x.getDate())}.${p2(x.getMonth() + 1)}, ${p2(x.getHours())}:${p2(x.getMinutes())} · ${m.person_id ? firstName(personName(m.person_id)) : "никто не взял"}`; };
 
 /* ====================== список и доска ====================== */
-const CLIENT_SEL = "client:clients(id,kind,name)";
+const CLIENT_SEL = "client:clients(id,kind,name,phone)";
 async function loadList(kind) {
   const [o, m, t, u] = await Promise.all([
     sb.from("projects").select(`id,name,kind,status,stage_id,client_id,contract_id,sort,start_date,end_date,done_at,created_at,description,gpr,${CLIENT_SEL}`).eq("kind", kind).order("sort").order("created_at"),
@@ -149,7 +156,10 @@ export async function objectsPage(main, kind) {
       sb.from("projects").update(moved ? { sort: p.sort, stage_id: stId } : { sort: p.sort }).eq("id", p.id).select("id")]);
     const last = res[res.length - 1];
     if (res.some((r) => r.error) || !last.data || !last.data.length) { toast("Не сохранилось — обновите страницу", true); L = await loadList(kind); calc(); return drawBody(); }
-    if (moved) toast(`«${p.name}» → ${(S.implStages.find((s) => s.id === stId) || {}).name}`);
+    if (moved) {
+      toast(`«${p.name}» → ${(S.implStages.find((s) => s.id === stId) || {}).name}`);
+      if (askMeet(oldStage)) meetOnMove(p, p.client, null);
+    }
   };
   const bindBody = () => {
     $$("[data-o]", main).forEach((el) => {
@@ -175,6 +185,7 @@ export async function objectsPage(main, kind) {
 /* ====================== этапы внедрения ====================== */
 export function implStagesDialog(done) {
   let list = S.implStages.map((s) => ({ ...s }));
+  const hasAsk = S.implStages.some((s) => "ask_meeting" in s); // поле появилось в sql/23 — до него галочки нет
   modal({
     title: "Этапы внедрения",
     body: `<div class="stg-list" data-sl></div><button class="btn sm" data-add>+ Этап</button>`,
@@ -182,11 +193,13 @@ export function implStagesDialog(done) {
     onMount: (el, close) => {
       const draw = () => {
         $("[data-sl]", el).innerHTML = list.map((s, i) => `<div class="stg-row" data-i="${i}"><input type="color" data-c value="${esc(s.color)}" aria-label="Цвет этапа"><input data-n value="${esc(s.name)}" maxlength="60" aria-label="Название этапа">
-          <button class="btn sm ghost" data-up${i ? "" : " disabled"} aria-label="Выше">↑</button><button class="btn sm ghost" data-down${i < list.length - 1 ? "" : " disabled"} aria-label="Ниже">↓</button><button class="btn sm ghost danger" data-x${list.length > 1 ? "" : " disabled"} aria-label="Удалить этап">✕</button></div>`).join("");
+          <button class="btn sm ghost" data-up${i ? "" : " disabled"} aria-label="Выше">↑</button><button class="btn sm ghost" data-down${i < list.length - 1 ? "" : " disabled"} aria-label="Ниже">↓</button><button class="btn sm ghost danger" data-x${list.length > 1 ? "" : " disabled"} aria-label="Удалить этап">✕</button>
+          ${hasAsk ? `<label class="stg-ask small"><input type="checkbox" data-a${s.ask_meeting ? " checked" : ""}> когда объект уходит с этого этапа — спросить дату встречи</label>` : ""}</div>`).join("");
         $$("[data-i]", el).forEach((row) => {
           const i = +row.dataset.i, s = list[i];
           $("[data-n]", row).oninput = (e) => (s.name = e.target.value);
           $("[data-c]", row).oninput = (e) => (s.color = e.target.value);
+          const a = $("[data-a]", row); if (a) a.onchange = (e) => (s.ask_meeting = e.target.checked);
           $("[data-up]", row).onclick = () => { [list[i - 1], list[i]] = [list[i], list[i - 1]]; draw(); };
           $("[data-down]", row).onclick = () => { [list[i + 1], list[i]] = [list[i], list[i + 1]]; draw(); };
           $("[data-x]", row).onclick = () => { list.splice(i, 1); draw(); };
@@ -202,6 +215,7 @@ export function implStagesDialog(done) {
         try {
           for (const [i, s] of list.entries()) {
             const row = { name: s.name.trim().slice(0, 60), color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : "#d4af37", sort: i + 1 };
+            if (hasAsk) row.ask_meeting = !!s.ask_meeting;
             if (s.id) check(await sb.from("impl_stages").update(row).eq("id", s.id)); else s.id = check(await sb.from("impl_stages").insert(row).select("id").single()).id;
           }
           for (const g of gone) { await sb.from("projects").update({ stage_id: list[0].id }).eq("stage_id", g.id); check(await sb.from("impl_stages").delete().eq("id", g.id)); }
@@ -383,13 +397,32 @@ export async function objectPage(main, kind, id, tab) {
         ${client ? `<div class="ob-mi"><small>Клиент</small><a href="#/clients/${client.id}">${esc(clientLabel(client))}</a></div>` : ""}
         ${contract ? `<div class="ob-mi"><small>Договор</small><a href="#/contracts/${contract.id}">№ ${esc(contract.number)} от ${d(contract.date)}</a></div>` : ""}
         <div class="ob-mi"><small>Сроки</small><span data-dates>${datesInner()}</span></div>
+        ${p.kind === "client" ? `<div class="ob-mi" data-meetbox hidden><small>Встреча</small><span></span></div>` : ""}
       </div>
       ${p.description ? `<div class="ob-desc" data-desc title="Нажмите, чтобы развернуть">${esc(p.description)}</div>` : ""}
       ${TABS.length ? `<nav class="tabs ob-tabs">${TABS.map(([k, l, n]) => `<a href="#/${K.path}/${id}/${k}" class="${tab === k ? "on" : ""}"${tab === k ? ' aria-current="page"' : ""}>${l}${n ? ` <em class="tab-n${k === "chat" ? " un" : ""}" data-tn="${k}">${n}</em>` : ""}</a>`).join("")}</nav>` : ""}</div>
     <div id="obb" class="ob-body ob-${tab}"></div>`;
   const re = () => objectPage(main, kind, id, tab);
+  const mb = $("[data-meetbox]", main);
+  const loadMeet = async () => {
+    if (!mb) return;
+    const r3 = await sb.from("meetings").select("*").eq("project_id", id).eq("status", "planned").gte("end_at", new Date().toISOString()).order("start_at").limit(1);
+    if (!mb.isConnected) return;
+    const m = !r3.error && r3.data && r3.data[0], sp = mb.querySelector("span");
+    sp.innerHTML = "";
+    if (m) { sp.innerHTML = `<a href="#/tasks/cal" data-om title="Открыть встречу">${esc(meetWhen(m))}</a>`; sp.firstChild.onclick = (e) => { e.preventDefault(); meetForm(m, loadMeet); }; }
+    else if (own && can("calendar", "create") && !r3.error) { sp.innerHTML = `<button class="btn sm ghost ob-addm" data-nm>+ Назначить</button>`; sp.firstChild.onclick = () => meetOnMove(p, client, loadMeet, { cancel: "Отмена" }); }
+    mb.hidden = !sp.firstChild;
+  };
+  loadMeet();
   const sg = $("[data-stage]", main);
-  if (sg) sg.onchange = async () => { const r2 = await sb.from("projects").update({ stage_id: sg.value }).eq("id", id).select("id"); if (r2.error || !r2.data.length) return toast(r2.error ? r2.error.message : "Нет права", true); p.stage_id = sg.value; sg.style.setProperty("--sc", stageOf(p).color); resetObjMeta(); toast("Этап: " + stageOf(p).name); };
+  if (sg) sg.onchange = async () => {
+    const old = (stageOf(p) || {}).id;
+    const r2 = await sb.from("projects").update({ stage_id: sg.value }).eq("id", id).select("id");
+    if (r2.error || !r2.data.length) { sg.value = old; return toast(r2.error ? r2.error.message : "Нет права", true); }
+    p.stage_id = sg.value; sg.style.setProperty("--sc", stageOf(p).color); resetObjMeta(); toast("Этап: " + stageOf(p).name);
+    if (askMeet(old) && old !== sg.value) meetOnMove(p, client, loadMeet);
+  };
   const ss = $("[data-status]", main);
   if (ss) ss.onchange = async () => {
     const v = ss.value, row = { status: v, done_at: ["done", "archive"].includes(v) ? p.done_at || new Date().toISOString() : null };

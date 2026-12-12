@@ -1,20 +1,20 @@
 // Настройки. Владелец: «Люди» (люди, вход, фото, доступы к разделам), «Компания» (реквизиты, прайс, шаблон договора),
 // «Рабочие настройки» (этапы внедрения, счета и статьи, шаблоны задач и графиков, воронки, резервная копия). У всех — «Моё меню».
 // v23: производственного календаря больше нет (праздники встроены в js/calendar.js), лишние пояснения убраны.
-import { sb, S, check, loadRefs, isOwner } from "./db.js?v=25";
-import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=25";
-import { today, iso } from "./calendar.js?v=25";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=25";
-import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=25";
-import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=25";
-import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=25";
-import { templatesSettings } from "./settings2.js?v=25";
-import { gprTemplates } from "./gprtpl.js?v=25";
-import { finSetup } from "./finance.js?v=25";
-import { priceList } from "./offers.js?v=25";
-import { serviceForm, packageForm } from "./views.js?v=25";
-import { implStagesDialog } from "./objects.js?v=25";
-import { delRec } from "./del.js?v=25";
+import { sb, S, check, loadRefs, isOwner } from "./db.js?v=26";
+import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=26";
+import { today, iso } from "./calendar.js?v=26";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=26";
+import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=26";
+import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=26";
+import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=26";
+import { templatesSettings } from "./settings2.js?v=26";
+import { gprTemplates } from "./gprtpl.js?v=26";
+import { finSetup } from "./finance.js?v=26";
+import { priceList } from "./offers.js?v=26";
+import { serviceForm, packageForm } from "./views.js?v=26";
+import { implStagesDialog } from "./objects.js?v=26";
+import { delRec } from "./del.js?v=26";
 
 // старые адреса вкладок → новые
 const OLD = { access: ["people"], roles: ["people"], dirs: ["people"], price: ["company", "price"], docs: ["company", "docs"], finance: ["work", "finance"], templates: ["work", "templates"] };
@@ -194,7 +194,8 @@ function docsTab(box, re) {
 /* ---------- Рабочие настройки: этапы внедрения ---------- */
 function stagesTab(box, re) {
   box.innerHTML = `<div class="card"><div class="row between"><div class="sec-t" style="margin:0">Этапы внедрения</div><button class="btn sm" data-ed>Изменить этапы</button></div>
-    <div class="stg-view">${S.implStages.map((s, i) => `<span class="ob-pill" style="--sc:${esc(s.color)}">${i + 1}. ${esc(s.name)}</span>`).join("") || `<span class="muted">Этапов нет</span>`}</div></div>`;
+    <div class="stg-view">${S.implStages.map((s, i) => `<span class="ob-pill" style="--sc:${esc(s.color)}">${i + 1}. ${esc(s.name)}</span>`).join("") || `<span class="muted">Этапов нет</span>`}</div>
+    ${S.implStages.some((s) => s.ask_meeting) ? `<p class="small muted" style="margin:10px 0 0">Когда объект уходит с этапа ${S.implStages.filter((s) => s.ask_meeting).map((s) => "«" + esc(s.name) + "»").join(", ")}, программа спрашивает дату встречи с клиентом и ставит её в календарь.</p>` : ""}</div>`;
   $("[data-ed]", box).onclick = () => implStagesDialog(re);
 }
 

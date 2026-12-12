@@ -1,19 +1,19 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=25";
-import { esc, toast, runLeave } from "./ui.js?v=25";
-import * as V from "./views.js?v=25";
-import * as CRM from "./crm.js?v=25";
-import { tasksPage } from "./tasks.js?v=25";
-import { objectsPage, objectPage } from "./objects.js?v=25";
-import { settings } from "./settings.js?v=25";
-import { unreadMap, loadObjMeta } from "./objlib.js?v=25";
-import { ava } from "./people.js?v=25";
-import { offerNew } from "./offers.js?v=25";
-import { financePage } from "./finance.js?v=25";
-import { calendarPage, telegramDialog } from "./cal.js?v=25";
-import { dashboard } from "./dash.js?v=25";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=25";
-import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=25";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=26";
+import { esc, toast, runLeave } from "./ui.js?v=26";
+import * as V from "./views.js?v=26";
+import * as CRM from "./crm.js?v=26";
+import { tasksPage } from "./tasks.js?v=26";
+import { objectsPage, objectPage } from "./objects.js?v=26";
+import { settings } from "./settings.js?v=26";
+import { unreadMap, loadObjMeta } from "./objlib.js?v=26";
+import { ava } from "./people.js?v=26";
+import { offerNew } from "./offers.js?v=26";
+import { financePage } from "./finance.js?v=26";
+import { telegramDialog } from "./cal.js?v=26";
+import { dashboard } from "./dash.js?v=26";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=26";
+import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=26";
 
 export const APP_VERSION = "1.0.0";
 const app = document.getElementById("app");
@@ -35,7 +35,7 @@ const ICONS = {
   settings: '<path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17" cy="18" r="2.2"/>',
 };
 const HUB_TAB = { offers: "offers", list: "contracts", invoices: "docs", acts: "docs" };
-const MOVED = { invoices: "#/contracts/invoices", acts: "#/contracts/acts", payouts: "#/finance/salary", price: "#/settings/company/price", catalog: "#/settings/company/price", org: "#/settings/people" };
+const MOVED = { calendar: "#/tasks/cal", invoices: "#/contracts/invoices", acts: "#/contracts/acts", payouts: "#/finance/salary", price: "#/settings/company/price", catalog: "#/settings/company/price", org: "#/settings/people" };
 // старые вкладки карточки проекта → новые
 const OBJ_TAB = { schedule: "gpr", money: "fin", members: "people", accept: "gpr", files: "chat", overview: "" };
 
@@ -115,11 +115,10 @@ async function route() {
     else if (key === "finance") await financePage(box, id);
     else if (key === "requests") await V.requests(box);
     else if (key === "me") await profilePage(box);
-    else if (key === "calendar") await calendarPage(box, id);
     else if (key === "deals") await CRM.dealsPage(box, id);
     else if (key === "pipelines") await CRM.pipelinesSettings(box);
     else if (key === "analytics") await CRM.analytics(box);
-    else if (key === "tasks") await tasksPage(box);
+    else if (key === "tasks") await tasksPage(box, id);
     else if (key === "impl") id ? await objectPage(box, "client", id, sub) : await objectsPage(box, "client");
     else if (key === "projects") id ? await objectPage(box, "dev", id, sub) : await objectsPage(box, "dev");
     else if (key === "offers") await offerNew(box, sub);

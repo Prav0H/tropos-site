@@ -1,95 +1,101 @@
-// Календарь встреч: неделя по часам, встречи и занятость сотрудников; настройки записи; подключение Telegram.
-import { sb, S, check, personName, loadRefs } from "./db.js?v=25";
-import { esc, d, $, $$, toast, modal, field, formData, busy } from "./ui.js?v=25";
-import { today, iso, addDays } from "./calendar.js?v=25";
-import { can, isOwnerP } from "./access.js?v=25";
-import { delRec } from "./del.js?v=25";
+// Окна календаря: встреча, «Я занят», настройки записи, ссылка для клиентов, подключение Telegram.
+// Сам календарь с v26 — внутри «Задач» (js/workcal.js); отдельного раздела «Календарь» больше нет.
+import { sb, S, check, personName, loadRefs } from "./db.js?v=26";
+import { esc, d, $, $$, toast, modal, field, formData, busy } from "./ui.js?v=26";
+import { today, iso, nextWorkday } from "./calendar.js?v=26";
+import { can, isOwnerP } from "./access.js?v=26";
+import { delRec } from "./del.js?v=26";
+import { objOf } from "./objlib.js?v=26";
 
-const COLORS = ["#2357f5", "#1d7f55", "#8b5cf6", "#e8432e", "#0ea5b7", "#a8600e", "#b5476f", "#6b6a68"];
 const WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-const MON = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
 const ST = { planned: ["Запланирована", "info"], done: ["Проведена", "good"], cancelled: ["Отменена", ""], noshow: ["Не пришёл", "bad"] };
 const BOT = "mytroposbot";
 const Q_URL = location.origin + location.pathname.replace(/[^/]*$/, "") + "q.html";
 const pad = (n) => String(n).padStart(2, "0");
 const hm = (x) => `${pad(x.getHours())}:${pad(x.getMinutes())}`;
 const toMin = (s) => { const [h, m] = String(s).split(":").map(Number); return h * 60 + (m || 0); };
-const monday = (s) => { const x = new Date(s + "T12:00:00"); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return iso(x); };
-const cfg = () => Object.assign({ from: "07:00", to: "21:00", dur: 60, gap: 15, days: 14, notice: 3, link: "" }, (S.settings.options || {}).calendar || {});
-const UI = { week: null, who: "" };
+export const cfg = () => Object.assign({ from: "07:00", to: "21:00", dur: 60, gap: 15, days: 14, notice: 3, link: "" }, (S.settings.options || {}).calendar || {});
 
-export async function calendarPage(main) {
-  await loadRefs();
-  UI.week = UI.week || monday(today());
-  const C = cfg(), w0 = UI.week, w1 = addDays(w0, 7);
-  const [M, B] = await Promise.all([
-    sb.from("meetings").select("*").gte("end_at", new Date(w0 + "T00:00:00").toISOString()).lt("start_at", new Date(w1 + "T00:00:00").toISOString()).order("start_at"),
-    sb.from("busy").select("*"),
-  ]).then((r) => r.map(check));
-  const people = S.people.filter((p) => p.active !== false);
-  const color = (id) => { const i = people.findIndex((p) => p.id === id); return i < 0 ? "#6b6a68" : COLORS[i % COLORS.length]; };
-  const takers = people.filter((p) => p.takes_leads);
-  // занятость на неделю: разовые и еженедельные
-  const busyIv = [];
-  B.forEach((b) => {
-    if (b.kind === "once") { const s = new Date(b.start_at), e = new Date(b.end_at); if (e > new Date(w0 + "T00:00:00") && s < new Date(w1 + "T00:00:00")) busyIv.push({ b, s, e }); }
-    else for (let k = 0; k < 7; k++) { const day = addDays(w0, k); if (((new Date(day + "T12:00:00").getDay() + 6) % 7) + 1 === b.weekday) busyIv.push({ b, s: new Date(`${day}T${String(b.t_from).slice(0, 5)}:00`), e: new Date(`${day}T${String(b.t_to).slice(0, 5)}:00`) }); }
-  });
-  const show = (pid) => !UI.who || pid === UI.who || (UI.who === "none" && !pid);
-  const h0 = Math.min(toMin(C.from), 7 * 60), h1 = Math.max(toMin(C.to), 21 * 60), PXM = 0.7; // пикселей на минуту
-  const days = [...Array(7)].map((_, k) => addDays(w0, k));
-  const top = (x) => (x.getHours() * 60 + x.getMinutes() - h0) * PXM;
-  const upcoming = M.filter((m) => m.status === "planned" && new Date(m.end_at) > new Date());
-  const unclaimed = upcoming.filter((m) => !m.person_id);
-  const edit = can("calendar", "edit"), create = can("calendar", "create");
-
-  main.innerHTML = `<div class="page-head"><div><h1>Календарь</h1><div class="small muted" style="margin-top:4px">Встречи с клиентами и занятость. Клиенты записываются сами на свободное время с ${esc(C.from)} до ${esc(C.to)}.</div></div>
-      <div class="row"><button class="btn" id="qlink" title="Страница, на которой клиент отвечает на вопросы и записывается">🔗 Ссылка для клиентов</button>${edit ? `<button class="btn" id="cset">⚙ Настройки</button>` : ""}<button class="btn" id="nbusy">Я занят…</button>${create ? `<button class="btn primary" id="nmeet">+ Встреча</button>` : ""}</div></div>
-    ${unclaimed.length ? `<div class="note" style="margin-bottom:12px">Встреч без ведущего: <b>${unclaimed.length}</b>. Возьмите в Telegram или назначьте здесь — нажмите на встречу.</div>` : ""}
-    ${!takers.length ? `<div class="note" style="margin-bottom:12px">Никто не отмечен как принимающий заявки — клиенты не увидят свободного времени. Отметьте людей в «⚙ Настройки».</div>` : ""}
-    <div class="cal-bar"><div class="row" style="gap:6px"><button class="btn sm" id="pw">‹</button><b class="cal-wk">${+w0.slice(8)} ${MON[+w0.slice(5, 7) - 1]} — ${+addDays(w0, 6).slice(8)} ${MON[+addDays(w0, 6).slice(5, 7) - 1]}</b><button class="btn sm" id="nw">›</button><button class="btn sm ghost" id="tw">Сегодня</button></div>
-      <div class="wf" style="margin:0"><button data-who="" class="${!UI.who ? "on" : ""}">Все</button>${people.filter((p) => p.takes_leads || M.some((m) => m.person_id === p.id) || B.some((b) => b.person_id === p.id)).map((p) => `<button data-who="${p.id}" class="${UI.who === p.id ? "on" : ""}"><i class="cal-dot" style="background:${color(p.id)}"></i>${esc(p.name.split(/\s+/).slice(0, 2).join(" "))}</button>`).join("")}<button data-who="none" class="${UI.who === "none" ? "on" : ""}"><i class="cal-dot" style="background:var(--orange)"></i>Никто не взял</button></div></div>
-    <div class="card flush cal-wrap"><div class="cal-g" style="--h:${(h1 - h0) * PXM}px">
-      <div class="cal-hd"></div>${days.map((day, k) => `<div class="cal-hd${day === today() ? " now" : ""}">${WD[k]} <b>${+day.slice(8)}</b></div>`).join("")}
-      <div class="cal-hours">${[...Array(Math.ceil((h1 - h0) / 60))].map((_, i) => `<span style="top:${i * 60 * PXM}px">${pad(Math.floor(h0 / 60) + i)}:00</span>`).join("")}</div>
-      ${days.map((day) => {
-        const ms = M.filter((m) => iso(new Date(m.start_at)) === day && show(m.person_id) && m.status !== "cancelled");
-        const bs = busyIv.filter((x) => iso(x.s) === day && show(x.b.person_id));
-        const offA = toMin(C.from), offB = toMin(C.to);
-        return `<div class="cal-col${day === today() ? " now" : ""}" data-day="${day}">
-          <i class="cal-off" style="top:0;height:${(offA - h0) * PXM}px"></i><i class="cal-off" style="top:${(offB - h0) * PXM}px;bottom:0"></i>
-          ${bs.map((x) => `<div class="cal-busy" data-busy="${x.b.id}" style="top:${top(x.s)}px;height:${Math.max(14, (x.e - x.s) / 6e4 * PXM)}px;--c:${color(x.b.person_id)}" title="${esc(personName(x.b.person_id))} занят ${hm(x.s)}–${hm(x.e)}${x.b.note ? ": " + esc(x.b.note) : ""}${x.b.kind === "weekly" ? " (каждую неделю)" : ""}"><span>${esc(personName(x.b.person_id).split(/\s+/)[1] || personName(x.b.person_id))}${x.b.note ? " · " + esc(x.b.note) : ""}</span></div>`).join("")}
-          ${ms.map((m) => { const s = new Date(m.start_at), e = new Date(m.end_at); return `<div class="cal-m${m.person_id ? "" : " free"} st-${m.status}" data-meet="${m.id}" style="top:${top(s)}px;height:${Math.max(20, (e - s) / 6e4 * PXM)}px;--c:${m.person_id ? color(m.person_id) : "var(--orange)"}"><b>${hm(s)}–${hm(e)}</b><span>${esc(m.client_name || m.title)}</span><small>${m.person_id ? esc(personName(m.person_id)) : "никто не взял"}</small></div>`; }).join("")}
-          ${day === today() ? `<u class="cal-now" style="top:${top(new Date())}px"></u>` : ""}
-        </div>`; }).join("")}
-    </div></div>
-    <div class="card flush" style="margin-top:14px"><div class="acc-h"><div class="sec-t" style="margin:0">Ближайшие встречи</div></div>
-      ${upcoming.length ? `<div class="tw"><table class="t">${upcoming.map((m) => `<tr class="click" data-meet="${m.id}"><td class="nowrap">${d(iso(new Date(m.start_at))).slice(0, 5)}, ${hm(new Date(m.start_at))}</td><td><b>${esc(m.client_name || m.title)}</b><div class="small muted">${esc(m.contact)}</div></td><td>${m.person_id ? esc(personName(m.person_id)) : `<span class="st warn">никто не взял</span>`}</td><td class="small">${m.source === "qualifier" ? "записался сам" : ""}</td></tr>`).join("")}</table></div>` : `<div class="empty" style="border:0">На этой неделе встреч нет</div>`}</div>`;
-
-  const re = () => calendarPage(main);
-  $("#pw", main).onclick = () => { UI.week = addDays(UI.week, -7); re(); };
-  $("#nw", main).onclick = () => { UI.week = addDays(UI.week, 7); re(); };
-  $("#tw", main).onclick = () => { UI.week = monday(today()); re(); };
-  $$("[data-who]", main).forEach((b) => (b.onclick = () => { UI.who = b.dataset.who; re(); }));
-  $("#qlink", main).onclick = () => modal({ title: "Ссылка для клиентов", body: `<p class="small muted" style="margin:0">Клиент открывает страницу, отвечает на вопросы и сам выбирает время встречи. Сделка появляется в «Продажах», а вам и коллегам приходит уведомление в Telegram.</p><textarea rows="2" readonly id="ql">${esc(Q_URL)}</textarea>`,
+/** Ссылка на страницу записи для клиентов. */
+export function clientLinkDialog() {
+  modal({ title: "Ссылка для клиентов", body: `<p class="small muted" style="margin:0">Клиент открывает страницу, отвечает на вопросы и сам выбирает время встречи. Сделка появляется в «Продажах», а вам и коллегам приходит уведомление в Telegram.</p><textarea rows="2" readonly id="ql">${esc(Q_URL)}</textarea>`,
     footer: `<a class="btn" href="${esc(Q_URL)}" target="_blank" rel="noopener">Открыть</a><button class="btn primary" data-cp>Скопировать</button>`,
     onMount: (el) => (el.querySelector("[data-cp]").onclick = async () => { try { await navigator.clipboard.writeText(Q_URL); toast("Ссылка скопирована"); } catch (e) { el.querySelector("#ql").select(); toast("Выделено — нажмите Ctrl+C"); } }) });
-  const cs = $("#cset", main); if (cs) cs.onclick = () => settingsForm(re);
-  $("#nbusy", main).onclick = () => busyForm({ person_id: S.profile.person_id, kind: "once", date: today(), from: "13:00", to: "14:00" }, re);
-  const nm = $("#nmeet", main); if (nm) nm.onclick = () => meetForm({ date: today(), from: "12:00", person_id: S.profile.person_id }, re);
-  $$("[data-meet]", main).forEach((el) => (el.onclick = (e) => { e.stopPropagation(); meetForm(M.find((m) => m.id === el.dataset.meet), re); }));
-  $$("[data-busy]", main).forEach((el) => (el.onclick = (e) => { e.stopPropagation(); const b = B.find((x) => x.id === el.dataset.busy); busyForm({ ...b, date: b.start_at ? iso(new Date(b.start_at)) : today(), from: b.start_at ? hm(new Date(b.start_at)) : String(b.t_from).slice(0, 5), to: b.end_at ? hm(new Date(b.end_at)) : String(b.t_to).slice(0, 5) }, re); }));
-  $$(".cal-col", main).forEach((col) => (col.onclick = (e) => {
-    if (e.target.closest("[data-meet],[data-busy]")) return;
-    const r = col.getBoundingClientRect(), min = Math.round(((e.clientY - r.top) / PXM + h0) / 30) * 30, from = `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
-    const to = `${pad(Math.floor((min + C.dur) / 60) % 24)}:${pad((min + C.dur) % 60)}`;
-    modal({ title: `${d(col.dataset.day)}, ${from}`, body: `<p style="margin:0">Что добавить?</p>`, footer: `<button class="btn" data-b>Я занят в это время</button>${create ? `<button class="btn primary" data-m>Встреча</button>` : ""}`,
-      onMount: (el, close) => { el.querySelector("[data-b]").onclick = () => { close(); busyForm({ person_id: S.profile.person_id, kind: "once", date: col.dataset.day, from, to }, re); }; const m = el.querySelector("[data-m]"); if (m) m.onclick = () => { close(); meetForm({ date: col.dataset.day, from, person_id: S.profile.person_id }, re); }; } });
-  }));
+}
+
+/** Щелчок по пустому времени в календаре: встреча или «я занят». */
+export function slotDialog(day, from, done) {
+  const C = cfg(), x = toMin(from) + C.dur, to = `${pad(Math.floor(x / 60) % 24)}:${pad(x % 60)}`, create = can("calendar", "create");
+  modal({ title: `${d(day)}, ${from}`, body: `<p style="margin:0">Что добавить?</p>`, footer: `<button class="btn" data-b>Я занят в это время</button>${create ? `<button class="btn primary" data-m>Встреча</button>` : ""}`,
+    onMount: (el, close) => {
+      el.querySelector("[data-b]").onclick = () => { close(); busyForm({ person_id: S.profile.person_id, kind: "once", date: day, from, to }, done); };
+      const m = el.querySelector("[data-m]"); if (m) m.onclick = () => { close(); meetForm({ date: day, from, person_id: S.profile.person_id }, done); };
+    } });
+}
+
+/** «1,5» → 90 минут; пусто или ерунда → null. */
+export function hoursToMin(v) {
+  const n = parseFloat(String(v || "").replace(",", ".").replace(/[^0-9.]/g, ""));
+  return n > 0 && n <= 12 ? Math.round(n * 60) : null;
+}
+const minToHours = (m) => String(Math.round((m / 60) * 100) / 100).replace(".", ",");
+
+/** Встречи человека, которые пересекаются с промежутком (для предупреждения). */
+async function clashes(personId, s, e, skipId) {
+  if (!personId) return [];
+  const r = await sb.from("meetings").select("id,start_at,end_at,title,client_name,status").eq("person_id", personId).eq("status", "planned").lt("start_at", e.toISOString()).gt("end_at", s.toISOString());
+  return (r.data || []).filter((m) => m.id !== skipId);
+}
+
+/**
+ * Объект внедрения ушёл с этапа «Назначить встречу» (у этапа галочка «спросить встречу»): дата, время, длительность в часах, комментарий.
+ * Объект уже перенесён; «Без встречи» просто закрывает окно. Встреча привязана к объекту (meetings.project_id).
+ */
+export function meetOnMove(p, client, done, o = {}) {
+  const C = cfg(), me = S.profile.person_id;
+  const ppl = S.people.filter((x) => x.active !== false);
+  const who = ppl.some((x) => x.id === me) ? me : (ppl[0] || {}).id || "";
+  const cl = client ? `${client.kind === "ИП" ? "ИП" : client.kind || ""} ${client.name}`.trim() : "";
+  modal({
+    title: "Встреча с клиентом",
+    body: `<p class="small muted" style="margin:0">${esc(p.name)}${cl && !p.name.includes(client.name) ? " · " + esc(cl) : ""}</p>
+      <div class="grid3">${field("Дата", "date", nextWorkday(today()), { type: "date" })}${field("Время", "from", "", { type: "time" })}${field("Длительность, ч", "hours", minToHours(C.dur || 60), { ph: "1,5", attrs: 'inputmode="decimal" autocomplete="off"' })}</div>
+      ${field("Кто проводит", "person_id", who, { options: ppl.map((x) => [x.id, x.name]) })}
+      ${field("Комментарий", "note", "", { rows: 3, ph: "О чём договорились, что подготовить" })}
+      <div class="note warn" data-clash hidden></div>`,
+    footer: `<button class="btn" data-close>${esc(o.cancel || "Без встречи")}</button><button class="btn primary" data-ok>Сохранить встречу</button>`,
+    onMount: (el, close) => {
+      const ok = el.querySelector("[data-ok]"), warn = el.querySelector("[data-clash]");
+      setTimeout(() => { const t = el.querySelector("[name=from]"); if (t) t.focus(); }, 60); // дата уже подставлена — сразу время
+      let warned = "";
+      ok.onclick = async () => {
+        const v = formData(el), min = hoursToMin(v.hours);
+        if (!v.date) return toast("Укажите дату встречи", true);
+        if (!v.from) return toast("Укажите время встречи", true);
+        if (!min) return toast("Длительность — число часов, например 1 или 1,5", true);
+        const s = new Date(`${v.date}T${v.from}:00`), e = new Date(s.getTime() + min * 6e4);
+        if (isNaN(s)) return toast("Проверьте дату и время", true);
+        const key = [v.person_id, s.toISOString(), min].join("|");
+        if (warned !== key) {
+          const cl2 = await clashes(v.person_id, s, e);
+          if (cl2.length) {
+            warned = key; warn.hidden = false;
+            warn.textContent = `В это время у ${personName(v.person_id)} уже ${cl2.length > 1 ? "встречи" : "встреча"}: ${cl2.map((m) => `${hm(new Date(m.start_at))}–${hm(new Date(m.end_at))} «${m.client_name || m.title}»`).join(", ")}. Нажмите «Сохранить встречу» ещё раз, если всё верно.`;
+            return;
+          }
+        }
+        ok.disabled = true;
+        const row = { title: "Встреча: " + p.name, person_id: v.person_id || null, project_id: p.id, client_name: cl, contact: (client && client.phone) || "", link: C.link || "", note: v.note || "", start_at: s.toISOString(), end_at: e.toISOString(), status: "planned", source: "impl" };
+        const r = await sb.from("meetings").insert(row);
+        if (r.error) { ok.disabled = false; return toast(r.error.message, true); }
+        close(); toast(`Встреча ${d(v.date).slice(0, 5)} в ${v.from} — в календаре`); done && done();
+      };
+    },
+  });
 }
 
 /* ---------- встреча ---------- */
-function meetForm(m, done) {
+export function meetForm(m, done) {
   const C = cfg(), s = m.start_at ? new Date(m.start_at) : null, e = m.end_at ? new Date(m.end_at) : null;
   const date = s ? iso(s) : m.date, from = s ? hm(s) : m.from, to = e ? hm(e) : (() => { const x = toMin(m.from) + C.dur; return `${pad(Math.floor(x / 60))}:${pad(x % 60)}`; })();
   const ro = m.id && !can("calendar", "edit") && m.person_id !== S.profile.person_id;
@@ -102,7 +108,8 @@ function meetForm(m, done) {
       ${field("Ссылка на встречу", "link", m.id ? m.link : C.link, { ph: "https://telemost.yandex.ru/…" })}
       ${field("Заметки", "note", m.note, { rows: 4 })}
       ${m.id ? field("Статус", "status", m.status, { options: Object.entries(ST).map(([k, [l]]) => [k, l]) }) : ""}
-      ${m.deal_id ? `<a href="#/deals" data-deal="${m.deal_id}" class="small">Открыть сделку →</a>` : ""}`,
+      ${m.deal_id ? `<a href="#/deals" data-deal="${m.deal_id}" class="small">Открыть сделку →</a>` : ""}
+      ${m.project_id ? `<a href="#/impl/${m.project_id}" data-close class="small">Открыть объект${objOf(m.project_id) ? " «" + esc(objOf(m.project_id).name) + "»" : ""} →</a>` : ""}`,
     footer: `${m.id ? (can("calendar", "delete") ? `<button class="btn danger" data-del>Удалить</button>` : "") : ""}<button class="btn" data-close>Отмена</button>${ro ? "" : `<button class="btn primary" data-ok>Сохранить</button>`}`,
     onMount: (el, close) => {
       const ok = el.querySelector("[data-ok]"); if (ok) ok.onclick = async () => {
@@ -112,13 +119,13 @@ function meetForm(m, done) {
         if (r.error) return toast(r.error.message, true); close(); toast("Сохранено"); done();
       };
       const del = el.querySelector("[data-del]"); if (del) del.onclick = () => { close(); delRec({ table: "meetings", id: m.id, what: `встречу «${m.client_name || m.title}»`, done }); };
-      const dl = el.querySelector("[data-deal]"); if (dl) dl.onclick = async (e) => { e.preventDefault(); close(); const { dealCard } = await import("./crm.js?v=25"); const r = await sb.from("deals").select("*").eq("id", m.deal_id).maybeSingle(); if (r.data) dealCard(r.data, done); else toast("Сделка не найдена — возможно, её удалили", true); };
+      const dl = el.querySelector("[data-deal]"); if (dl) dl.onclick = async (e) => { e.preventDefault(); close(); const { dealCard } = await import("./crm.js?v=26"); const r = await sb.from("deals").select("*").eq("id", m.deal_id).maybeSingle(); if (r.data) dealCard(r.data, done); else toast("Сделка не найдена — возможно, её удалили", true); };
     },
   });
 }
 
 /* ---------- занятость ---------- */
-function busyForm(b, done) {
+export function busyForm(b, done) {
   const mine = b.person_id === S.profile.person_id, other = can("calendar", "edit");
   modal({
     title: b.id ? "Занятость" : "Когда я не могу",
@@ -145,7 +152,7 @@ function busyForm(b, done) {
 }
 
 /* ---------- настройки записи ---------- */
-function settingsForm(done) {
+export function settingsForm(done) {
   const C = cfg(), own = isOwnerP();
   modal({
     title: "Настройки записи на встречи",

@@ -1,12 +1,12 @@
 // Воронки продаж, сделки, автозадачи, настройки воронок, аналитика.
-import { delRec } from "./del.js?v=25";
-import { sb, S, check, isOwner, personName } from "./db.js?v=25";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=25";
-import { today, addWorkdays, iso, addDays } from "./calendar.js?v=25";
-import { taskForm } from "./tasks.js?v=25";
-import { clientForm } from "./views.js?v=25";
-import { onlyOwn, can } from "./access.js?v=25";
-import { ava } from "./people.js?v=25";
+import { delRec } from "./del.js?v=26";
+import { sb, S, check, isOwner, personName } from "./db.js?v=26";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy } from "./ui.js?v=26";
+import { today, addWorkdays, iso, addDays } from "./calendar.js?v=26";
+import { taskForm } from "./tasks.js?v=26";
+import { clientForm } from "./views.js?v=26";
+import { onlyOwn, can } from "./access.js?v=26";
+import { ava } from "./people.js?v=26";
 
 let P = [], ST = [], TK = [], FL = [];
 async function loadCfg() {

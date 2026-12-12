@@ -1,7 +1,7 @@
 // Права доступа у каждого человека — по образцу «Включи систему» (RoleResourceEnum):
 // раздел → набор галочек, у каждой галочки «implies» (включает нужные ей). Владелец видит всё.
 // Галочки проверяет и база (has_perm, sql/16_objects_security.sql). Объекты «Внедрение» и «Проекты» — по участникам (obj_can).
-import { S } from "./db.js?v=25";
+import { S } from "./db.js?v=26";
 
 const W = (t = "Просмотр") => ({ key: "watch", title: t });
 const OWN = (t) => ({ key: "watchOwn", title: t });
@@ -14,7 +14,7 @@ export const RESOURCES = [
   { group: "Работа", key: "dashboard", title: "Главная", desc: "Рабочий стол: задачи на сегодня, сделки, внедрение.", perms: [W(), { key: "money", title: "Видеть деньги", implies: ["watch"] }] },
   { group: "Работа", key: "tasks", title: "Задачи", desc: "Свои задачи и задачи сделок. Задачи внедрения и проектов открываются галочками участника в самом объекте.", perms: [OWN("Свои задачи"), ALL("Все задачи"), CR(["watchOwn"]), ED(["watchOwn"]), DL()] },
   { group: "Работа", key: "deals", title: "Продажи", desc: "Воронки и карточки сделок.", perms: [OWN("Свои сделки"), ALL("Все сделки"), CR(["watchOwn"]), ED(["watchOwn"]), DL()] },
-  { group: "Работа", key: "calendar", title: "Календарь", desc: "Встречи с клиентами и занятость сотрудников.", perms: [W(), CR(["watch"]), ED(["watch"], "Редактирование и настройки"), DL()] },
+  { group: "Работа", key: "calendar", title: "Календарь", desc: "Встречи с клиентами и занятость сотрудников (календарь — в «Задачах»).", perms: [W(), CR(["watch"]), ED(["watch"], "Редактирование и настройки"), DL()] },
   { group: "Работа", key: "clients", title: "Клиенты", desc: "Карточки клиентов и реквизиты.", perms: [W(), CR(["watch"]), ED(["watch"]), DL()] },
   { group: "Работа", key: "impl", title: "Внедрение", desc: "Раздел в меню. Видны только те клиенты, где человек — участник; что именно видно — галочки в самом объекте.", perms: [W("Раздел в меню")] },
   { group: "Документация", key: "contracts", title: "Договоры", desc: "Договоры, платежи, начисления (вкладка в «Документации»).", perms: [W(), CR(["watch"]), ED(["watch"]), DL()] },
@@ -33,7 +33,6 @@ export const NAV = [
   ["dashboard", "Главная", "#/"],
   ["tasks", "Задачи", "#/tasks"],
   ["deals", "Продажи", "#/deals"],
-  ["calendar", "Календарь", "#/calendar"],
   ["clients", "Клиенты", "#/clients"],
   ["impl", "Внедрение", "#/impl"],
   ["contracts", "Документация", "#/contracts"],
