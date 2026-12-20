@@ -5,14 +5,14 @@
 // «Проекты» (только проекты с задачами на сегодня, под проектом — задачи). «Настроить стол»: перетащить плитку,
 // размер — за правый нижний угол (или стрелками), скрыть, «Добавить». Стол у каждого свой и хранится в базе
 // (profiles.prefs.dash) — одинаковый на телефоне и компьютере; новому сотруднику — «Задачи», «Внедрение», «Проекты».
-import { sb, S, autoAcceptActs, shortRead } from "./db.js?v=33";
-import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=33";
-import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=33";
-import { can, onlyOwn } from "./access.js?v=33";
-import { taskCanvas, taskForm } from "./tasks.js?v=33";
-import { planDates, leaves } from "./gpr.js?v=33";
-import { avaDot } from "./people.js?v=33";
-import { dnd } from "./drag.js?v=33";
+import { sb, S, autoAcceptActs, shortRead } from "./db.js?v=34";
+import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=34";
+import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=34";
+import { can, onlyOwn } from "./access.js?v=34";
+import { taskCanvas, taskForm } from "./tasks.js?v=34";
+import { planDates, leaves } from "./gpr.js?v=34";
+import { avaDot } from "./people.js?v=34";
+import { dnd } from "./drag.js?v=34";
 
 const W = {
   today: { title: "Задачи", href: "#/tasks", w: 8, h: 6, see: () => can("tasks", "see") },
@@ -100,8 +100,10 @@ export async function dashboard(main, D0) {
   const signature = [...visible].sort().join(",");
   const key = "home:" + today() + ":" + signature;
   const same = D0 && visible.every((id) => D0.visible.includes(id));
-  if (!D0) await autoAcceptActs();
   const D = same ? D0 : await shortRead(key, async () => {
+    // Только актам и истории договоров нужен результат ежедневной проверки.
+    // Списки задач и объектов загружаются одновременно с ней.
+    const actsReady = D0 ? Promise.resolve() : autoAcceptActs();
     let partial = false;
     const q = (needed, p) => !needed ? [] : p.then((r) => {
       if (r.error) { partial = true; return []; }
@@ -114,12 +116,12 @@ export async function dashboard(main, D0) {
       q(wants("today", "projects", "dev"), sb.from("projects").select(wants("projects") ? "id,name,kind,status,end_date,start_date,stage_id,gpr" : "id,name,kind,status")),
       q(wants("finance") && can("finance", "watchAll"), sb.from("fin_ops").select("date,type,amount,planned,comment,category_id")),
       q(wants("finance", "docs"), sb.from("invoices").select("number,amount,due_date,contract_id").in("status", ["issued", "overdue"])),
-      q(wants("docs"), sb.from("acts").select("number,amount,deadline,status,contract_id").in("status", ["sent", "accepted_default"])),
+      actsReady.then(() => q(wants("docs"), sb.from("acts").select("number,amount,deadline,status,contract_id").in("status", ["sent", "accepted_default"]))),
       q(wants("requests"), sb.from("vs_requests").select("summary,blocking,promised_date,status,module").in("status", ["sent", "work"])),
       q(wants("docs", "sales", "feed"), sb.from("contracts").select("id,number,status,client_id,total,date")),
       q(wants("docs", "sales"), sb.from("clients").select("id,kind,name")),
       q(wants("feed"), sb.from("deal_events").select("at,deal_id,user_name,text").order("at", { ascending: false }).limit(30)),
-      q(wants("feed"), sb.from("contract_events").select("at,contract_id,user_name,text").order("at", { ascending: false }).limit(30)),
+      actsReady.then(() => q(wants("feed"), sb.from("contract_events").select("at,contract_id,user_name,text").order("at", { ascending: false }).limit(30))),
       q(wants("projects"), sb.from("meetings").select("id,start_at,end_at,project_id,title,note,status").eq("status", "planned").gte("end_at", new Date().toISOString()).order("start_at")),
     ]);
     return { all, visible, partial };

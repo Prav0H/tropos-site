@@ -1,20 +1,20 @@
 // «Внедрение» — доска этапов (клиенты и договоры) и «Проекты» — внутренние, списком.
 // Карточка объекта: График, Задачи, Чат, Финансы, Участники. Что видно — галочки участника (objlib.js; в базе — obj_can).
 // Менять объект, этапы и участников может только владелец; участник с галочкой «График: редактировать» — только график.
-import { sb, S, check, personName, shortRead } from "./db.js?v=33";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=33";
-import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=33";
-import { isOwnerP, can } from "./access.js?v=33";
-import { taskBoard, boardRows } from "./tasks.js?v=33";
-import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=33";
-import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta, loadObjMeta } from "./objlib.js?v=33";
-import { ava, personOf, firstName } from "./people.js?v=33";
-import { dnd, justDragged } from "./drag.js?v=33";
-import { chatView } from "./chat.js?v=33";
-import { delRec } from "./del.js?v=33";
-import { applyTemplateDialog, runBar } from "./settings2.js?v=33";
-import { gprCopy } from "./gprtpl.js?v=33";
-import { meetOnMove, meetForm } from "./cal.js?v=33";
+import { sb, S, check, personName, shortRead } from "./db.js?v=34";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=34";
+import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=34";
+import { isOwnerP, can } from "./access.js?v=34";
+import { taskBoard, boardRows } from "./tasks.js?v=34";
+import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=34";
+import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta, loadObjMeta } from "./objlib.js?v=34";
+import { ava, personOf, firstName } from "./people.js?v=34";
+import { dnd, justDragged } from "./drag.js?v=34";
+import { chatView } from "./chat.js?v=34";
+import { delRec } from "./del.js?v=34";
+import { applyTemplateDialog, runBar } from "./settings2.js?v=34";
+import { gprCopy } from "./gprtpl.js?v=34";
+import { meetOnMove, meetForm } from "./cal.js?v=34";
 
 const owner = () => isOwnerP();
 const clientLabel = (c) => (c ? `${c.kind === "другое" ? "" : c.kind || ""} ${c.name}`.trim() : "");
