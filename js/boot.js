@@ -1,5 +1,12 @@
 // Если программа не запустилась — показать причину вместо пустого экрана. Срабатывает только пока идёт запуск.
 // Отдельным файлом, а не внутри index.html: правило безопасности страницы (Content-Security-Policy) запрещает встроенные скрипты.
+// Не задерживаем запуск из-за внешнего сервиса шрифтов.
+const typefaces = document.getElementById("typefaces");
+if (typefaces) {
+  const activate = () => { typefaces.media = "all"; };
+  if (typefaces.sheet) activate();
+  else typefaces.addEventListener("load", activate, { once: true });
+}
 window.__booted = false;
 window.__bootFail = function (msg) {
   if (window.__booted) return;

@@ -1,6 +1,6 @@
 // Подключение к базе и общая бизнес-логика.
-import { today, nextWorkday, addWorkdays, addMonths, dmyShort } from "./calendar.js?v=32";
-import { computeTranches, computeStages } from "./docs.js?v=32";
+import { today, nextWorkday, addWorkdays, addMonths, dmyShort } from "./calendar.js?v=33";
+import { computeTranches, computeStages } from "./docs.js?v=33";
 
 export const SB_URL = "https://evmqihsukrbasnoyaduv.supabase.co";
 export const SB_KEY = "sb_publishable_m0mzaiDkpVLo2rBEeKZhIQ_wDY0FM9W";
@@ -13,6 +13,12 @@ export async function netFetch(input, init = {}) {
   if (/\/storage\/v1\//.test(url)) return fetch(input, init);
   const method = String(init.method || (typeof input === "object" && input.method) || "GET").toUpperCase();
   const read = method === "GET" || method === "HEAD" || /\/rest\/v1\/rpc\/obj_unread/.test(url);
+  if (read) return request(input, init, true);
+  writes++; clearRecent();
+  try { return await request(input, init, false); }
+  finally { writes--; clearRecent(); channel?.postMessage("refresh"); }
+}
+async function request(input, init, read) {
   const ms = read ? 7000 : 20000;
   for (let tryN = 0; ; tryN++) {
     const ctl = new AbortController(), outer = init.signal;
@@ -35,6 +41,39 @@ export const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persist
 /** Общее состояние: кто вошёл и справочники. implStages — этапы воронки «Внедрения». */
 export const S = { user: null, profile: null, settings: null, people: [], packages: [], services: [], profiles: [], ttpls: [], implStages: [] };
 export const isOwner = () => S.profile && S.profile.role === "owner";
+
+// Короткий повторный переход между разделами. Только в памяти вкладки владельца.
+// Не запоминаем авторизацию, ответы с ошибками и данные редактора графика.
+const recent = new Map();
+let writes = 0;
+const channel = typeof window !== "undefined" && window.BroadcastChannel ? new window.BroadcastChannel("tropos-changes") : null;
+export function clearRecent() { recent.clear(); }
+if (channel) channel.onmessage = clearRecent;
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", clearRecent);
+  document.addEventListener("visibilitychange", clearRecent);
+  window.addEventListener("tropos:unread", clearRecent);
+}
+export async function shortRead(key, load, ms = 12000) {
+  const who = S.user?.id;
+  if (!who || !isOwner() || writes || typeof structuredClone !== "function") return load();
+  const id = who + ":" + key;
+  let entry = recent.get(id);
+  if (!entry || entry.until <= Date.now()) {
+    if (recent.size >= 36) recent.delete(recent.keys().next().value);
+    entry = { until: Date.now() + ms, job: Promise.resolve().then(load) };
+    recent.set(id, entry);
+    const forget = () => { if (recent.get(id) === entry) recent.delete(id); };
+    entry.job.then((data) => {
+      if (data?.error || data?.taskError || data?.partial || (Array.isArray(data) && data.some((r) => r?.error))) forget();
+    }, forget);
+    setTimeout(forget, ms);
+  }
+  const value = await entry.job;
+  if (S.user?.id !== who || !isOwner()) throw new Error("Пользователь изменился. Обновите страницу.");
+  return structuredClone(value);
+}
+sb.auth?.onAuthStateChange?.(() => clearRecent());
 
 export function check({ data, error }) {
   if (error) throw new Error(error.message || "Ошибка базы");

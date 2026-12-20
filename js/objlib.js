@@ -1,8 +1,8 @@
 // Объекты: «Внедрение» (projects.kind = client) и «Проекты» (kind = dev). Участники и их галочки по 4 подразделам.
 // Те же правила проверяет база (sql/16_objects_security.sql: obj_can, task_can, pm_norm) — здесь только для кнопок на экране.
-import { sb, S, check } from "./db.js?v=32";
-import { can, isOwnerP } from "./access.js?v=32";
-import { esc } from "./ui.js?v=32";
+import { sb, S, check, shortRead } from "./db.js?v=33";
+import { can, isOwnerP } from "./access.js?v=33";
+import { esc } from "./ui.js?v=33";
 
 export const KIND = {
   client: { title: "Внедрение", one: "Внедрение", path: "impl", res: "impl" },
@@ -55,29 +55,38 @@ export function uncheckP(p, key) {
 
 /* ---------- кэш объектов и участников на время одного экрана ---------- */
 let META = null;
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => { META = null; });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && META) META.at = 0; });
+}
+sb.auth?.onAuthStateChange?.((event) => {
+  if (event === "SIGNED_OUT") META = null;
+});
 /** Видимые объекты (id, name, kind, status, …) и участники. База отдаёт только то, что человеку можно видеть. */
 export async function loadObjMeta(force = false) {
-  if (META && !force && Date.now() - META.at < 15000) return META;
+  if (META && META.user === S.user?.id && !force && Date.now() - META.at < 15000) return META;
+  const user = S.user?.id;
   const [o, m] = await Promise.all([
     sb.from("projects").select("id,name,kind,status,stage_id,client_id,contract_id,sort,start_date,end_date,created_at,done_at").order("sort").order("created_at"),
     sb.from("project_members").select("project_id,person_id,perms"),
   ]);
-  META = { at: Date.now(), objects: check(o) || [], members: m.error ? [] : m.data || [] };
+  if (user !== S.user?.id) throw new Error('Пользователь изменился. Обновите страницу.');
+  META = { user, at: m.error ? 0 : Date.now(), objects: check(o) || [], members: m.error ? [] : m.data || [] };
   return META;
 }
 export const resetObjMeta = () => (META = null);
-export const objOf = (id) => (META && META.objects.find((x) => x.id === id)) || null;
+export const objOf = (id) => (META && META.user === S.user?.id && META.objects.find((x) => x.id === id)) || null;
 
 /** Мои галочки в объекте: владелец — всё, участник — свои, иначе пусто. */
 export function myPerms(pid, members) {
   if (isOwnerP()) return FULL;
   const me = S.profile && S.profile.person_id;
-  const m = (members || (META && META.members) || []).find((x) => x.project_id === pid && x.person_id === me);
+  const m = (members || (META && META.user === S.user?.id && META.members) || []).find((x) => x.project_id === pid && x.person_id === me);
   return m ? closeP(m.perms) : {};
 }
 /** Кого можно назначить исполнителем задачи объекта: участники и владелец. */
 export function objPeople(pid, members) {
-  const ids = new Set((members || (META && META.members) || []).filter((x) => x.project_id === pid).map((x) => x.person_id));
+  const ids = new Set((members || (META && META.user === S.user?.id && META.members) || []).filter((x) => x.project_id === pid).map((x) => x.person_id));
   S.profiles.filter((p) => p.role === "owner" && p.person_id).forEach((p) => ids.add(p.person_id));
   return S.people.filter((p) => ids.has(p.id) && p.active !== false);
 }
@@ -104,7 +113,7 @@ export function taskCan(t, what, members) {
 
 /** Непрочитанные сообщения чатов: { project_id: n }. */
 export async function unreadMap() {
-  const r = await sb.rpc("obj_unread");
+  const r = await shortRead("unread", () => sb.rpc("obj_unread"), 3000);
   const out = {}; if (!r.error) (r.data || []).forEach((x) => (out[x.project_id] = x.n));
   return out;
 }

@@ -1,11 +1,11 @@
 // Финансы компании — по образцу раздела «Финансы» во «Включи систему»:
 // Деньги (счета и операции), Календарь (платёжный, с остатком на начало дня), Бюджет (план/факт по статьям),
 // Движение средств (по месяцам), Зарплата (начисления и выплаты). Счета и статьи — в «Настройках».
-import { sb, check, personName, accruals } from "./db.js?v=32";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, spick } from "./ui.js?v=32";
-import { today, iso, parse, addDays } from "./calendar.js?v=32";
-import { can } from "./access.js?v=32";
-import { payouts } from "./views.js?v=32";
+import { sb, check, personName, accruals, shortRead } from "./db.js?v=33";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, spick } from "./ui.js?v=33";
+import { today, iso, parse, addDays } from "./calendar.js?v=33";
+import { can } from "./access.js?v=33";
+import { payouts } from "./views.js?v=33";
 
 const TYPE = { in: "Доход", out: "Расход", transfer: "Перевод" };
 const KIND = { bank: "Банк", cash: "Наличные", card: "Карта" };
@@ -44,7 +44,7 @@ export async function financePage(main, tab) {
   main.innerHTML = `<div class="page-head"><h1>Финансы</h1></div><div class="set-tabs">${TABS.map(([k, l]) => `<a href="#/finance/${k}" class="${tab === k ? "on" : ""}">${l}</a>`).join("")}</div><div class="hub-sub" id="fs"><div class="boot">Загрузка…</div></div>`;
   const sub = $("#fs", main);
   if (tab === "salary") return payouts(sub);
-  const D = await load();
+  const D = await shortRead("finance", load, 5000);
   const re = () => financePage(main, tab);
   ({ money: moneyTab, calendar: calendarTab, budget: budgetTab, dds: ddsTab })[tab](sub, D, re);
 }

@@ -1,19 +1,19 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=32";
-import { esc, toast, runLeave } from "./ui.js?v=32";
-import * as V from "./views.js?v=32";
-import * as CRM from "./crm.js?v=32";
-import { tasksPage } from "./tasks.js?v=32";
-import { objectsPage, objectPage } from "./objects.js?v=32";
-import { settings } from "./settings.js?v=32";
-import { unreadMap, loadObjMeta } from "./objlib.js?v=32";
-import { ava } from "./people.js?v=32";
-import { offerNew } from "./offers.js?v=32";
-import { financePage } from "./finance.js?v=32";
-import { telegramDialog } from "./cal.js?v=32";
-import { dashboard } from "./dash.js?v=32";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=32";
-import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=32";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=33";
+import { esc, toast, runLeave } from "./ui.js?v=33";
+import * as V from "./views.js?v=33";
+import * as CRM from "./crm.js?v=33";
+import { tasksPage } from "./tasks.js?v=33";
+import { objectsPage, objectPage } from "./objects.js?v=33";
+import { settings } from "./settings.js?v=33";
+import { unreadMap, loadObjMeta } from "./objlib.js?v=33";
+import { ava } from "./people.js?v=33";
+import { offerNew } from "./offers.js?v=33";
+import { financePage } from "./finance.js?v=33";
+import { telegramDialog } from "./cal.js?v=33";
+import { dashboard } from "./dash.js?v=33";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=33";
+import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=33";
 
 export const APP_VERSION = "1.0.0";
 // v27: номер версии — из адреса этого файла (main.js?v=N); на сервере версия записана в sw.js («tropos-vN»)
@@ -150,7 +150,8 @@ let badgeT = 0;
 async function refreshBadges() {
   if (Date.now() - badgeT < 3000) return; badgeT = Date.now();
   try {
-    const [un, meta] = await Promise.all([unreadMap(), loadObjMeta()]);
+    const un = await unreadMap();
+    const meta = Object.keys(un).length ? await loadObjMeta() : { objects: [] };
     const sum = { impl: 0, projects: 0 };
     for (const [pid, n] of Object.entries(un)) { const o = meta.objects.find((x) => x.id === pid); if (o) sum[o.kind === "dev" ? "projects" : "impl"] += n; }
     document.querySelectorAll("[data-nn]").forEach((em) => { const n = sum[em.dataset.nn] || 0; em.hidden = !n; em.textContent = n > 99 ? "99+" : n; em.title = n ? `Непрочитанных сообщений: ${n}` : ""; });

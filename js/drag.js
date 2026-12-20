@@ -2,7 +2,7 @@
 // dnd(root, { item, zone, onDrop(el, zone, before), canDrag(el), sort, scroll })
 //   item — плитка, zone — куда кладём; sort: true — показывать место вставки (before — плитка, перед которой положили);
 //   grid: true — плитки стоят по несколько в ряд (рабочий стол): место ищется по строке и столбцу, подсвечивается соседняя плитка.
-import { zk } from "./ui.js?v=32";
+import { zk } from "./ui.js?v=33";
 const LIVE = new Set();
 export let dndAt = 0; // когда закончилось последнее перетаскивание (чтобы не сработал щелчок)
 export const justDragged = () => Date.now() - dndAt < 350;

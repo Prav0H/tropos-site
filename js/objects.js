@@ -1,20 +1,20 @@
 // «Внедрение» — доска этапов (клиенты и договоры) и «Проекты» — внутренние, списком.
 // Карточка объекта: График, Задачи, Чат, Финансы, Участники. Что видно — галочки участника (objlib.js; в базе — obj_can).
 // Менять объект, этапы и участников может только владелец; участник с галочкой «График: редактировать» — только график.
-import { sb, S, check, personName } from "./db.js?v=32";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=32";
-import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=32";
-import { isOwnerP, can } from "./access.js?v=32";
-import { taskBoard } from "./tasks.js?v=32";
-import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=32";
-import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta } from "./objlib.js?v=32";
-import { ava, personOf, firstName } from "./people.js?v=32";
-import { dnd, justDragged } from "./drag.js?v=32";
-import { chatView } from "./chat.js?v=32";
-import { delRec } from "./del.js?v=32";
-import { applyTemplateDialog, runBar } from "./settings2.js?v=32";
-import { gprCopy } from "./gprtpl.js?v=32";
-import { meetOnMove, meetForm } from "./cal.js?v=32";
+import { sb, S, check, personName, shortRead } from "./db.js?v=33";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=33";
+import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=33";
+import { isOwnerP, can } from "./access.js?v=33";
+import { taskBoard, boardRows } from "./tasks.js?v=33";
+import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=33";
+import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta, loadObjMeta } from "./objlib.js?v=33";
+import { ava, personOf, firstName } from "./people.js?v=33";
+import { dnd, justDragged } from "./drag.js?v=33";
+import { chatView } from "./chat.js?v=33";
+import { delRec } from "./del.js?v=33";
+import { applyTemplateDialog, runBar } from "./settings2.js?v=33";
+import { gprCopy } from "./gprtpl.js?v=33";
+import { meetOnMove, meetForm } from "./cal.js?v=33";
 
 const owner = () => isOwnerP();
 const clientLabel = (c) => (c ? `${c.kind === "другое" ? "" : c.kind || ""} ${c.name}`.trim() : "");
@@ -44,7 +44,7 @@ async function loadList(kind) {
     sb.from("tasks").select(kind === "client" ? "project_id,due_at,status,title,urgent,important" : "project_id,due_at,status").not("project_id", "is", null).neq("status", "done").limit(5000),
     unreadMap(),
   ]);
-  return { objs: check(o), members: m.error ? [] : m.data, tasks: t.error ? [] : t.data, taskError: !!t.error, unread: u };
+  return { objs: check(o), members: m.error ? [] : m.data, tasks: t.error ? [] : t.data, taskError: !!t.error, partial: !!m.error, unread: u };
 }
 const dueTime = (t) => t && t.due_at ? Date.parse(t.due_at) : Infinity;
 function stats(p, L) {
@@ -119,7 +119,7 @@ const stOf = (p) => (p.status === "cancelled" ? "archive" : p.status || "active"
 export async function objectsPage(main, kind) {
   const K = KIND[kind], impl = kind === "client";
   let listMode = impl && pref("impl_view") === "list";
-  let L = await loadList(kind), SM = new Map();
+  let L = await shortRead("list:" + kind, () => loadList(kind)), SM = new Map();
   const calc = () => (SM = new Map(L.objs.map((p) => [p.id, stats(p, L)])));
   calc();
   let F = (() => { try { const v = JSON.parse(pref("objf2_" + kind) || "{}"); const f = F0(); for (const k of Object.keys(f)) if (Array.isArray(v[k])) f[k] = v[k]; return f; } catch (e) { return F0(); } })();
@@ -420,7 +420,19 @@ function leftHtml(p) {
   return `<span class="ob-left">(${n === 1 ? "остался" : "осталось"} ${n} раб. ${plural(n, ["день", "дня", "дней"])})</span>`;
 }
 const CONTRACT_SEL = "id,number,date,total,services,start_date,plan_end,package_name";
+function readSchedule(id, money, edit) {
+  return Promise.all([
+    money ? sb.from("obj_money").select("amounts").eq("project_id", id).maybeSingle() : null,
+    edit ? sb.from("tasks").select("gpr_id,status").eq("project_id", id).not("gpr_id", "is", null) : null,
+  ]);
+}
+
 export async function objectPage(main, kind, id, tab) {
+  // У владельца права известны заранее. Для остальных сначала читаем права на объект.
+  const schedule = owner() && (!tab || tab === "gpr") ? readSchedule(id, true, true) : null;
+  const rows = owner() && tab === "tasks" ? Promise.all([boardRows(id), loadObjMeta()]) : null;
+  // Если карточка закрыта или недоступна, вложенная вкладка может не понадобиться.
+  schedule?.catch(() => {}); rows?.catch(() => {});
   // объект вместе с клиентом и договором — одним запросом; участники и непрочитанные — параллельно
   const [r, mr, un] = await Promise.all([
     sb.from("projects").select(`${projectFields(kind)},${CLIENT_SEL},contract:contracts!projects_contract_id_fkey(${CONTRACT_SEL})`).eq("id", id).maybeSingle(),
@@ -488,14 +500,14 @@ export async function objectPage(main, kind, id, tab) {
   const ds = $("[data-desc]", main); if (ds) ds.onclick = () => ds.classList.toggle("open");
   const box = $("#obb", main);
   if (!TABS.length) { box.innerHTML = `<div class="note">Вам пока не открыт ни один раздел этого объекта. Если нужен доступ — напишите Левону.</div>`; return; }
-  if (tab === "gpr") return gprTab(box, p, contract, perms, members, { re, dates: () => { const el = $("[data-dates]", main); if (el) el.innerHTML = datesInner(); } });
+  if (tab === "gpr") return gprTab(box, p, contract, perms, members, { re, schedule, dates: () => { const el = $("[data-dates]", main); if (el) el.innerHTML = datesInner(); } });
   if (tab === "tasks") {
     const canTpl = own && S.ttpls.length;
     box.innerHTML = `<div class="ob-tbar small muted" data-rb${canTpl ? "" : " hidden"}><span class="grow" data-run></span>${canTpl ? `<button class="btn sm" data-tpl data-pt="1">Задачи из шаблона…</button>` : ""}</div><div data-tb></div>`;
     const tb = $("[data-tpl]", box); if (tb) tb.onclick = () => applyTemplateDialog(p, re);
     const rb = () => runBar($("[data-run]", box), p, re);
     rb();
-    return taskBoard($("[data-tb]", box), { projectId: id, members, onReload: rb });
+    return taskBoard($("[data-tb]", box), { projectId: id, members, initialBoard: rows, onReload: rb });
   }
   if (tab === "chat") return chatView(box, p, perms, () => { const em = $('[data-tn="chat"]', main); if (em) em.remove(); unreadChanged(); });
   if (tab === "fin") return finTab(box, p, perms, contract);
@@ -510,10 +522,7 @@ async function gprTab(box, p, contract, perms, members, hooks) {
   gpr.stages.forEach((s) => (s.works = s.works || []));
   const start = startOf(p);
   // суммы и отметки «выполнено» из задач — параллельно
-  const [mo, tk] = await Promise.all([
-    money ? sb.from("obj_money").select("amounts").eq("project_id", p.id).maybeSingle() : null,
-    edit ? sb.from("tasks").select("gpr_id,status").eq("project_id", p.id).not("gpr_id", "is", null) : null,
-  ]);
+  const [mo, tk] = await (hooks.schedule || readSchedule(p.id, money, edit));
   // При ошибке чтения нельзя записывать пустые суммы поверх сохранённых.
   if (mo && mo.error) {
     box.innerHTML = '<div class="note">Не удалось загрузить суммы графика. Правки временно недоступны. <button class="btn sm" data-retry>Повторить</button></div>';

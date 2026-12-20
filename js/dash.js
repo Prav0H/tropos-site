@@ -5,14 +5,14 @@
 // «Проекты» (только проекты с задачами на сегодня, под проектом — задачи). «Настроить стол»: перетащить плитку,
 // размер — за правый нижний угол (или стрелками), скрыть, «Добавить». Стол у каждого свой и хранится в базе
 // (profiles.prefs.dash) — одинаковый на телефоне и компьютере; новому сотруднику — «Задачи», «Внедрение», «Проекты».
-import { sb, S, autoAcceptActs } from "./db.js?v=32";
-import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=32";
-import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=32";
-import { can, onlyOwn } from "./access.js?v=32";
-import { taskCanvas, taskForm } from "./tasks.js?v=32";
-import { planDates, leaves } from "./gpr.js?v=32";
-import { avaDot } from "./people.js?v=32";
-import { dnd } from "./drag.js?v=32";
+import { sb, S, autoAcceptActs, shortRead } from "./db.js?v=33";
+import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=33";
+import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=33";
+import { can, onlyOwn } from "./access.js?v=33";
+import { taskCanvas, taskForm } from "./tasks.js?v=33";
+import { planDates, leaves } from "./gpr.js?v=33";
+import { avaDot } from "./people.js?v=33";
+import { dnd } from "./drag.js?v=33";
 
 const W = {
   today: { title: "Задачи", href: "#/tasks", w: 8, h: 6, see: () => can("tasks", "see") },
@@ -94,25 +94,37 @@ const IC = {
 // D0 — уже загруженные данные: смена вида (фильтры, размер плиток) рисует из них, без новых запросов
 export async function dashboard(main, D0) {
   if (!ST || PID !== S.profile.person_id) { const l = load(); ST = l.st; PID = S.profile.person_id; if (l.moved) save(); }
+  // У скрытых плиток нет запросов. При добавлении плитки получаем её данные.
+  const visible = ST.lay.filter((l) => l.on && W[l.id]?.see()).map((l) => l.id);
+  const wants = (...names) => names.some((n) => visible.includes(n));
+  const signature = [...visible].sort().join(",");
+  const key = "home:" + today() + ":" + signature;
+  const same = D0 && visible.every((id) => D0.visible.includes(id));
   if (!D0) await autoAcceptActs();
-  const q = (p) => p.then((r) => (r.error ? [] : r.data));
-  const [tasks, deals, stages, projects, ops, invs, acts, reqs, cs, cls, dev, cev, meets] = D0 ? D0.all : await Promise.all([
-    q(sb.from("tasks").select("*").order("due_at", { ascending: true, nullsFirst: false })),
-    q(sb.from("deals").select("id,title,stage_id,pipeline_id,responsible,amount,created_at,fields")),
-    q(sb.from("stages").select("id,name,kind,color,pipeline_id")),
-    q(sb.from("projects").select("id,name,kind,status,end_date,start_date,stage_id,gpr")),
-    can("finance", "watchAll") ? q(sb.from("fin_ops").select("date,type,amount,planned,comment,category_id")) : [],
-    q(sb.from("invoices").select("*").in("status", ["issued", "overdue"])),
-    q(sb.from("acts").select("*").in("status", ["sent", "accepted_default"])),
-    q(sb.from("vs_requests").select("*").in("status", ["sent", "work"])),
-    q(sb.from("contracts").select("id,number,status,client_id,total,date")),
-    q(sb.from("clients").select("id,kind,name")),
-    q(sb.from("deal_events").select("*").order("at", { ascending: false }).limit(30)),
-    q(sb.from("contract_events").select("*").order("at", { ascending: false }).limit(30)),
-    // встречи по объектам внедрения — для плитки «Внедрение»
-    can("impl", "see") ? q(sb.from("meetings").select("id,start_at,end_at,project_id,title,note,status").eq("status", "planned").gte("end_at", new Date().toISOString()).order("start_at")) : [],
-  ]);
-  const D = { all: [tasks, deals, stages, projects, ops, invs, acts, reqs, cs, cls, dev, cev, meets] };
+  const D = same ? D0 : await shortRead(key, async () => {
+    let partial = false;
+    const q = (needed, p) => !needed ? [] : p.then((r) => {
+      if (r.error) { partial = true; return []; }
+      return r.data || [];
+    });
+    const all = await Promise.all([
+      q(wants("today", "projects", "dev", "deals"), sb.from("tasks").select("*").order("due_at", { ascending: true, nullsFirst: false })),
+      q(wants("today", "deals", "feed"), sb.from("deals").select("id,title,stage_id,pipeline_id,responsible,amount,created_at")),
+      q(wants("deals"), sb.from("stages").select("id,name,kind,color,pipeline_id")),
+      q(wants("today", "projects", "dev"), sb.from("projects").select(wants("projects") ? "id,name,kind,status,end_date,start_date,stage_id,gpr" : "id,name,kind,status")),
+      q(wants("finance") && can("finance", "watchAll"), sb.from("fin_ops").select("date,type,amount,planned,comment,category_id")),
+      q(wants("finance", "docs"), sb.from("invoices").select("number,amount,due_date,contract_id").in("status", ["issued", "overdue"])),
+      q(wants("docs"), sb.from("acts").select("number,amount,deadline,status,contract_id").in("status", ["sent", "accepted_default"])),
+      q(wants("requests"), sb.from("vs_requests").select("summary,blocking,promised_date,status,module").in("status", ["sent", "work"])),
+      q(wants("docs", "sales", "feed"), sb.from("contracts").select("id,number,status,client_id,total,date")),
+      q(wants("docs", "sales"), sb.from("clients").select("id,kind,name")),
+      q(wants("feed"), sb.from("deal_events").select("at,deal_id,user_name,text").order("at", { ascending: false }).limit(30)),
+      q(wants("feed"), sb.from("contract_events").select("at,contract_id,user_name,text").order("at", { ascending: false }).limit(30)),
+      q(wants("projects"), sb.from("meetings").select("id,start_at,end_at,project_id,title,note,status").eq("status", "planned").gte("end_at", new Date().toISOString()).order("start_at")),
+    ]);
+    return { all, visible, partial };
+  });
+  const [tasks, deals, stages, projects, ops, invs, acts, reqs, cs, cls, dev, cev, meets] = D.all;
   const me = S.profile.person_id, t0 = today(), t1 = addDays(t0, 1), now = new Date();
   const re = () => dashboard(main); // данные изменились — загрузить заново
   const redraw = () => dashboard(main, D); // изменился только вид

@@ -4,16 +4,16 @@
 // v26: в общем задачнике переключатель «Матрица / Календарь» (запоминается на устройстве, адрес #/tasks/cal); в календаре (workcal.js)
 // фильтр только «Ответственные» — тот же, что в матрице.
 // Плитки перетаскиваются мышью и пальцем (долгое нажатие). Что можно — решает база (task_can), экран лишь прячет кнопки.
-import { sb, S, check } from "./db.js?v=32";
-import { esc, d, $, $$, toast, modal, field, formData, msel, zk, confirmBox } from "./ui.js?v=32";
-import { today, iso, addDays } from "./calendar.js?v=32";
-import { isOwnerP, can } from "./access.js?v=32";
-import { delRec } from "./del.js?v=32";
-import { ava, personOf, firstName } from "./people.js?v=32";
-import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=32";
-import { putFile, openFile, kb } from "./files.js?v=32";
-import { dnd, justDragged } from "./drag.js?v=32";
-import { calView, calReset, calHome } from "./workcal.js?v=32";
+import { sb, S, check, shortRead } from "./db.js?v=33";
+import { esc, d, $, $$, toast, modal, field, formData, msel, zk, confirmBox } from "./ui.js?v=33";
+import { today, iso, addDays } from "./calendar.js?v=33";
+import { isOwnerP, can } from "./access.js?v=33";
+import { delRec } from "./del.js?v=33";
+import { ava, personOf, firstName } from "./people.js?v=33";
+import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=33";
+import { putFile, openFile, kb } from "./files.js?v=33";
+import { dnd, justDragged } from "./drag.js?v=33";
+import { calView, calReset, calHome } from "./workcal.js?v=33";
 
 export const COLS = [
   ["q1", "Срочно Важно", { urgent: true, important: true }],
@@ -59,6 +59,18 @@ function savedState() {
 }
 const fCount = (F, embedded) => (F.people.length ? 1 : 0) + (F.from || F.to ? 1 : 0) + (F.today ? 1 : 0) + (F.overdue ? 1 : 0) + (!embedded && F.obj ? 1 : 0);
 
+// Заранее можно получить задачи одновременно с шапкой объекта.
+export function boardRows(projectId, force = false) {
+  const request = () => {
+    const since = new Date(Date.now() - DONE_DAYS * 864e5).toISOString();
+    let qo = sb.from("tasks").select("*").neq("status", "done").order("due_at", { ascending: true, nullsFirst: false }).limit(3000);
+    let qd = sb.from("tasks").select("*").eq("status", "done").gte("done_at", since).order("done_at", { ascending: false }).limit(500);
+    if (projectId) { qo = qo.eq("project_id", projectId); qd = qd.eq("project_id", projectId); }
+    return Promise.all([qo, qd]);
+  };
+  return force ? request() : shortRead("tasks:" + (projectId || "all"), request);
+}
+
 /* ====================== доска ====================== */
 /**
  * Задачник внутри элемента. opts: { projectId, members, title } — внутри объекта; без projectId — общий задачник.
@@ -71,12 +83,11 @@ export async function taskBoard(root, opts = {}) {
   let openDone = pref("tdone") ? pref("tdone") === "1" : window.innerWidth > 760;
   let view = embedded ? "matrix" : opts.view === "cal" || opts.view === "matrix" ? opts.view : pref("tview") === "cal" ? "cal" : "matrix";
 
-  const load = async () => {
-    const since = new Date(Date.now() - DONE_DAYS * 864e5).toISOString();
-    let qo = sb.from("tasks").select("*").neq("status", "done").order("due_at", { ascending: true, nullsFirst: false }).limit(3000);
-    let qd = sb.from("tasks").select("*").eq("status", "done").gte("done_at", since).order("done_at", { ascending: false }).limit(500);
-    if (embedded) { qo = qo.eq("project_id", opts.projectId); qd = qd.eq("project_id", opts.projectId); }
-    const [a, b, m] = await Promise.all([qo, qd, loadObjMeta(true)]);
+  let initial = opts.initialBoard;
+  const load = async (force = false) => {
+    const board = initial || Promise.all([boardRows(opts.projectId, force), loadObjMeta(force || !isOwnerP())]);
+    initial = null;
+    const [[a, b], m] = await board;
     tasks = [...check(a), ...check(b)]; meta = m;
     const dIds = [...new Set(tasks.filter((t) => t.deal_id).map((t) => t.deal_id))];
     deals = dIds.length ? check(await sb.from("deals").select("id,title,pipeline_id").in("id", dIds)) : [];
@@ -235,7 +246,7 @@ export async function taskBoard(root, opts = {}) {
     $$("[data-done]", root).forEach((b) => (b.onclick = async (e) => { e.stopPropagation(); const t = tasks.find((x) => x.id === b.dataset.done); if ((await patchTask(t, { status: t.status === "done" ? "todo" : "done" })) && t.status === "done") toast("Задача выполнена"); }));
     $$("[data-t]", root).forEach((el) => (el.onclick = (e) => { if (justDragged() || e.target.closest("button")) return; const t = tasks.find((x) => x.id === el.dataset.t); taskCanvas(t, reload, { members: members(), deals }); }));
   };
-  const reload = async () => { await load(); if (root.isConnected) draw(); if (opts.onReload) opts.onReload(); };
+  const reload = async () => { await load(true); if (root.isConnected) draw(); if (opts.onReload) opts.onReload(); };
 
   dnd(root, {
     item: ".tt", zone: ".tb-col", scroll: ".tb-list", hscroll: ".tb5",
