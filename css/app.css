@@ -1613,3 +1613,32 @@ a.dl:hover{text-decoration:none;background:#1b1b1e}
 .tpl-it{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:10px 12px;border:1px solid #3f3c36;border-radius:10px;background:#17171a;color:var(--ink);font:500 14px var(--body);text-align:left;cursor:pointer}
 .tpl-it:hover,.tpl-it:focus-visible{border-color:var(--gold);background:rgba(212,175,55,.08)}
 .tpl-it span{font-size:12.5px;color:var(--muted)}
+
+/* Внедрения — список с ближайшей задачей и бюджетом владельца */
+.il-total,.il-amount{color:var(--gold-2);font-weight:600;white-space:nowrap}
+.il-total{font-size:13px}
+.il{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--surface)}
+.il-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.7fr) minmax(95px,.55fr);align-items:center;gap:12px 20px;padding:13px 16px}
+.il-money .il-row{grid-template-columns:minmax(0,1.1fr) minmax(0,1.7fr) minmax(95px,.55fr) minmax(96px,auto)}
+.il-row+.il-row{border-top:1px solid var(--line)}
+.il-label{font-size:12px;color:var(--muted);background:var(--sunk);padding-block:9px}
+.il-money .il-row>:last-child{text-align:right}
+.il-row:not(.il-label):hover,.il-row:focus-within{background:var(--sunk)}
+.il-row a{color:var(--ink);overflow-wrap:anywhere}
+.il-row a:hover{color:var(--gold-2)}
+.il-row small{color:var(--muted);font-size:12px}
+.il-name small{display:block;margin-top:3px}
+.il-task{font-size:13px}
+.il-task span{display:inline-block;color:var(--gold-2);font-weight:600;margin-right:8px}
+.il-task .il-late{color:var(--bad)}
+.il-task small{white-space:nowrap}
+.il-work .ob-prog{margin-top:4px}
+@media(max-width:1000px){
+ .il .il-row{grid-template-columns:minmax(0,1fr) auto;gap:9px 12px;padding:13px}
+ .il .il-label{display:none}
+ .il .il-row>.il-amount{grid-column:2;grid-row:1;font-size:13px}
+ .il:not(.il-money) .il-name{grid-column:1/-1}
+ .il-row>:nth-child(2),.il-work{grid-column:1/-1}
+ .il-work{display:flex;align-items:center;gap:10px}
+ .il-work .ob-prog{flex:1;margin-top:0}
+}

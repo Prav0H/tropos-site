@@ -1,23 +1,23 @@
 // «Внедрение» — доска этапов (клиенты и договоры) и «Проекты» — внутренние, списком.
 // Карточка объекта: График, Задачи, Чат, Финансы, Участники. Что видно — галочки участника (objlib.js; в базе — obj_can).
 // Менять объект, этапы и участников может только владелец; участник с галочкой «График: редактировать» — только график.
-import { sb, S, check, personName } from "./db.js?v=31";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=31";
-import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=31";
-import { isOwnerP, can } from "./access.js?v=31";
-import { taskBoard } from "./tasks.js?v=31";
-import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=31";
-import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta } from "./objlib.js?v=31";
-import { ava, personOf, firstName } from "./people.js?v=31";
-import { dnd, justDragged } from "./drag.js?v=31";
-import { chatView } from "./chat.js?v=31";
-import { delRec } from "./del.js?v=31";
-import { applyTemplateDialog, runBar } from "./settings2.js?v=31";
-import { gprCopy } from "./gprtpl.js?v=31";
-import { meetOnMove, meetForm } from "./cal.js?v=31";
+import { sb, S, check, personName } from "./db.js?v=32";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=32";
+import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=32";
+import { isOwnerP, can } from "./access.js?v=32";
+import { taskBoard } from "./tasks.js?v=32";
+import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=32";
+import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta } from "./objlib.js?v=32";
+import { ava, personOf, firstName } from "./people.js?v=32";
+import { dnd, justDragged } from "./drag.js?v=32";
+import { chatView } from "./chat.js?v=32";
+import { delRec } from "./del.js?v=32";
+import { applyTemplateDialog, runBar } from "./settings2.js?v=32";
+import { gprCopy } from "./gprtpl.js?v=32";
+import { meetOnMove, meetForm } from "./cal.js?v=32";
 
 const owner = () => isOwnerP();
-const clientLabel = (c) => (c ? `${c.kind === "ИП" ? "ИП" : c.kind || ""} ${c.name}`.trim() : "");
+const clientLabel = (c) => (c ? `${c.kind === "другое" ? "" : c.kind || ""} ${c.name}`.trim() : "");
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem("tr_" + k); localStorage.setItem("tr_" + k, v); } catch (e) { return null; } };
 const startOf = (p) => p.start_date || nextWorkday(today());
 const unreadChanged = () => window.dispatchEvent(new Event("tropos:unread"));
@@ -34,19 +34,24 @@ const meetWhen = (m) => { const x = new Date(m.start_at); return `${WD2[x.getDay
 
 /* ====================== список и доска ====================== */
 const CLIENT_SEL = "client:clients(id,kind,name,phone)";
+// В интерфейсе бюджет относится к внедрению и нужен только владельцу.
+const projectFields = (kind) => "id,name,kind,status,stage_id,client_id,contract_id,sort,start_date,end_date,done_at,created_at,description,gpr" +
+  (kind === "client" && owner() ? ",budget" : "");
 async function loadList(kind) {
   const [o, m, t, u] = await Promise.all([
-    sb.from("projects").select(`id,name,kind,status,stage_id,client_id,contract_id,sort,start_date,end_date,done_at,created_at,description,gpr,${CLIENT_SEL}`).eq("kind", kind).order("sort").order("created_at"),
+    sb.from("projects").select(`${projectFields(kind)},${CLIENT_SEL}`).eq("kind", kind).order("sort").order("created_at"),
     sb.from("project_members").select("project_id,person_id,perms"),
-    sb.from("tasks").select("project_id,due_at,status").not("project_id", "is", null).neq("status", "done").limit(5000),
+    sb.from("tasks").select(kind === "client" ? "project_id,due_at,status,title,urgent,important" : "project_id,due_at,status").not("project_id", "is", null).neq("status", "done").limit(5000),
     unreadMap(),
   ]);
-  return { objs: check(o), members: m.error ? [] : m.data, tasks: t.error ? [] : t.data, unread: u };
+  return { objs: check(o), members: m.error ? [] : m.data, tasks: t.error ? [] : t.data, taskError: !!t.error, unread: u };
 }
+const dueTime = (t) => t && t.due_at ? Date.parse(t.due_at) : Infinity;
 function stats(p, L) {
   const ts = L.tasks.filter((t) => t.project_id === p.id), now = new Date();
   const g = myPerms(p.id, L.members).gpr_view ? gprSummary(p.gpr, startOf(p)) : null;
-  return { open: ts.length, late: ts.filter((t) => t.due_at && new Date(t.due_at) < now).length, g, unread: L.unread[p.id] || 0, members: L.members.filter((m) => m.project_id === p.id) };
+  const next = p.kind === "client" ? ts.sort((a, b) => dueTime(a) - dueTime(b) || Number(b.urgent) - Number(a.urgent) || Number(b.important) - Number(a.important))[0] : null;
+  return { next, open: ts.length, late: ts.filter((t) => t.due_at && new Date(t.due_at) < now).length, g, unread: L.unread[p.id] || 0, members: L.members.filter((m) => m.project_id === p.id) };
 }
 const avaRow = (ms, max = 3) => `<span class="ob-av">${ms.slice(0, max).map((m) => ava(m.person_id)).join("")}${ms.length > max ? `<span class="ava ava-s more">+${ms.length - max}</span>` : ""}</span>`;
 function badges(s) {
@@ -69,6 +74,25 @@ function tileHtml(p, s) {
     ${progress(s.g)}
     <div class="ob-f">${badges(s)}<span class="grow"></span>${datesHtml(p)}${avaRow(s.members)}</div>
     ${p.kind === "client" && owner() && coarseP() && S.implStages.length > 1 ? `<select class="ob-sel" data-stsel="${p.id}" aria-label="Этап">${S.implStages.map((st) => `<option value="${st.id}"${st.id === (stageOf(p) || {}).id ? " selected" : ""}>${esc(st.name)}</option>`).join("")}</select>` : ""}</div>`;
+}
+// По сроку ближайшей открытой задачи. Порядок на доске остаётся прежним.
+function implList(list, stats, taskError) {
+  if (!list.length) return '<div class="empty">Нет внедрений по этим условиям</div>';
+  const withBudget = owner();
+  const sorted = [...list].sort((a, b) => dueTime(stats.get(a.id).next) - dueTime(stats.get(b.id).next) || a.name.localeCompare(b.name, "ru"));
+  return `<div class="il${withBudget ? " il-money" : ""}">
+    <div class="il-row il-label"><span>Внедрение · этап</span><span>Ближайшая задача ↑</span><span>График</span>${withBudget ? "<span>Бюджет</span>" : ""}</div>
+    ${sorted.map((p) => {
+      const s = stats.get(p.id), t = s.next, stage = stageOf(p);
+      const due = t && t.due_at ? d(iso(new Date(t.due_at))).slice(0, 5) : "Без срока";
+      return `<div class="il-row">
+        <a class="il-name" href="${objUrl(p)}"><b>${esc(p.name)}</b><small>${stage ? esc(stage.name) : "Без этапа"} · ${esc(statusName(stOf(p)))}</small></a>
+        ${t ? `<a class="il-task" href="${objUrl(p)}/tasks"><span class="${s.late ? "il-late" : ""}">${due}</span>${esc(t.title)}${s.open > 1 ? ` <small>ещё ${s.open - 1}</small>` : ""}</a>`
+          : `<span class="muted">${taskError ? "Задачи не загрузились" : "Нет открытых задач"}</span>`}
+        <div class="il-work">${s.g && s.g.n ? `<small>${s.g.done} из ${s.g.n} работ</small>${progress(s.g)}` : "—"}</div>
+        ${withBudget ? `<b class="il-amount">${rub(p.budget || 0)}</b>` : ""}
+      </div>`;
+    }).join("")}</div>`;
 }
 function rowHtml(p, s) {
   const desc = String(p.description || "").split("\n")[0], c = p.client;
@@ -93,7 +117,8 @@ const stOf = (p) => (p.status === "cancelled" ? "archive" : p.status || "active"
 
 /** Раздел «Внедрение» (kind = client, доска этапов) или «Проекты» (kind = dev, список). */
 export async function objectsPage(main, kind) {
-  const K = KIND[kind];
+  const K = KIND[kind], impl = kind === "client";
+  let listMode = impl && pref("impl_view") === "list";
   let L = await loadList(kind), SM = new Map();
   const calc = () => (SM = new Map(L.objs.map((p) => [p.id, stats(p, L)])));
   calc();
@@ -104,7 +129,9 @@ export async function objectsPage(main, kind) {
   const whoOpts = () => [...new Set(L.members.filter((m) => L.objs.some((p) => p.id === m.project_id)).map((m) => m.person_id))].map((id) => personOf(id)).filter(Boolean).map((x) => [x.id, x.name]);
   const FD = { st: ["Статус", () => STATUS], late: ["Просрочено", () => LATE_F], due: ["Срок", () => DUE_F], stage: ["Этап работ", stageOpts], who: ["Ответственные", whoOpts] };
   const isDef = () => Object.keys(FD).every((k) => F[k].length === F0()[k].length && F[k].every((v) => F0()[k].includes(v)));
-  main.innerHTML = `<div class="ob-top"><h1>${K.title}</h1><span class="ob-cnt" data-cnt></span><span class="grow"></span>${owner() ? `<button class="btn primary sm" data-new data-pt="1">+ ${K.one}</button>` : ""}</div>
+  main.innerHTML = `<div class="ob-top"><h1>${K.title}</h1><span class="ob-cnt" data-cnt></span>
+    ${impl && owner() ? '<span class="il-total" data-total aria-live="polite"></span>' : ""}<span class="grow"></span>
+    ${impl ? '<div class="seg" role="group" aria-label="Вид внедрений"><button data-view="board">Доска</button><button data-view="list">Список</button></div>' : ""}${owner() ? `<button class="btn primary sm" data-new data-pt="1">+ ${K.one}</button>` : ""}</div>
     <div class="ob-fbar"><input class="ob-q" type="search" data-q placeholder="Поиск" aria-label="Поиск по названию, клиенту, описанию">${Object.keys(FD).map((k) => `<span data-fk="${k}"></span>`).join("")}<button class="btn sm ghost" data-freset hidden>Сбросить</button></div>
     <div data-body></div>`;
   const MS = {};
@@ -126,8 +153,12 @@ export async function objectsPage(main, kind) {
   const drawBody = () => {
     const list = L.objs.filter(match), body = $("[data-body]", main);
     $("[data-cnt]", main).textContent = list.length;
-    $("[data-freset]", main).hidden = isDef();
+    const total = $("[data-total]", main);
+    if (total) total.textContent = "Бюджет " + rub(list.reduce((sum, p) => sum + Math.round(Number(p.budget || 0) * 100), 0) / 100);
+    $$("[data-view]", main).forEach((b) => b.setAttribute("aria-pressed", String(listMode === (b.dataset.view === "list"))));
+    $("[data-freset]", main).hidden = isDef() && !F.q;
     if (!L.objs.length && !owner()) { body.innerHTML = `<div class="empty">Вас пока не добавили ни в один ${kind === "client" ? "объект внедрения" : "проект"}.</div>`; return; }
+    if (listMode) { body.innerHTML = implList(list, SM, L.taskError); return; }
     if (kind === "client") {
       body.innerHTML = !S.implStages.length ? `<div class="empty">Этапы внедрения не настроены.${owner() ? ` <a class="btn sm" href="#/settings/work/stages">Настроить этапы</a>` : ""}</div>`
         : `<div class="ob-board">${S.implStages.map((st) => { const col = list.filter((p) => (stageOf(p) || {}).id === st.id);
@@ -175,9 +206,10 @@ export async function objectsPage(main, kind) {
     const pl = $("[data-pl]", main);
     if (pl) dnd(pl, { item: ".pl-row", zone: "[data-pl]", sort: true, onDrop: (el, zone, before) => reorder(el.dataset.o, null, before && before.dataset.o) });
   };
+  $$("[data-view]", main).forEach((b) => { b.onclick = () => { listMode = b.dataset.view === "list"; pref("impl_view", b.dataset.view); drawBody(); }; });
   const q = $("[data-q]", main); let qt = 0;
   q.oninput = () => { clearTimeout(qt); qt = setTimeout(() => { F.q = q.value.trim(); drawBody(); }, 160); };
-  $("[data-freset]", main).onclick = () => { const f = F0(); for (const k of Object.keys(FD)) { F[k] = f[k]; MS[k].set(f[k]); } saveF(); drawBody(); };
+  $("[data-freset]", main).onclick = () => { clearTimeout(qt); q.value = F.q = ""; const f = F0(); for (const k of Object.keys(FD)) { F[k] = f[k]; MS[k].set(f[k]); } saveF(); drawBody(); };
   const nb = $("[data-new]", main); if (nb) nb.onclick = () => objForm({ kind }, (p) => (location.hash = objUrl(p)));
   drawBody();
 }
@@ -230,8 +262,10 @@ export function implStagesDialog(done) {
 /* ====================== создать / изменить ====================== */
 export async function objForm(p0, done) {
   const kind = p0.kind, isNew = !p0.id, isImpl = kind === "client";
-  const [cls, cts, gts] = (await Promise.all([sb.from("clients").select("id,kind,name").order("name"), sb.from("contracts").select("id,number,date,client_id,total,services,start_date,plan_end,package_name").order("date", { ascending: false }),
-    isNew ? sb.from("gpr_templates").select("id,name,gpr").order("sort").order("created_at") : null])).map((r) => (!r || r.error ? [] : r.data));
+  const refs = await Promise.all([sb.from("clients").select("id,kind,name").order("name"), sb.from("contracts").select("id,number,date,client_id,total,services,start_date,plan_end,package_name").order("date", { ascending: false }),
+    isNew ? sb.from("gpr_templates").select("id,name,gpr").order("sort").order("created_at") : null]);
+  if (refs.some((r) => r && r.error)) return toast("Не удалось загрузить данные формы. Повторите открытие.", true);
+  const [cls, cts, gts] = refs.map((r) => r ? r.data : []);
   const ow = ownerPeople(), people = S.people.filter((x) => x.active !== false && !ow.has(x.id));
   const byGpr = !!(p0.gpr && leaves(p0.gpr).length); // срок окончания считает график
   const second = isImpl && S.implStages.length
@@ -243,6 +277,7 @@ export async function objForm(p0, done) {
     body: `<div class="grid2">${field("Название", "name", p0.name || "", { req: true, attrs: 'maxlength="200"' })}${second}</div>
       <div class="grid2"><label class="f">Клиент<select name="client_id" data-cl><option value="">— без клиента —</option>${cls.map((c) => `<option value="${c.id}"${c.id === p0.client_id ? " selected" : ""}>${esc(clientLabel(c))}</option>`).join("")}</select></label><label class="f">Договор<select name="contract_id" data-ct></select></label></div>
       <div class="grid2">${field("Начало работ", "start_date", p0.start_date || "", { type: "date" })}${field("Завершение работ", "end_date", p0.end_date || "", { type: "date", attrs: byGpr ? 'disabled title="Срок окончания считается по графику"' : "" })}</div>
+      ${isImpl && owner() ? field("Бюджет внедрения, ₽", "budget", p0.budget ?? 0, { attrs: 'inputmode="decimal"', hint: "Плановая сумма. Счета и платежи учитываются отдельно." }) : ""}
       ${field("Описание", "description", p0.description || "", { rows: 3 })}
       ${isNew ? `<div class="grid2">${people.length ? `<div class="f">Участники<div data-mem></div></div>` : ""}<label class="f" data-gsw hidden>График работ<select name="gsrc" data-gsrc></select></label></div>` : ""}`,
     footer: `${!isNew ? `<button class="btn danger" data-del>Удалить</button>` : ""}<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok>${isNew ? "Создать" : "Сохранить"}</button>`,
@@ -275,14 +310,24 @@ export async function objForm(p0, done) {
       el.querySelector("[data-ok]").onclick = async (e) => {
         const v = formData(el);
         if (!v.name) return toast("Укажите название", true);
-        if (v.start_date && v.end_date && v.end_date < v.start_date) return toast("Завершение раньше начала", true);
+        if (!byGpr && v.start_date && v.end_date && v.end_date < v.start_date) return toast("Завершение раньше начала", true);
         const row = { name: v.name.slice(0, 200), description: v.description, start_date: v.start_date || null, client_id: v.client_id || null, contract_id: v.contract_id || null };
+        if (isImpl && owner()) {
+          const raw = v.budget.replace(/[ \u00a0\u202f]/g, "").replace(",", ".");
+          if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(raw)) return toast("Укажите бюджет от 0 до 9 999 999 999,99 ₽", true);
+          if (isNew || Number(raw) !== Number(p0.budget || 0)) row.budget = Number(raw);
+        }
         if (!byGpr) row.end_date = v.end_date || null;
+        else if (row.start_date !== p0.start_date) {
+          if (!row.start_date) return toast("У графика должна быть дата начала", true);
+          if (!isWorkday(row.start_date)) row.start_date = nextWorkday(row.start_date);
+          row.end_date = gprEnd(p0.gpr, row.start_date);
+        }
         if (isImpl && S.implStages.length) row.stage_id = v.stage_id || (firstStage() || {}).id || null;
         if (v.status) { row.status = v.status; row.done_at = ["done", "archive"].includes(v.status) ? p0.done_at || new Date().toISOString() : null; }
         busy(e.target, true, "Сохраняю…");
+        let p;
         try {
-          let p;
           if (isNew) {
             // новый — сверху списка (наименьший порядковый номер)
             const mn = await sb.from("projects").select("sort").eq("kind", kind).order("sort", { ascending: true }).limit(1);
@@ -296,7 +341,14 @@ export async function objForm(p0, done) {
             p = check(await sb.from("projects").update(row).eq("id", p0.id).select().single());
           }
           resetObjMeta(); close(); toast(isNew ? "Создано" : "Сохранено"); done && done(p);
-        } catch (err) { toast(err.message, true); busy(e.target, false); }
+        } catch (err) {
+          if (isNew && p && p.id) {
+            resetObjMeta(); close();
+            toast("Объект создан. Проверьте участников и график. " + err.message, true);
+            done && done(p); return;
+          }
+          toast(err.message, true); busy(e.target, false);
+        }
       };
     },
   });
@@ -371,7 +423,7 @@ const CONTRACT_SEL = "id,number,date,total,services,start_date,plan_end,package_
 export async function objectPage(main, kind, id, tab) {
   // объект вместе с клиентом и договором — одним запросом; участники и непрочитанные — параллельно
   const [r, mr, un] = await Promise.all([
-    sb.from("projects").select(`*,${CLIENT_SEL},contract:contracts!projects_contract_id_fkey(${CONTRACT_SEL})`).eq("id", id).maybeSingle(),
+    sb.from("projects").select(`${projectFields(kind)},${CLIENT_SEL},contract:contracts!projects_contract_id_fkey(${CONTRACT_SEL})`).eq("id", id).maybeSingle(),
     sb.from("project_members").select("*").eq("project_id", id).order("created_at"),
     unreadMap(),
   ]);
@@ -396,6 +448,7 @@ export async function objectPage(main, kind, id, tab) {
         ${st ? `<div class="ob-mi"><small>Этап</small>${stageCtl}</div>` : ""}
         ${client ? `<div class="ob-mi"><small>Клиент</small><a href="#/clients/${client.id}">${esc(clientLabel(client))}</a></div>` : ""}
         ${contract ? `<div class="ob-mi"><small>Договор</small><a href="#/contracts/${contract.id}">№ ${esc(contract.number)} от ${d(contract.date)}</a></div>` : ""}
+        ${own && p.kind === "client" ? `<div class="ob-mi"><small>Бюджет внедрения</small><b class="il-amount">${rub(p.budget || 0)}</b></div>` : ""}
         <div class="ob-mi"><small>Сроки</small><span data-dates>${datesInner()}</span></div>
         ${p.kind === "client" ? `<div class="ob-mi" data-meetbox hidden><small>Встреча</small><span></span></div>` : ""}
       </div>
@@ -461,6 +514,12 @@ async function gprTab(box, p, contract, perms, members, hooks) {
     money ? sb.from("obj_money").select("amounts").eq("project_id", p.id).maybeSingle() : null,
     edit ? sb.from("tasks").select("gpr_id,status").eq("project_id", p.id).not("gpr_id", "is", null) : null,
   ]);
+  // При ошибке чтения нельзя записывать пустые суммы поверх сохранённых.
+  if (mo && mo.error) {
+    box.innerHTML = '<div class="note">Не удалось загрузить суммы графика. Правки временно недоступны. <button class="btn sm" data-retry>Повторить</button></div>';
+    $("[data-retry]", box).onclick = hooks.re;
+    return;
+  }
   if (mo && mo.data && mo.data.amounts) { const a = mo.data.amounts; gpr.stages.forEach((s) => [s, ...s.works].forEach((x) => { if (a[x.id]) x.amount = a[x.id]; })); }
   if (tk && !tk.error && tk.data.length) await syncFromTasks(p, gpr, start, money, tk.data);
   const people = objPeople(p.id, members).map((x) => ({ id: x.id, name: x.name }));
@@ -487,7 +546,11 @@ async function gprTab(box, p, contract, perms, members, hooks) {
     gpr, start, total: contract ? contract.total : 0, people, readOnly: !edit, money, actions, services: S.services, fromTpl,
     onSave: async (g) => { try { await saveGpr(p, g, start, money); hooks.dates(); } catch (e) { toast("График не сохранён: " + e.message, true); } },
     onStart: async (ns, g) => { const s2 = isWorkday(ns) ? ns : nextWorkday(ns); try { ed.cancel(); await saveGpr(p, g, s2, money); toast("Начало работ: " + d(s2)); hooks.re(); } catch (e) { toast(e.message, true); } },
-    onDone: (x, on) => { sb.from("tasks").update({ status: on ? "done" : "todo", done_at: on ? new Date().toISOString() : null }).eq("project_id", p.id).eq("gpr_id", x.id).then(() => {}); },
+    onDone: async (x, on) => {
+      try {
+        check(await sb.from("tasks").update({ status: on ? "done" : "todo", done_at: on ? new Date().toISOString() : null }).eq("project_id", p.id).eq("gpr_id", x.id));
+      } catch (e) { toast("Не удалось обновить связанные задачи. Проверьте вкладку «Задачи».", true); }
+    },
   });
 }
 
