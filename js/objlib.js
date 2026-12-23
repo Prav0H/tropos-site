@@ -1,8 +1,8 @@
-// Объекты: «Внедрение» (projects.kind = client) и «Проекты» (kind = dev). Участники и их галочки по 4 подразделам.
+// Объекты: «Внедрение» (projects.kind = client) и «Проекты» (kind = dev). Участники и их галочки по 5 подразделам.
 // Те же правила проверяет база (sql/16_objects_security.sql: obj_can, task_can, pm_norm) — здесь только для кнопок на экране.
-import { sb, S, check, shortRead } from "./db.js?v=34";
-import { can, isOwnerP } from "./access.js?v=34";
-import { esc } from "./ui.js?v=34";
+import { sb, S, check, shortRead } from "./db.js?v=35";
+import { can, isOwnerP } from "./access.js?v=35";
+import { esc } from "./ui.js?v=35";
 
 export const KIND = {
   client: { title: "Внедрение", one: "Внедрение", path: "impl", res: "impl" },
@@ -22,10 +22,12 @@ export const PERM_GROUPS = [
   ["gpr", "График", [["gpr_view", "Видеть"], ["gpr_edit", "Редактировать"]]],
   ["tasks", "Задачи", [["tasks_own", "Видеть свои"], ["tasks_all", "Видеть все"], ["tasks_create", "Создавать"], ["tasks_edit_own", "Редактировать свои"], ["tasks_edit_all", "Редактировать все"], ["tasks_del_own", "Удалять свои"], ["tasks_del_all", "Удалять все"]]],
   ["chat", "Чат", [["chat_read", "Читать"], ["chat_write", "Писать и прикреплять файлы"], ["chat_del_own", "Удалять свои сообщения"]]],
+  ["files", "Документы и папки", [["files_view", "Просмотр и скачивание"], ["files_add", "Добавление"], ["files_edit", "Изменение и версии"], ["files_del", "Корзина и восстановление"]]],
   ["fin", "Финансы", [["fin_view", "Видеть"], ["fin_add", "Вносить операции"], ["fin_del", "Удалять операции"]]],
 ];
 // что включает галочка (как pm_norm в базе)
 const IMPLIES = {
+  files_add: ["files_view"], files_edit: ["files_view"], files_del: ["files_view"],
   gpr_edit: ["gpr_view"], tasks_edit_all: ["tasks_all", "tasks_edit_own"], tasks_del_all: ["tasks_all", "tasks_del_own", "tasks_edit_all"],
   tasks_del_own: ["tasks_edit_own"], tasks_all: ["tasks_own"], tasks_create: ["tasks_own"], tasks_edit_own: ["tasks_own"],
   chat_del_own: ["chat_write"], chat_write: ["chat_read"], fin_add: ["fin_view"], fin_del: ["fin_view"],

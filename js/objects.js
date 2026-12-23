@@ -1,20 +1,22 @@
 // «Внедрение» — доска этапов (клиенты и договоры) и «Проекты» — внутренние, списком.
-// Карточка объекта: График, Задачи, Чат, Финансы, Участники. Что видно — галочки участника (objlib.js; в базе — obj_can).
+// Карточка объекта: Обзор, График, Задачи, Документы, Чат, Финансы, Участники. Что видно — галочки участника (objlib.js; в базе — obj_can).
 // Менять объект, этапы и участников может только владелец; участник с галочкой «График: редактировать» — только график.
-import { sb, S, check, personName, shortRead } from "./db.js?v=34";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=34";
-import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=34";
-import { isOwnerP, can } from "./access.js?v=34";
-import { taskBoard, boardRows } from "./tasks.js?v=34";
-import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=34";
-import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta, loadObjMeta } from "./objlib.js?v=34";
-import { ava, personOf, firstName } from "./people.js?v=34";
-import { dnd, justDragged } from "./drag.js?v=34";
-import { chatView } from "./chat.js?v=34";
-import { delRec } from "./del.js?v=34";
-import { applyTemplateDialog, runBar } from "./settings2.js?v=34";
-import { gprCopy } from "./gprtpl.js?v=34";
-import { meetOnMove, meetForm } from "./cal.js?v=34";
+import { sb, S, check, personName, shortRead, withProjectExtras } from "./db.js?v=35";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=35";
+import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=35";
+import { isOwnerP, can } from "./access.js?v=35";
+import { overview } from "./overview.js?v=35";
+import { documents } from "./documents.js?v=35";
+import { taskBoard, boardRows } from "./tasks.js?v=35";
+import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=35";
+import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta, loadObjMeta } from "./objlib.js?v=35";
+import { ava, personOf, firstName } from "./people.js?v=35";
+import { dnd, justDragged } from "./drag.js?v=35";
+import { chatView } from "./chat.js?v=35";
+import { delRec } from "./del.js?v=35";
+import { applyTemplateDialog, runBar } from "./settings2.js?v=35";
+import { gprCopy } from "./gprtpl.js?v=35";
+import { meetOnMove, meetForm } from "./cal.js?v=35";
 
 const owner = () => isOwnerP();
 const clientLabel = (c) => (c ? `${c.kind === "другое" ? "" : c.kind || ""} ${c.name}`.trim() : "");
@@ -35,11 +37,10 @@ const meetWhen = (m) => { const x = new Date(m.start_at); return `${WD2[x.getDay
 /* ====================== список и доска ====================== */
 const CLIENT_SEL = "client:clients(id,kind,name,phone)";
 // В интерфейсе бюджет относится к внедрению и нужен только владельцу.
-const projectFields = (kind) => "id,name,kind,status,stage_id,client_id,contract_id,sort,start_date,end_date,done_at,created_at,description,gpr" +
-  (kind === "client" && owner() ? ",budget" : "");
+const projectFields = "id,name,kind,status,stage_id,client_id,contract_id,sort,start_date,end_date,done_at,created_at,description,responsible";
 async function loadList(kind) {
   const [o, m, t, u] = await Promise.all([
-    sb.from("projects").select(`${projectFields(kind)},${CLIENT_SEL}`).eq("kind", kind).order("sort").order("created_at"),
+    withProjectExtras(sb.from("projects").select(`${projectFields},${CLIENT_SEL}`).eq("kind", kind).order("sort").order("created_at"), null, kind),
     sb.from("project_members").select("project_id,person_id,perms"),
     sb.from("tasks").select(kind === "client" ? "project_id,due_at,status,title,urgent,important" : "project_id,due_at,status").not("project_id", "is", null).neq("status", "done").limit(5000),
     unreadMap(),
@@ -278,6 +279,7 @@ export async function objForm(p0, done) {
       <div class="grid2"><label class="f">Клиент<select name="client_id" data-cl><option value="">— без клиента —</option>${cls.map((c) => `<option value="${c.id}"${c.id === p0.client_id ? " selected" : ""}>${esc(clientLabel(c))}</option>`).join("")}</select></label><label class="f">Договор<select name="contract_id" data-ct></select></label></div>
       <div class="grid2">${field("Начало работ", "start_date", p0.start_date || "", { type: "date" })}${field("Завершение работ", "end_date", p0.end_date || "", { type: "date", attrs: byGpr ? 'disabled title="Срок окончания считается по графику"' : "" })}</div>
       ${isImpl && owner() ? field("Бюджет внедрения, ₽", "budget", p0.budget ?? 0, { attrs: 'inputmode="decimal"', hint: "Плановая сумма. Счета и платежи учитываются отдельно." }) : ""}
+      <label class="f">Руководитель<select name="responsible"><option value="">Не назначен</option>${S.people.filter(x=>x.active !== false || x.id === p0.responsible).map(x=>`<option value="${x.id}"${x.id===p0.responsible?" selected":""}>${esc(x.name)}</option>`).join("")}</select></label>
       ${field("Описание", "description", p0.description || "", { rows: 3 })}
       ${isNew ? `<div class="grid2">${people.length ? `<div class="f">Участники<div data-mem></div></div>` : ""}<label class="f" data-gsw hidden>График работ<select name="gsrc" data-gsrc></select></label></div>` : ""}`,
     footer: `${!isNew ? `<button class="btn danger" data-del>Удалить</button>` : ""}<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok>${isNew ? "Создать" : "Сохранить"}</button>`,
@@ -311,7 +313,7 @@ export async function objForm(p0, done) {
         const v = formData(el);
         if (!v.name) return toast("Укажите название", true);
         if (!byGpr && v.start_date && v.end_date && v.end_date < v.start_date) return toast("Завершение раньше начала", true);
-        const row = { name: v.name.slice(0, 200), description: v.description, start_date: v.start_date || null, client_id: v.client_id || null, contract_id: v.contract_id || null };
+        const row = { responsible: v.responsible || null, name: v.name.slice(0, 200), description: v.description, start_date: v.start_date || null, client_id: v.client_id || null, contract_id: v.contract_id || null };
         if (isImpl && owner()) {
           const raw = v.budget.replace(/[ \u00a0\u202f]/g, "").replace(",", ".");
           if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(raw)) return toast("Укажите бюджет от 0 до 9 999 999 999,99 ₽", true);
@@ -331,14 +333,14 @@ export async function objForm(p0, done) {
           if (isNew) {
             // новый — сверху списка (наименьший порядковый номер)
             const mn = await sb.from("projects").select("sort").eq("kind", kind).order("sort", { ascending: true }).limit(1);
-            p = check(await sb.from("projects").insert({ status: "planned", ...row, kind, sort: ((mn.data && mn.data[0] && mn.data[0].sort) || 1) - 1 }).select().single());
+            p = check(await sb.from("projects").insert({ status: "planned", ...row, kind, sort: ((mn.data && mn.data[0] && mn.data[0].sort) || 1) - 1 }).select(projectFields).single());
             const rows = (mem ? mem.get() : []).map((pid) => ({ project_id: p.id, person_id: pid, perms: PRESETS.worker.perms }));
             if (rows.length) check(await sb.from("project_members").insert(rows));
             const c = cts.find((x) => x.id === row.contract_id), gt = gts.find((t) => v.gsrc === "t:" + t.id);
             if (v.gsrc === "contract" && c && (c.services || []).length) await buildSchedule(p, c);
             else if (gt) { let st = p.start_date || nextWorkday(today()); if (!isWorkday(st)) st = nextWorkday(st); await saveGpr(p, gprCopy(gt.gpr), st, isOwnerP()); }
           } else {
-            p = check(await sb.from("projects").update(row).eq("id", p0.id).select().single());
+            p = check(await sb.from("projects").update(row).eq("id", p0.id).select(projectFields).single());
           }
           resetObjMeta(); close(); toast(isNew ? "Создано" : "Сохранено"); done && done(p);
         } catch (err) {
@@ -381,7 +383,7 @@ export async function projectFromContract(c, client) {
   if (ex.length) return ex[0];
   const name = `${clientLabel(client)} — ${c.package_name || "внедрение"}`;
   const mn = await sb.from("projects").select("sort").eq("kind", "client").order("sort", { ascending: true }).limit(1);
-  const p = check(await sb.from("projects").insert({ kind: "client", name, client_id: client.id, contract_id: c.id, status: "planned", stage_id: (firstStage() || {}).id || null, start_date: c.start_date || null, end_date: c.plan_end || null, sort: ((mn.data && mn.data[0] && mn.data[0].sort) || 1) - 1 }).select().single());
+  const p = check(await sb.from("projects").insert({ kind: "client", name, client_id: client.id, contract_id: c.id, status: "planned", stage_id: (firstStage() || {}).id || null, start_date: c.start_date || null, end_date: c.plan_end || null, sort: ((mn.data && mn.data[0] && mn.data[0].sort) || 1) - 1 }).select(projectFields).single());
   await buildSchedule(p, c);
   resetObjMeta();
   return p;
@@ -419,7 +421,7 @@ function leftHtml(p) {
   const n = workdaysUntil(p.end_date) + (isWorkday(t) ? 1 : 0);
   return `<span class="ob-left">(${n === 1 ? "остался" : "осталось"} ${n} раб. ${plural(n, ["день", "дня", "дней"])})</span>`;
 }
-const CONTRACT_SEL = "id,number,date,total,services,start_date,plan_end,package_name";
+const contractFields = () => owner() ? "id,number,date,total,services,start_date,plan_end,package_name" : "id,number,date";
 function readSchedule(id, money, edit) {
   return Promise.all([
     money ? sb.from("obj_money").select("amounts").eq("project_id", id).maybeSingle() : null,
@@ -429,13 +431,13 @@ function readSchedule(id, money, edit) {
 
 export async function objectPage(main, kind, id, tab) {
   // У владельца права известны заранее. Для остальных сначала читаем права на объект.
-  const schedule = owner() && (!tab || tab === "gpr") ? readSchedule(id, true, true) : null;
+  const schedule = owner() && tab === "gpr" ? readSchedule(id, true, true) : null;
   const rows = owner() && tab === "tasks" ? Promise.all([boardRows(id), loadObjMeta()]) : null;
   // Если карточка закрыта или недоступна, вложенная вкладка может не понадобиться.
   schedule?.catch(() => {}); rows?.catch(() => {});
   // объект вместе с клиентом и договором — одним запросом; участники и непрочитанные — параллельно
   const [r, mr, un] = await Promise.all([
-    sb.from("projects").select(`${projectFields(kind)},${CLIENT_SEL},contract:contracts!projects_contract_id_fkey(${CONTRACT_SEL})`).eq("id", id).maybeSingle(),
+    withProjectExtras(sb.from("projects").select(`${projectFields},${CLIENT_SEL},contract:contracts!projects_contract_id_fkey(${contractFields()})`).eq("id", id).maybeSingle(), id),
     sb.from("project_members").select("*").eq("project_id", id).order("created_at"),
     unreadMap(),
   ]);
@@ -447,7 +449,7 @@ export async function objectPage(main, kind, id, tab) {
   const K = KIND[p.kind], own = owner();
   const members = mr.error ? [] : mr.data;
   const perms = myPerms(id, members);
-  const TABS = [perms.gpr_view && ["gpr", "График"], (perms.tasks_own || perms.tasks_all) && ["tasks", "Задачи"], perms.chat_read && ["chat", "Чат", un[id] || 0], perms.fin_view && ["fin", "Финансы"], own && ["people", "Участники", members.length]].filter(Boolean);
+  const TABS = [(perms.gpr_view || perms.tasks_own || perms.files_view) && ["overview", "Обзор"], perms.gpr_view && ["gpr", "График"], (perms.tasks_own || perms.tasks_all) && ["tasks", "Задачи"], perms.files_view && ["files", "Документы"], perms.chat_read && ["chat", "Чат", un[id] || 0], perms.fin_view && ["fin", "Финансы"], own && ["people", "Участники", members.length]].filter(Boolean);
   if (TABS.length && !TABS.some((t) => t[0] === tab)) tab = TABS[0][0];
   const st = p.kind === "client" ? stageOf(p) : null;
   const stageCtl = !st ? "" : own && S.implStages.length > 1 ? `<select class="ob-stage" data-stage style="--sc:${esc(st.color)}" aria-label="Этап">${S.implStages.map((s) => `<option value="${s.id}"${s.id === st.id ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select>` : `<span class="ob-pill" style="--sc:${esc(st.color)}">${esc(st.name)}</span>`;
@@ -455,7 +457,7 @@ export async function objectPage(main, kind, id, tab) {
   const statusCtl = own ? `<select class="ob-st ob-stsel st-${stOf(p)}" data-status aria-label="Статус">${STATUS.map(([k, l]) => `<option value="${k}"${k === stOf(p) ? " selected" : ""}>${l}</option>`).join("")}</select>` : statusPill(p);
   main.innerHTML = `<div class="ob-head">
       <a href="#/${K.path}" class="small ob-back">← ${K.title}</a>
-      <div class="ob-hrow"><h1 class="ob-h1">${esc(p.name)}</h1>${statusCtl}<span class="grow"></span>${own ? `<button class="btn sm" data-edit data-pt="1">Изменить</button>` : ""}</div>
+      <div class="ob-hrow"><h1 class="ob-h1">${esc(p.name)}</h1>${statusCtl}<span class="grow"></span>${avaRow(members, 4)}${own ? `<button class="btn sm" data-edit data-pt="1">Изменить</button>` : ""}</div>
       <div class="ob-meta">
         ${st ? `<div class="ob-mi"><small>Этап</small>${stageCtl}</div>` : ""}
         ${client ? `<div class="ob-mi"><small>Клиент</small><a href="#/clients/${client.id}">${esc(clientLabel(client))}</a></div>` : ""}
@@ -479,7 +481,7 @@ export async function objectPage(main, kind, id, tab) {
     else if (own && can("calendar", "create") && !r3.error) { sp.innerHTML = `<button class="btn sm ghost ob-addm" data-nm>+ Назначить</button>`; sp.firstChild.onclick = () => meetOnMove(p, client, loadMeet, { cancel: "Отмена" }); }
     mb.hidden = !sp.firstChild;
   };
-  loadMeet();
+  if (tab !== "overview") loadMeet();
   const sg = $("[data-stage]", main);
   if (sg) sg.onchange = async () => {
     const old = (stageOf(p) || {}).id;
@@ -500,6 +502,8 @@ export async function objectPage(main, kind, id, tab) {
   const ds = $("[data-desc]", main); if (ds) ds.onclick = () => ds.classList.toggle("open");
   const box = $("#obb", main);
   if (!TABS.length) { box.innerHTML = `<div class="note">Вам пока не открыт ни один раздел этого объекта. Если нужен доступ — напишите Левону.</div>`; return; }
+  if (tab === "overview") return overview(box, p, perms, members, re, loadMeet, meetWhen);
+  if (tab === "files") return documents(box, p, perms);
   if (tab === "gpr") return gprTab(box, p, contract, perms, members, { re, schedule, dates: () => { const el = $("[data-dates]", main); if (el) el.innerHTML = datesInner(); } });
   if (tab === "tasks") {
     const canTpl = own && S.ttpls.length;
@@ -634,7 +638,7 @@ function peopleTab(box, p, members, perms, re) {
   const nameOf = (id) => (personOf(id) || {}).name || "Бывший сотрудник";
   const ow = ownerPeople(), used = new Set(members.map((m) => m.person_id));
   const free = S.people.filter((x) => x.active !== false && !used.has(x.id) && !ow.has(x.id));
-  const none = !perms.gpr_view && !perms.tasks_own && !perms.chat_read && !perms.fin_view;
+  const none = !perms.gpr_view && !perms.tasks_own && !perms.chat_read && !perms.files_view && !perms.fin_view;
   const card = (m) => {
     const c = closeP(m.perms), showPerms = own || m.person_id === me;
     return `<div class="pmc" data-mp="${m.person_id}"><div class="pmc-h">${ava(m.person_id, "m")}<div class="grow" style="min-width:0"><b>${esc(nameOf(m.person_id))}</b><small>${presetName(m.perms)}</small></div>

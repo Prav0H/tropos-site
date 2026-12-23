@@ -5,14 +5,14 @@
 // «Проекты» (только проекты с задачами на сегодня, под проектом — задачи). «Настроить стол»: перетащить плитку,
 // размер — за правый нижний угол (или стрелками), скрыть, «Добавить». Стол у каждого свой и хранится в базе
 // (profiles.prefs.dash) — одинаковый на телефоне и компьютере; новому сотруднику — «Задачи», «Внедрение», «Проекты».
-import { sb, S, autoAcceptActs, shortRead } from "./db.js?v=34";
-import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=34";
-import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=34";
-import { can, onlyOwn } from "./access.js?v=34";
-import { taskCanvas, taskForm } from "./tasks.js?v=34";
-import { planDates, leaves } from "./gpr.js?v=34";
-import { avaDot } from "./people.js?v=34";
-import { dnd } from "./drag.js?v=34";
+import { withProjectExtras, sb, S, autoAcceptActs, shortRead } from "./db.js?v=35";
+import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=35";
+import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=35";
+import { can, onlyOwn } from "./access.js?v=35";
+import { taskCanvas, taskForm } from "./tasks.js?v=35";
+import { planDates, leaves } from "./gpr.js?v=35";
+import { avaDot } from "./people.js?v=35";
+import { dnd } from "./drag.js?v=35";
 
 const W = {
   today: { title: "Задачи", href: "#/tasks", w: 8, h: 6, see: () => can("tasks", "see") },
@@ -113,7 +113,7 @@ export async function dashboard(main, D0) {
       q(wants("today", "projects", "dev", "deals"), sb.from("tasks").select("*").order("due_at", { ascending: true, nullsFirst: false })),
       q(wants("today", "deals", "feed"), sb.from("deals").select("id,title,stage_id,pipeline_id,responsible,amount,created_at")),
       q(wants("deals"), sb.from("stages").select("id,name,kind,color,pipeline_id")),
-      q(wants("today", "projects", "dev"), sb.from("projects").select(wants("projects") ? "id,name,kind,status,end_date,start_date,stage_id,gpr" : "id,name,kind,status")),
+      q(wants("today", "projects", "dev"), wants("projects") ? withProjectExtras(sb.from("projects").select("id,name,kind,status,end_date,start_date,stage_id")) : sb.from("projects").select("id,name,kind,status")),
       q(wants("finance") && can("finance", "watchAll"), sb.from("fin_ops").select("date,type,amount,planned,comment,category_id")),
       q(wants("finance", "docs"), sb.from("invoices").select("number,amount,due_date,contract_id").in("status", ["issued", "overdue"])),
       actsReady.then(() => q(wants("docs"), sb.from("acts").select("number,amount,deadline,status,contract_id").in("status", ["sent", "accepted_default"]))),

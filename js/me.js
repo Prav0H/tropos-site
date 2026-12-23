@@ -1,17 +1,24 @@
 // Вход только по коду (без выбора имени) и по личной ссылке; «Профиль» — код, Telegram, уведомления, ссылки для входа. Доступен всем.
-import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=34";
-import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=34";
-import { iso } from "./calendar.js?v=34";
-import { telegramDialog } from "./cal.js?v=34";
-import { navSee, navOrdered } from "./access.js?v=34";
-import { dnd } from "./drag.js?v=34";
-import { avaRaw, pickAvatar, saveCard } from "./people.js?v=34";
+import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=35";
+import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=35";
+import { iso } from "./calendar.js?v=35";
+import { telegramDialog } from "./cal.js?v=35";
+import { navSee, navOrdered } from "./access.js?v=35";
+import { dnd } from "./drag.js?v=35";
+import { avaRaw, pickAvatar, saveCard } from "./people.js?v=35";
 
 const FN = SB_URL + "/functions/v1/tg";
 const BASE = location.origin + location.pathname;
 async function call(body) {
-  const r = await fetch(FN, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  let j = {}; try { j = await r.json(); } catch (e) {}
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), body.login === "cfg" ? 8000 : 20000);
+  let r, j;
+  try {
+    r = await fetch(FN, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal });
+    j = await r.json();
+  } catch {
+    throw new Error("Служба входа не ответила. Проверьте сеть и повторите попытку.");
+  } finally { clearTimeout(timer); }
   if (!r.ok || j.error) throw new Error(j.error || "Сервер не ответил, попробуйте ещё раз");
   return j;
 }
@@ -37,7 +44,7 @@ export async function pinLogin(app, onDone, fallback, msg = "") {
     <button class="btn ghost sm" id="byMail" style="align-self:center">Войти по почте и паролю</button></div></div>`;
   $("#byMail", app).onclick = () => { document.onkeydown = null; fallback(); };
   const pb = $("#pb", app);
-  let len = pref("pin_len") === "6" ? 6 : 4, code = "";
+  let len = 4, code = "";
   const dots = () => $$(".pin-dots i", pb).forEach((x, i) => x.classList.toggle("on", i < code.length));
   const draw = (err = "") => {
     code = "";
@@ -52,9 +59,24 @@ export async function pinLogin(app, onDone, fallback, msg = "") {
     catch (e) { pb.classList.remove("busy"); draw(e.message); $(".pin-dots", pb).classList.add("shake"); }
   };
   const press = (k) => { if (pb.classList.contains("busy")) return; if (k === "⌫") code = code.slice(0, -1); else if (code.length < len) code += k; dots(); if (code.length === len) go(); };
-  document.onkeydown = (e) => { if (!$(".pin-pad", pb)) return (document.onkeydown = null); if (/^[0-9]$/.test(e.key)) press(e.key); if (e.key === "Backspace") press("⌫"); };
-  draw(msg);
-  call({ login: "cfg" }).then((j) => { const n = j.len === 6 ? 6 : 4; pref("pin_len", String(n)); if (n !== len && !code && $(".pin-pad", pb)) { len = n; draw(msg); } }).catch(() => {});
+  const keyboard = (e) => { if (!pb.isConnected || !$(".pin-pad", pb)) return (document.onkeydown = null); if (/^[0-9]$/.test(e.key)) press(e.key); if (e.key === "Backspace") press("⌫"); };
+  async function settings() {
+    pb.classList.add("busy");
+    pb.innerHTML = '<div role="status">Проверяем связь…</div>';
+    try {
+      const cfg = await call({ login: "cfg" });
+      if (![4, 6].includes(cfg.len)) throw new Error("Не удалось получить настройки входа.");
+      len = cfg.len; draw(msg);
+      pb.classList.remove("busy");
+      if (pb.isConnected) document.onkeydown = keyboard;
+    } catch (e) {
+      pb.classList.remove("busy");
+      pb.innerHTML = '<div role="alert"></div><button class="btn primary" data-again>Повторить</button>';
+      pb.firstChild.textContent = e.message;
+      pb.lastChild.onclick = settings;
+    }
+  }
+  settings();
 }
 
 /** Окно со ссылкой для входа: показывается один раз, кнопка «Скопировать». */

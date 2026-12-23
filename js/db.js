@@ -1,6 +1,6 @@
 // Подключение к базе и общая бизнес-логика.
-import { today, nextWorkday, addWorkdays, addMonths, dmyShort } from "./calendar.js?v=34";
-import { computeTranches, computeStages } from "./docs.js?v=34";
+import { today, nextWorkday, addWorkdays, addMonths, dmyShort } from "./calendar.js?v=35";
+import { computeTranches, computeStages } from "./docs.js?v=35";
 
 export const SB_URL = "https://evmqihsukrbasnoyaduv.supabase.co";
 export const SB_KEY = "sb_publishable_m0mzaiDkpVLo2rBEeKZhIQ_wDY0FM9W";
@@ -12,7 +12,7 @@ export async function netFetch(input, init = {}) {
   const url = typeof input === "string" ? input : input.url;
   if (/\/storage\/v1\//.test(url)) return fetch(input, init);
   const method = String(init.method || (typeof input === "object" && input.method) || "GET").toUpperCase();
-  const read = method === "GET" || method === "HEAD" || /\/rest\/v1\/rpc\/obj_unread/.test(url);
+  const read = method === "GET" || method === "HEAD" || /\/rest\/v1\/rpc\/(obj_unread|project_extras)/.test(url);
   if (read) return request(input, init, true);
   writes++; clearRecent();
   try { return await request(input, init, false); }
@@ -276,3 +276,17 @@ export async function dadataBank(bik) {
   return { bank: (s.data.name && s.data.name.payment) || s.value, corr_account: s.data.correspondent_account || "" };
 }
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s);
+
+
+// База отдаёт график и бюджет только при наличии соответствующего права.
+export async function withProjectExtras(query, id = null, kind = null) {
+  const [base, extra] = await Promise.all([query, sb.rpc("project_extras", { p_id: id, p_kind: kind })]);
+  if (base.error || !base.data) return base;
+  if (extra.error) return { data: null, error: extra.error };
+  const map = new Map((extra.data || []).map((r) => [r.id, r]));
+  if ((Array.isArray(base.data) ? base.data : [base.data]).some(r => !map.has(r.id))) {
+    return {data:null,error:{message:"Данные проекта изменились. Обновите страницу."}};
+  }
+  const merge = (r) => ({ ...r, ...map.get(r.id) });
+  return { ...base, data: Array.isArray(base.data) ? base.data.map(merge) : merge(base.data) };
+}
