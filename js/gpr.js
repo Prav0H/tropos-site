@@ -13,8 +13,8 @@
 // за полосой при перетаскивании; «Этапы» — работы видны, но без сроков; строки двигаются за ⠿ (мышь, палец, ↑ ↓, меню).
 // v29: шаг правки — как у шкалы: в «Днях» полоса двигается и тянется по дню, в «Неделях» — на целые недели;
 // новая работа в «Неделях» — неделя (5 раб. дней), запас шкалы справа — не меньше трёх недель.
-import { esc, rub, d, toast, confirmBox, zk } from "./ui.js?v=41";
-import { today, nextWorkday, isWorkday, parse, addDays } from "./calendar.js?v=41";
+import { esc, rub, d, toast, confirmBox, zk } from "./ui.js?v=42";
+import { today, nextWorkday, isWorkday, parse, addDays } from "./calendar.js?v=42";
 
 const nid = () => "r" + Math.random().toString(36).slice(2, 9);
 const REL0 = () => ({ type: "after", days: 0, day: 1, dep: null });
@@ -170,9 +170,27 @@ export const stepCols = (scale, tpl) => (scale === "week" ? (tpl ? 5 : 7) : 1);
 export const snapCols = (px, dw, unit) => Math.round(px / dw / unit) * unit;
 // конец полосы при растягивании: не левее начала; при шаге больше дня — только целыми шагами от прежнего конца
 export function endColSnap(c0, c1, dc, unit) { let c = c1 + dc; if (unit > 1) while (c < c0) c += unit; return Math.max(c0, c); }
-// «Недели» в планировании: шапка и сетка — по неделям, пока неделя шире 18 точек (иначе — месяцы)
-export const weeksHead = (plan, scale, dw, tpl) => plan && scale === "week" && dw * (tpl ? 5 : 7) >= 18;
-// подпись недели: широкая — «07.12 – 13.12», средняя — «07.12», узкая — число понедельника, у первого понедельника месяца — «янв»
+// При явном выборе недель и просмотр, и планирование показывают целые недели.
+// Храним геометрию в днях, чтобы были точны даты и края полос внутри недели.
+export const weeksHead = (plan, scale) => scale === "week";
+export function weekAxis(need, avail, tpl, narrow) {
+  const step = tpl ? 5 : 7, count = Math.ceil(need / step);
+  const width = Math.max(narrow ? 42 : 36, Math.floor(avail / count));
+  return { n: count * step, dw: width / step };
+}
+export function weekRange(monday, last, width) {
+  const from = parse(monday), to = parse(last);
+  const a = d(monday).slice(0, 5), b = d(last).slice(0, 5);
+  const short = a.slice(0, 2) + "–" + b.slice(0, 2);
+  const cross = from.getMonth() !== to.getMonth();
+  const months = cross ? (width >= 54 ? MON3[from.getMonth()] + "–" + MON3[to.getMonth()] : a.slice(3) + "/" + b.slice(3)) : MON3[from.getMonth()];
+  return { range: width >= 100 ? a + " – " + b : short, months };
+}
+export function durationLabel(days, weekly) {
+  if (!weekly || days < 5) return days + " д";
+  return Math.floor(days / 5) + " нед." + (days % 5 ? " " + days % 5 + " д" : "");
+}
+// Автоматическая шкала общего просмотра, когда дни не помещаются.
 export function weekLabel(w, monday, last, newMonth) {
   if (w >= 106) return `<b>${d(monday).slice(0, 5)} – ${d(last).slice(0, 5)}</b>`;
   if (w >= 42) return `<b>${d(monday).slice(0, 5)}</b>`;
@@ -340,12 +358,12 @@ export function gprEditor(root, opts) {
   const FIT = () => !PLAN() || ui.scale === "week";
   // шаг перетаскивания и растягивания в столбцах шкалы: день; в «Неделях» — неделя (7 дней календаря, в шаблоне — 5 рабочих)
   const STEP = () => stepCols(ui.scale, TPL);
-  // «Недели» в планировании: шапка и сетка — по неделям, пока неделя шире 18 точек (иначе — месяцы)
-  const WKS = () => !!AX && weeksHead(PLAN(), ui.scale, AX.dw, TPL);
+  const WKS = () => weeksHead(PLAN(), ui.scale);
   const colSet = () => {
     const P = PLAN();
-    if (narrow) return { lead: P ? (ui.picking ? 80 : 56) : 40, name: P ? 190 : 150, who: 0, amt: 0, dts: 0, dur: 0 };
-    return { lead: P ? (ui.picking ? 96 : 72) : 44, name: 300, who: ui.cols.who ? 140 : 0, amt: MONEY && ui.cols.amt ? (P ? 150 : 112) : 0, dts: P && ui.cols.dates ? 116 : 0, dur: P && ui.cols.dur ? 80 : 0 };
+    if (narrow) return { lead: P ? (ui.picking ? 80 : 56) : 40, name: P ? (WKS() ? 148 : 190) : 150, who: 0, amt: 0, dts: 0, dur: 0 };
+    const compactWeek = P && WKS() && gw.clientWidth < 1220;
+    return { lead: P ? (ui.picking ? 96 : 72) : 44, name: compactWeek ? 200 : 300, who: ui.cols.who ? 140 : 0, amt: MONEY && ui.cols.amt ? (compactWeek ? 125 : P ? 150 : 112) : 0, dts: P && ui.cols.dates ? 116 : 0, dur: P && ui.cols.dur ? 80 : 0 };
   };
   function axis(total) {
     const P = PLAN(), cw = gw.clientWidth || 1000, avail = Math.max(narrow ? 100 : 200, cw - LW - 2);
@@ -366,7 +384,9 @@ export function gprEditor(root, opts) {
     const need = Math.max(base + tail, 7);
     let dw = DW.day;
     if (FIT()) { dw = avail / need; dw = dw >= 6 ? Math.floor(dw) : Math.max(minDw, dw); }
-    const n = Math.max(need, Math.floor(avail / dw)), scroll = n * dw > avail + 1;
+    let n = Math.max(need, Math.floor(avail / dw));
+    if (WKS()) ({ n, dw } = weekAxis(need, avail, TPL, narrow));
+    const scroll = n * dw > avail + 1;
     if (TPL) return { ...finishAxis(Array.from({ length: n }, (_, i) => ({ wd: i, date: null, wk: Math.floor(i / 5) })), dw, scroll), cw };
     const cols = []; let cur = first, k = 0;
     for (let i = 0; i < n; i++) {
@@ -388,17 +408,30 @@ export function gprEditor(root, opts) {
   // подписи шкалы — по ширине дня: число и день недели → только число → недели → месяцы
   function headCells() {
     const { cols, dw } = AX, td = today(), cell = (w, cls, inner) => `<div class="hc${cls}" style="width:${w}px">${inner}</div>`;
+    if (WKS()) {
+      const size = TPL ? 5 : 7, width = Math.round(dw * size);
+      let labels = "";
+      for (let i = 0; i < cols.length; i += size) {
+        const number = i / size + 1, start = cols[i].date, end = cols[i + size - 1].date;
+        const label = TPL ? { range: number, months: width >= 54 ? "неделя" : "нед." } : weekRange(start, end, width);
+        const title = "Неделя " + number + (TPL ? "" : " · " + d(start) + " – " + d(end));
+        const active = !TPL && start <= td && td <= end;
+        labels += cell(width, " wk gp-week-range" + (width < 52 ? " tight" : "") + (active ? " td" : ""),
+          `<b title="${esc(title)}">${label.range}</b><i>${!TPL && width >= 100 ? "Неделя " + number : label.months}</i>`);
+      }
+      return labels;
+    }
     if (TPL) {
-      if (dw >= 20 && !WKS()) return cols.map((c) => cell(dw, "", `<b>${c.wd + 1}</b><i>${c.wd % 5 === 0 && dw * 5 >= 40 ? "нед " + (c.wk + 1) : ""}</i>`)).join("");
+      if (dw >= 20) return cols.map((c) => cell(dw, "", `<b>${c.wd + 1}</b><i>${c.wd % 5 === 0 && dw * 5 >= 40 ? "нед " + (c.wk + 1) : ""}</i>`)).join("");
       return groups(cols, (c) => c.wk).map((g) => cell(g.n * dw, " wk", `<b>${g.n * dw >= 52 ? "нед. " + (g.key + 1) : g.key + 1}</b>`)).join("");
     }
-    if (dw >= 20 && !WKS()) {
+    if (dw >= 20) {
       // под первым числом месяца (и в первом столбце) — «дек», «янв» вместо дня недели; отдельной строки с месяцем нет
       let pm = -1;
       return cols.map((c) => { const x = parse(c.date), m = x.getMonth(), nm = m !== pm; pm = m; return cell(dw, `${c.date === td ? " td" : ""}${nm ? " mon" : ""}`, `<b>${x.getDate()}</b><i>${nm ? MON3[m] : dw >= 26 ? WD2[c.dow] : ""}</i>`); }).join("");
     }
     const has = (g) => g.a.date <= td && td <= g.b.date;
-    if (dw >= 6 || WKS()) {
+    if (dw >= 6) {
       // неделя: широкая — «07.12 – 13.12», средняя — «07.12», узкая — число понедельника, а под первым понедельником месяца — «янв»
       let pm = -1;
       return groups(cols, (c) => addDays(c.date, -((c.dow + 6) % 7))).map((g) => {
@@ -432,7 +465,12 @@ export function gprEditor(root, opts) {
     else {
       const ti = TPL ? -1 : AX.cols.findIndex((c) => c.date >= td), exact = ti >= 0 && AX.cols[ti].date === td;
       if (ti > 0 || exact) h += `<div class="gp-now" style="left:${LW + ti * dw + (exact ? Math.floor(dw / 2) : 0)}px"></div>`;
-      if (ti >= 0 && !ui.scrolled && AX.scroll) { ui.scrolled = true; requestAnimationFrame(() => { gw.scrollLeft = Math.max(0, (ti - 3) * dw); }); }
+      if (ti >= 0 && !ui.scrolled && AX.scroll) {
+        ui.scrolled = true;
+        const pos = WKS() ? (Math.floor(ti / 7) - 1) * 7 : ti - 3;
+        const current = AX;
+        requestAnimationFrame(() => { if (current === AX) gw.scrollLeft = Math.max(0, pos * dw); });
+      }
     }
     body.innerHTML = h;
     if (rows.length && P) drawConnectors(res, rows, geo);
@@ -502,7 +540,7 @@ export function gprEditor(root, opts) {
         const pr = hasW ? `<i class="pr" style="width:${Math.round((x.works.filter((w) => w.done).length / x.works.length) * 100)}%"></i>` : "";
         bar = `<div class="bar${isS && SV ? " stg" : ""}${stc}${P && x.rel.type === "free" ? " free" : ""}${sel}${src}" data-bar="${x.id}" style="left:${bx}px;width:${bw}px" title="${esc(tip)}">${pr}${x.done && bw >= 16 ? ICON.tickS : ""}${P ? `<span class="rz" data-rz="${x.id}"></span>` : ""}</div>`;
         const lx = bx + bw + (P ? 24 : 6);
-        bar += `<span class="blb${late && !P ? " late" : ""}" style="left:${lx}px;max-width:${Math.max(0, AX.w - lx)}px">${r.dur} д${late && !P ? ` · просрочено ${daysAgo(endD)} дн.` : ""}</span>`;
+        bar += `<span class="blb${late && !P ? " late" : ""}" style="left:${lx}px;max-width:${Math.max(0, AX.w - lx)}px">${durationLabel(r.dur, WKS())}${late && !P ? ` · просрочено ${daysAgo(endD)} дн.` : ""}</span>`;
       }
       if (P) bar += `<span class="lk" data-lk="${x.id}" style="left:${bx + bw + 5}px" title="Потяните к другой строке — связь"></span>`;
     }
@@ -897,7 +935,7 @@ export function gprEditor(root, opts) {
   });
   root.addEventListener("click", (e) => {
     const t = e.target;
-    const sc = t.closest("[data-s]"); if (sc) { ui.scale = sc.dataset.s; ui.scrolled = false; lsSet("tr_gprscale", ui.scale); renderHead(); renderGrid(); return; }
+    const sc = t.closest("[data-s]"); if (sc) { ui.scale = sc.dataset.s; ui.scrolled = false; gw.scrollLeft = 0; lsSet("tr_gprscale", ui.scale); renderHead(); renderGrid(); return; }
     const fd = t.closest("[data-fold]"); if (fd) { const id = fd.dataset.fold; if (ui.fold.has(id)) ui.fold.delete(id); else ui.fold.add(id); renderGrid(); return; }
     const dn = t.closest("[data-done]"); if (dn) { if (!CAN_DONE) return; const x = getRef(dn.dataset.done); if (!x) return; x.done = !x.done; syncStageDone(T); if (opts.onDone) opts.onDone(x, x.done); render(); return; }
     if (RO) return;

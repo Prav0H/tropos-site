@@ -1,20 +1,20 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=41";
-import { esc, toast, runLeave } from "./ui.js?v=41";
-import * as V from "./views.js?v=41";
-import * as CRM from "./crm.js?v=41";
-import { tasksPage } from "./tasks.js?v=41";
-import { objectsPage, objectPage } from "./objects.js?v=41";
-import { settings } from "./settings.js?v=41";
-import { unreadMap, loadObjMeta } from "./objlib.js?v=41";
-import { avaDot } from "./people.js?v=41";
-import { offerNew } from "./offers.js?v=41";
-import { financePage } from "./finance.js?v=41";
-import { telegramDialog } from "./cal.js?v=41";
-import { dashboard } from "./dash.js?v=41";
-import { observeSession, leaveDevice, loadScope } from "./session.js?v=41";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=41";
-import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=41";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=42";
+import { esc, toast, runLeave } from "./ui.js?v=42";
+import * as V from "./views.js?v=42";
+import * as CRM from "./crm.js?v=42";
+import { tasksPage } from "./tasks.js?v=42";
+import { objectsPage, objectPage } from "./objects.js?v=42";
+import { settings } from "./settings.js?v=42";
+import { unreadMap, loadObjMeta } from "./objlib.js?v=42";
+import { avaDot } from "./people.js?v=42";
+import { offerNew } from "./offers.js?v=42";
+import { financePage } from "./finance.js?v=42";
+import { telegramDialog } from "./cal.js?v=42";
+import { dashboard } from "./dash.js?v=42";
+import { observeSession, leaveDevice, loadScope, recordVisit } from "./session.js?v=42";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=42";
+import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=42";
 
 export const APP_VERSION = "1.0.0";
 // v27: номер версии — из адреса этого файла (main.js?v=N); на сервере версия записана в sw.js («tropos-vN»)
@@ -197,6 +197,7 @@ async function start() {
   shell();
   watchUi();
   route(initial);
+  recordVisit();
 }
 
 // профиль: скрыли или вернули раздел — перерисовать меню

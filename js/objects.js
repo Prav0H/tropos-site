@@ -1,25 +1,25 @@
-import { runLeave } from "./ui.js?v=41";
+import { runLeave } from "./ui.js?v=42";
 // «Внедрение» — доска этапов (клиенты и договоры) и «Проекты» — внутренние, списком.
 // Карточка объекта: Обзор, График, Задачи, Чат, Финансы, Команда ИИ, Документы, Участники. Что видно — галочки участника (objlib.js; в базе — obj_can).
 // Менять объект, этапы и участников может только владелец; участник с галочкой «График: редактировать» — только график.
-import { sb, S, check, personName, shortRead, withProjectExtras } from "./db.js?v=41";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=41";
-import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=41";
-import { isOwnerP, can } from "./access.js?v=41";
-import { overview } from "./overview.js?v=41";
-import { operation, readOperations } from "./operation.js?v=41";
-import { documents } from "./documents.js?v=41";
-import { taskBoard, boardRows } from "./tasks.js?v=41";
-import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=41";
-import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta, loadObjMeta } from "./objlib.js?v=41";
-import { ava, personOf, firstName } from "./people.js?v=41";
-import { dnd, justDragged } from "./drag.js?v=41";
-import { aiPanel } from "./ai.js?v=41";
-import { chatView } from "./chat.js?v=41";
-import { delRec } from "./del.js?v=41";
-import { applyTemplateDialog, runBar } from "./settings2.js?v=41";
-import { gprCopy } from "./gprtpl.js?v=41";
-import { meetOnMove, meetForm } from "./cal.js?v=41";
+import { sb, S, check, personName, shortRead, withProjectExtras } from "./db.js?v=42";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=42";
+import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=42";
+import { isOwnerP, can } from "./access.js?v=42";
+import { overview } from "./overview.js?v=42";
+import { operation, readOperations } from "./operation.js?v=42";
+import { documents } from "./documents.js?v=42";
+import { taskBoard, boardRows } from "./tasks.js?v=42";
+import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=42";
+import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta, loadObjMeta } from "./objlib.js?v=42";
+import { ava, personOf, firstName } from "./people.js?v=42";
+import { dnd, justDragged } from "./drag.js?v=42";
+import { aiPanel } from "./ai.js?v=42";
+import { chatView } from "./chat.js?v=42";
+import { delRec } from "./del.js?v=42";
+import { applyTemplateDialog, runBar } from "./settings2.js?v=42";
+import { gprCopy } from "./gprtpl.js?v=42";
+import { meetOnMove, meetForm } from "./cal.js?v=42";
 
 const owner = () => isOwnerP();
 const clientLabel = (c) => (c ? `${c.kind === "другое" ? "" : c.kind || ""} ${c.name}`.trim() : "");

@@ -1,5 +1,5 @@
-import { sb, check, personName } from "./db.js?v=41";
-import { $, $$, esc, toast, modal, confirmBox, onLeave } from "./ui.js?v=41";
+import { sb, check, personName } from "./db.js?v=42";
+import { $, $$, esc, toast, modal, confirmBox, onLeave } from "./ui.js?v=42";
 
 const names={gpt:"GPT",claude:"Claude"};
 const states={queued:"В очереди",running:"В работе",hold:"Нужно решение",failed:"Нужна проверка",done:"Готово",skipped:"Остановлено"};

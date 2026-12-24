@@ -1,6 +1,6 @@
 // Извлекаем только текст и значения ячеек. Внешние связи, макросы и формулы не запускаем.
 // Для небольших документов показываем содержимое прямо в браузере.
-import { esc } from "./ui.js?v=41";
+import { esc } from "./ui.js?v=42";
 
 const MAX_XML=3*1024*1024;
 const nodes=(el,name)=>Array.from(el.getElementsByTagNameNS("*",name));

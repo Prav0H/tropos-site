@@ -1,23 +1,23 @@
 // Настройки. Владелец: «Люди» (люди, вход, фото, доступы к разделам), «Компания» (реквизиты, прайс, шаблон договора),
 // «Рабочие настройки» (этапы внедрения, счета и статьи, шаблоны задач и графиков, воронки, резервная копия). У всех — «Моё меню».
 // v23: производственного календаря больше нет (праздники встроены в js/calendar.js), лишние пояснения убраны.
-import { sb, S, check, loadRefs, isOwner } from "./db.js?v=41";
-import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=41";
-import { today, iso } from "./calendar.js?v=41";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=41";
-import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=41";
-import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=41";
-import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=41";
-import { templatesSettings } from "./settings2.js?v=41";
-import { gprTemplates } from "./gprtpl.js?v=41";
-import { finSetup } from "./finance.js?v=41";
-import { priceList } from "./offers.js?v=41";
-import { serviceForm, packageForm } from "./views.js?v=41";
+import { sb, S, check, loadRefs, isOwner } from "./db.js?v=42";
+import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=42";
+import { today, iso } from "./calendar.js?v=42";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=42";
+import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=42";
+import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=42";
+import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=42";
+import { templatesSettings } from "./settings2.js?v=42";
+import { gprTemplates } from "./gprtpl.js?v=42";
+import { finSetup } from "./finance.js?v=42";
+import { priceList } from "./offers.js?v=42";
+import { serviceForm, packageForm } from "./views.js?v=42";
 
 // номер версии — из адреса этого файла (?v=N, как у всех файлов программы); внизу меню его больше нет (v31)
 const VER = +(new URL(import.meta.url).searchParams.get("v") || 0);
-import { implStagesDialog } from "./objects.js?v=41";
-import { delRec } from "./del.js?v=41";
+import { implStagesDialog } from "./objects.js?v=42";
+import { delRec } from "./del.js?v=42";
 
 // старые адреса вкладок → новые
 const OLD = { access: ["people"], roles: ["people"], dirs: ["people"], price: ["company", "price"], docs: ["company", "docs"], finance: ["work", "finance"], templates: ["work", "templates"] };
@@ -69,10 +69,51 @@ async function peopleTab(box, selId) {
   const login = (id) => S.profiles.find((x) => x.person_id === id);
   const list = [...S.people].sort((a, b) => (a.active === false) - (b.active === false) || a.name.localeCompare(b.name, "ru"));
   let cur = list.find((p) => p.id === selId) || list.find((p) => !ownerIds.has(p.id) && p.active !== false) || list[0] || null;
+  // Время берём с сервера, у всех участников одна часовая зона.
+  const formatter = new Intl.DateTimeFormat("ru-RU", { timeZone:"Europe/Moscow", day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit", hour12:false });
+  const when = t => t ? formatter.format(new Date(t)) : "Пока нет данных";
+  let access = new Map(), pendingTimes = false, timeError = false, revision = 0;
+  const timeSummary = id => {
+    if (!login(id)) return "Без учётной записи";
+    if (timeError) return "Не удалось получить время";
+    const t = access.get(id);
+    if (!t) return pendingTimes ? "Загрузка…" : "Пока нет данных";
+    const last = Math.max(Date.parse(t.visited_at) || 0, Date.parse(t.signed_in_at) || 0);
+    return last ? when(last) : "Пока не заходил";
+  };
+  const timeDetails = id => {
+    if (!login(id)) return "";
+    if (timeError) return "Данные о посещениях недоступны";
+    const t = access.get(id);
+    return `<div><small>Открытие Tropos · МСК</small><b>${esc(when(t?.visited_at))}</b></div>
+      <div><small>Авторизация · МСК</small><b>${esc(t ? (t.signed_in_at ? when(t.signed_in_at) : "Ещё не входил") : "Пока нет данных")}</b></div>`;
+  };
+  const readTimes = async () => {
+    if (pendingTimes) return;
+    pendingTimes = true;
+    const button = $("[data-refresh-times]",box);
+    if (button) button.disabled = true;
+    try {
+      const {data,error} = await sb.rpc("people_access_times");
+      if (error || !Array.isArray(data)) throw Error();
+      access = new Map(data.map(x=>[x.person_id,x]));
+      timeError = false;
+    } catch { timeError = true; }
+    finally {
+      pendingTimes = false;
+      $$("[data-last-visit]",box).forEach(el=>{el.textContent=timeSummary(el.dataset.lastVisit)});
+      const detail=$("[data-visit-detail]",box);
+      if (detail) detail.innerHTML=timeDetails(detail.dataset.visitDetail);
+      const refresh=$("[data-refresh-times]",box);
+      if (refresh) refresh.disabled=false;
+    }
+  };
   const sections = (p) => RESOURCES.filter((r) => { const x = (p.permissions || {})[r.key] || {}; return x.watch || x.watchOwn || x.watchAll; }).length;
   let pin = null, links = []; // код и ссылки текущего человека — их видят и кнопки карточки (bind)
   const draw = async () => {
+    const current = ++revision;
     const [pr, lr] = cur && login(cur.id) ? await Promise.all([sb.from("pins").select("pin").eq("person_id", cur.id).maybeSingle(), sb.from("login_links").select("id,label,created_at,last_used").eq("person_id", cur.id).order("created_at", { ascending: false })]) : [{}, {}];
+    if (current !== revision || !box.isConnected) return;
     pin = pr.data || null; links = lr.data || []; const plen = pinLen();
     const own = links.filter((l) => l.label === MY_LINK), other = links.filter((l) => l.label !== MY_LINK); // свои ссылки человек делает в профиле, Кайрос — ключи телефона
     const lastUse = own.map((l) => l.last_used).filter(Boolean).sort().pop();
@@ -80,12 +121,13 @@ async function peopleTab(box, selId) {
       + (other.length ? ` · другие ссылки входа: ${other.length} (${[...new Set(other.map((l) => l.label || "без названия"))].join(", ")})` : "");
     const isOwn = cur && ownerIds.has(cur.id), perms = cur ? closePerms(cur.permissions) : {};
     const groups = [...new Set(RESOURCES.map((r) => r.group))];
-    box.innerHTML = `<div class="rl"><div><div class="rl-list">${list.map((p) => `<button data-p="${p.id}" class="${cur && cur.id === p.id ? "on" : ""}${p.active === false ? " off" : ""}">${ava(p.id)}<span class="grow">${esc(p.name)}<small>${ownerIds.has(p.id) ? "владелец · видит всё" : `${p.active === false ? "не работает · " : ""}${sections(p)} разд.${login(p.id) ? " · есть вход" : ""}`}</small></span></button>`).join("")}</div>
+    box.innerHTML = `<div class="rl"><div><div class="pc-last-head"><span>Последний визит · МСК</span><button type="button" class="btn sm" data-refresh-times title="Обновить время визитов" aria-label="Обновить время визитов"${pendingTimes?" disabled":""}>↻</button></div><div class="rl-list">${list.map((p) => `<button data-p="${p.id}" class="${cur && cur.id === p.id ? "on" : ""}${p.active === false ? " off" : ""}">${ava(p.id)}<span class="grow">${esc(p.name)}<small>${ownerIds.has(p.id) ? "владелец · видит всё" : `${p.active === false ? "не работает · " : ""}${sections(p)} разд.${login(p.id) ? " · есть вход" : ""}`}</small><small data-last-visit="${p.id}">${esc(timeSummary(p.id))}</small></span></button>`).join("")}</div>
         <button class="btn sm" data-add style="margin-top:10px">+ Человек</button>
         <label class="f pc-plen">Код входа<select data-plen aria-label="Длина кода входа"><option value="4"${pinLen() === 4 ? " selected" : ""}>4 цифры</option><option value="6"${pinLen() === 6 ? " selected" : ""}>6 цифр</option></select></label></div>
       <div class="card">${cur ? `<div class="pc-h"><button class="ava-pick" data-ava title="Сменить фото" aria-label="Сменить фото">${avaRaw(cur.name, cur.avatar, "l")}</button>
           <div class="grow" style="min-width:0"><label class="f">Фамилия и имя<input data-name value="${esc(cur.name)}" maxlength="80"></label>
             <div class="row" style="gap:6px;margin-top:6px"><button class="btn primary sm" data-save>Сохранить</button>${cur.avatar ? `<button class="btn sm ghost" data-noava>Убрать фото</button>` : ""}</div></div></div>
+        ${login(cur.id) ? `<div class="pc-visits" data-visit-detail="${cur.id}">${timeDetails(cur.id)}</div>` : ""}
         <div class="pc-opts"><label class="chk"><input type="checkbox" data-f="active"${cur.active !== false ? " checked" : ""}${isOwn ? " disabled" : ""}> Работает</label>
           <label class="chk"><input type="checkbox" data-f="takes_leads"${cur.takes_leads ? " checked" : ""}> Получает новые заявки и встречи в Telegram («кто первый взял»)</label></div>
         ${login(cur.id) ? `<div class="pc-pin"><label class="f">Код для входа<input data-pin inputmode="numeric" maxlength="${plen}" value="${esc(pin ? pin.pin : "")}" style="width:120px;letter-spacing:.3em" autocomplete="off"></label><button class="btn sm" data-savepin>Сохранить код</button><button class="btn sm ghost" data-rndpin>Случайный</button></div>
@@ -98,8 +140,9 @@ async function peopleTab(box, selId) {
         <div class="row" style="margin-top:16px"><button class="btn sm ghost danger" data-del>Удалить человека</button></div>`}` : `<div class="empty">Людей нет</div>`}</div></div>`;
     bind();
   };
-  const reload = async (id) => { await loadRefs(); list.splice(0, list.length, ...[...S.people].sort((a, b) => (a.active === false) - (b.active === false) || a.name.localeCompare(b.name, "ru"))); cur = list.find((p) => p.id === (id || (cur && cur.id))) || list[0] || null; draw(); };
+  const reload = async (id) => { await loadRefs(); readTimes(); list.splice(0, list.length, ...[...S.people].sort((a, b) => (a.active === false) - (b.active === false) || a.name.localeCompare(b.name, "ru"))); cur = list.find((p) => p.id === (id || (cur && cur.id))) || list[0] || null; draw(); };
   const bind = () => {
+    $("[data-refresh-times]",box).onclick = readTimes;
     $$("[data-p]", box).forEach((b) => (b.onclick = () => { cur = list.find((p) => p.id === b.dataset.p); draw(); }));
     $("[data-add]", box).onclick = () => modal({
       title: "Новый человек", body: `${field("Фамилия и имя", "name", "", { req: true, attrs: 'maxlength="80"' })}`,
@@ -158,6 +201,7 @@ async function peopleTab(box, selId) {
     const cp = $("[data-copy]", box); if (cp) cp.onchange = async () => { const src = list.find((p) => p.id === cp.value); if (!src) return; if (await confirmBox(`Сделать разделы «${cur.name}» такими же, как у «${src.name}»?`, "Скопировать")) savePerms(closePerms(src.permissions)); else cp.value = ""; };
     const dl = $("[data-del]", box); if (dl) dl.onclick = () => delRec({ table: "people", id: cur.id, what: `«${cur.name}»`, fkHint: "У человека есть задачи, сделки, доли или выплаты — снимите галочку «Работает», чтобы скрыть его из списков.", done: () => { cur = null; reload(); } });
   };
+  readTimes();
   draw();
 }
 

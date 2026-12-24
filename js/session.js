@@ -1,7 +1,7 @@
 // В хранилище браузера остаётся только штатный сеанс Supabase. Код входа не сохраняем.
-import { sb, S, check, clearRecent, isOwner } from "./db.js?v=41";
-import { runLeave } from "./ui.js?v=41";
-import { resetObjMeta } from "./objlib.js?v=41";
+import { sb, S, check, clearRecent, isOwner } from "./db.js?v=42";
+import { runLeave } from "./ui.js?v=42";
+import { resetObjMeta } from "./objlib.js?v=42";
 
 function reset() {
   runLeave();
@@ -74,6 +74,19 @@ async function syncScope(force = false) {
   finally { checking = false; }
 }
 
+// Открытие видимой страницы отделяем от продления входа и фоновых проверок прав.
+let visitAt = 0;
+export async function recordVisit() {
+  if (document.hidden || exiting || !S.user?.id || !S.profile || !document.getElementById("main")) return;
+  const now = Date.now();
+  if (now - visitAt < 15000) return;
+  visitAt = now;
+  try {
+    const r = await sb.rpc("record_app_visit");
+    if (r.error && visitAt === now) visitAt = 0;
+  } catch { if (visitAt === now) visitAt = 0; }
+}
+
 export function observeSession() {
   sb.auth.onAuthStateChange((event, session) => {
     if (exiting || !S.user) return;
@@ -82,8 +95,8 @@ export function observeSession() {
       location.reload();
     }
   });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) syncScope(); });
-  window.addEventListener("online", () => syncScope(true));
-  window.addEventListener("pageshow", e => { if (e.persisted) syncScope(true); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { syncScope(); recordVisit(); } });
+  window.addEventListener("online", () => { syncScope(true); if (!visitAt) recordVisit(); });
+  window.addEventListener("pageshow", e => { if (e.persisted) { syncScope(true); recordVisit(); } });
   setInterval(() => syncScope(), 60000);
 }

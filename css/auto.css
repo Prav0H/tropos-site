@@ -118,3 +118,20 @@ main:has(.ob-chat-head){padding-block:12px max(8px,env(safe-area-inset-bottom))}
  .ai-strip .ai-master{grid-row:1;grid-column:2}
  .ch-team{padding:6px 12px;font-size:12px}
 }
+
+/* Время в карточке и компактная отметка в общем списке. */
+.pc-last-head{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:12px;margin-bottom:7px;gap:6px}
+.pc-last-head .btn{padding:3px 9px;font-size:16px}
+.rl-list button .grow [data-last-visit]{font-size:12px;color:#dbd4c6;margin-top:5px;line-height:1.35;font-variant-numeric:tabular-nums}
+.rl-list button.on .grow [data-last-visit]{color:var(--gold-2)}
+.pc-visits{display:flex;gap:12px 30px;flex-wrap:wrap;margin:15px 0;padding:12px 14px;background:#111113;border:1px solid var(--line);border-radius:9px}
+.pc-visits small{color:var(--muted);display:block;margin-bottom:4px;font-size:12px}
+.pc-visits b{font-size:14px;font-variant-numeric:tabular-nums;font-weight:600}
+
+/* В недельном режиме у каждой колонки есть обе границы периода. */
+.gp-body .hc.wk.gp-week-range{align-items:center;justify-content:center;gap:3px;padding:0;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gp-body .hc.wk.gp-week-range b{font-size:12px;font-weight:650}
+.gp-body .hc.wk.gp-week-range i{font-size:11px;color:var(--muted)}
+.gp-body .hc.wk.gp-week-range.tight b{font-size:10.5px;letter-spacing:-.03em}
+.gp-body .hc.wk.gp-week-range.tight i{font-size:10px}
+.gp-body .hc.wk.gp-week-range.td :is(b,i){color:var(--gold-2)}
