@@ -1,11 +1,11 @@
 // Вход только по коду (без выбора имени) и по личной ссылке; «Профиль» — код, Telegram, уведомления, ссылки для входа. Доступен всем.
-import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=37";
-import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=37";
-import { iso } from "./calendar.js?v=37";
-import { telegramDialog } from "./cal.js?v=37";
-import { navSee, navOrdered } from "./access.js?v=37";
-import { dnd } from "./drag.js?v=37";
-import { avaRaw, pickAvatar, saveCard } from "./people.js?v=37";
+import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=38";
+import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=38";
+import { iso } from "./calendar.js?v=38";
+import { telegramDialog } from "./cal.js?v=38";
+import { navSee, navOrdered } from "./access.js?v=38";
+import { dnd } from "./drag.js?v=38";
+import { avaRaw, pickAvatar, saveCard } from "./people.js?v=38";
 
 const FN = SB_URL + "/functions/v1/tg";
 const BASE = location.origin + location.pathname;

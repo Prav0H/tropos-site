@@ -1,4 +1,4 @@
-import { assignedTo, teamIcons } from "./assignees.js?v=37";
+import { assignedTo, teamIcons } from "./assignees.js?v=38";
 // Главная — рабочий стол. v27 — по макету «Рабочий стол» (knowledge/ui-rules.md): плитки на сетке 12 колонок
 // с шириной и высотой (строка 56 px); что не влезло — прокрутка внутри плитки. Плитки показывают то, что требует
 // внимания сегодня, фильтры — прямо в плитке: «Задачи» (сроки, мои / все, важность с выбором нескольких),
@@ -6,14 +6,14 @@ import { assignedTo, teamIcons } from "./assignees.js?v=37";
 // «Проекты» (только проекты с задачами на сегодня, под проектом — задачи). «Настроить стол»: перетащить плитку,
 // размер — за правый нижний угол (или стрелками), скрыть, «Добавить». Стол у каждого свой и хранится в базе
 // (profiles.prefs.dash) — одинаковый на телефоне и компьютере; новому сотруднику — «Задачи», «Внедрение», «Проекты».
-import { withProjectExtras, sb, S, autoAcceptActs, shortRead } from "./db.js?v=37";
-import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=37";
-import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=37";
-import { can, onlyOwn } from "./access.js?v=37";
-import { taskCanvas, taskForm } from "./tasks.js?v=37";
-import { planDates, leaves } from "./gpr.js?v=37";
-import { avaDot } from "./people.js?v=37";
-import { dnd } from "./drag.js?v=37";
+import { withProjectExtras, sb, S, autoAcceptActs, shortRead } from "./db.js?v=38";
+import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=38";
+import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=38";
+import { can, onlyOwn } from "./access.js?v=38";
+import { taskCanvas, taskForm } from "./tasks.js?v=38";
+import { planDates, leaves } from "./gpr.js?v=38";
+import { avaDot } from "./people.js?v=38";
+import { dnd } from "./drag.js?v=38";
 
 const W = {
   today: { title: "Задачи", href: "#/tasks", w: 8, h: 6, see: () => can("tasks", "see") },
@@ -102,6 +102,14 @@ export async function dashboard(main, D0) {
   const key = "home:" + today() + ":" + signature;
   const same = D0 && visible.every((id) => D0.visible.includes(id));
   const D = same ? D0 : await shortRead(key, async () => {
+    // Только видимые плитки. При просроченном акте выполняем прежнюю проверку и заново читаем данные.
+    if (!window.__mockDB) {
+      const r = await sb.rpc("app_home", {p_widgets:visible, p_today:today()});
+      const data = r.data;
+      if (!r.error && data?.uid === S.user?.id && data?.rows?.length === 13 && !data.accept_due) {
+        return { all:data.rows.map(rows => rows || []), visible, partial:false };
+      }
+    }
     // Только актам и истории договоров нужен результат ежедневной проверки.
     // Списки задач и объектов загружаются одновременно с ней.
     const actsReady = D0 ? Promise.resolve() : autoAcceptActs();

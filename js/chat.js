@@ -2,10 +2,10 @@
 // Новые сообщения приходят сразу (Supabase Realtime — доступ проверяют те же правила базы, что и для чтения).
 // Безопасность: текст всегда экранируется; кликабельны только ссылки http(s), они открываются в новой вкладке без доступа к программе;
 // файлы лежат в закрытом хранилище (chat/<объект>/…), ссылки на них временные; HTML и прочее открывается только скачиванием.
-import { sb, S } from "./db.js?v=37";
-import { esc, $, $$, toast, confirmBox, onLeave, zk } from "./ui.js?v=37";
-import { ava, personOf, firstName } from "./people.js?v=37";
-import { putFile, openFile, thumbUrls, isImage, kb } from "./files.js?v=37";
+import { sb, S } from "./db.js?v=38";
+import { esc, $, $$, toast, confirmBox, onLeave, zk } from "./ui.js?v=38";
+import { ava, personOf, firstName } from "./people.js?v=38";
+import { putFile, openFile, thumbUrls, isImage, kb } from "./files.js?v=38";
 
 const URL_RE = /\bhttps?:\/\/[^\s<>"'`]+/gi;
 /** Текст сообщения → безопасный HTML: всё экранировано, ссылки http(s) — кликабельные. */
@@ -39,9 +39,14 @@ export async function chatView(root, p, perms, onRead, compact = false) {
   const fit = () => { if (compact || !box.isConnected) return; const k = zk(), m = box.closest("main"), pb = m ? parseFloat(getComputedStyle(m).paddingBottom) || 0 : 0; box.style.height = Math.max(320, window.innerHeight / k - box.getBoundingClientRect().top / k - pb - 6) + "px"; };
 
   const load = async () => {
+    const before = new Set(msgs.map((m) => m.id));
     const r = await sb.from("obj_messages").select("*").eq("project_id", p.id).order("created_at", { ascending: false }).limit(compact ? 25 : 300);
     if (r.error) { feed.innerHTML = `<div class="empty">${esc(r.error.message)}</div>`; return false; }
-    msgs = (r.data || []).reverse();
+    // Не теряем сообщения, полученные, пока подгружалась история.
+    const history = (r.data || []).reverse();
+    const seen = new Set(history.map((m) => m.id));
+    const newer = msgs.filter((m) => !before.has(m.id) && !seen.has(m.id));
+    msgs = newer.length ? history.concat(newer).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).slice(compact ? -25 : -300) : history;
     await loadThumbs();
     return true;
   };
@@ -97,7 +102,8 @@ export async function chatView(root, p, perms, onRead, compact = false) {
     const r = await sb.from("obj_messages").insert({ project_id: p.id, text: text.slice(0, 8000) }).select().single();
     sending = false; btn.disabled = false;
     if (r.error) return toast(/policy|security/i.test(r.error.message) ? "Нет права писать в этот чат" : r.error.message, true);
-    ta.value = ""; ta.style.height = ""; ta.focus();
+    if (ta.value.trim() === text) { ta.value = ""; ta.style.height = ""; }
+    ta.focus();
     await add(r.data); markRead();
   };
   const upload = async (files) => {

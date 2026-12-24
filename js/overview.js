@@ -1,13 +1,13 @@
-import { teamIcons } from "./assignees.js?v=37";
-import { sb, check } from "./db.js?v=37";
-import { esc, d, $, $$, toast } from "./ui.js?v=37";
-import { today, nextWorkday, addDays, iso, parse } from "./calendar.js?v=37";
-import { planDates, gprSummary } from "./gpr.js?v=37";
-import { objUrl } from "./objlib.js?v=37";
-import { shortName } from "./people.js?v=37";
-import { taskForm } from "./tasks.js?v=37";
-import { meetForm } from "./cal.js?v=37";
-import { chatView } from "./chat.js?v=37";
+import { teamIcons } from "./assignees.js?v=38";
+import { sb, check } from "./db.js?v=38";
+import { esc, d, $, $$, toast } from "./ui.js?v=38";
+import { today, nextWorkday, addDays, iso, parse } from "./calendar.js?v=38";
+import { planDates, gprSummary } from "./gpr.js?v=38";
+import { objUrl } from "./objlib.js?v=38";
+import { shortName } from "./people.js?v=38";
+import { taskForm } from "./tasks.js?v=38";
+import { meetForm } from "./cal.js?v=38";
+import { chatView } from "./chat.js?v=38";
 
 const day = (s) => parse(s).toLocaleDateString("ru", {day:"numeric", month:"short"}).replace(".","");
 const delta = (a,b) => Math.round((parse(b)-parse(a))/86400000);

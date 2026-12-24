@@ -1,6 +1,6 @@
 // Подключение к базе и общая бизнес-логика.
-import { today, nextWorkday, addWorkdays, addMonths, dmyShort } from "./calendar.js?v=37";
-import { computeTranches, computeStages } from "./docs.js?v=37";
+import { today, nextWorkday, addWorkdays, addMonths, dmyShort } from "./calendar.js?v=38";
+import { computeTranches, computeStages } from "./docs.js?v=38";
 
 export const SB_URL = "https://evmqihsukrbasnoyaduv.supabase.co";
 export const SB_KEY = "sb_publishable_m0mzaiDkpVLo2rBEeKZhIQ_wDY0FM9W";
@@ -12,7 +12,7 @@ export async function netFetch(input, init = {}) {
   const url = typeof input === "string" ? input : input.url;
   if (/\/storage\/v1\//.test(url)) return fetch(input, init);
   const method = String(init.method || (typeof input === "object" && input.method) || "GET").toUpperCase();
-  const read = method === "GET" || method === "HEAD" || /\/rest\/v1\/rpc\/(obj_unread|project_extras|app_start|app_projects)/.test(url);
+  const read = method === "GET" || method === "HEAD" || /\/rest\/v1\/rpc\/(obj_unread|project_extras|app_start|app_projects|app_home)/.test(url);
   if (read) return request(input, init, true);
   writes++; clearRecent();
   try { return await request(input, init, false); }
