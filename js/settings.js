@@ -1,23 +1,23 @@
 // Настройки. Владелец: «Люди» (люди, вход, фото, доступы к разделам), «Компания» (реквизиты, прайс, шаблон договора),
 // «Рабочие настройки» (этапы внедрения, счета и статьи, шаблоны задач и графиков, воронки, резервная копия). У всех — «Моё меню».
 // v23: производственного календаря больше нет (праздники встроены в js/calendar.js), лишние пояснения убраны.
-import { sb, S, check, loadRefs, isOwner } from "./db.js?v=42";
-import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=42";
-import { today, iso } from "./calendar.js?v=42";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=42";
-import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=42";
-import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=42";
-import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=42";
-import { templatesSettings } from "./settings2.js?v=42";
-import { gprTemplates } from "./gprtpl.js?v=42";
-import { finSetup } from "./finance.js?v=42";
-import { priceList } from "./offers.js?v=42";
-import { serviceForm, packageForm } from "./views.js?v=42";
+import { sb, S, check, loadRefs, isOwner } from "./db.js?v=43";
+import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=43";
+import { today, iso } from "./calendar.js?v=43";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=43";
+import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=43";
+import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=43";
+import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=43";
+import { templatesSettings } from "./settings2.js?v=43";
+import { gprTemplates } from "./gprtpl.js?v=43";
+import { finSetup } from "./finance.js?v=43";
+import { priceList } from "./offers.js?v=43";
+import { serviceForm, packageForm } from "./views.js?v=43";
 
 // номер версии — из адреса этого файла (?v=N, как у всех файлов программы); внизу меню его больше нет (v31)
 const VER = +(new URL(import.meta.url).searchParams.get("v") || 0);
-import { implStagesDialog } from "./objects.js?v=42";
-import { delRec } from "./del.js?v=42";
+import { implStagesDialog } from "./objects.js?v=43";
+import { delRec } from "./del.js?v=43";
 
 // старые адреса вкладок → новые
 const OLD = { access: ["people"], roles: ["people"], dirs: ["people"], price: ["company", "price"], docs: ["company", "docs"], finance: ["work", "finance"], templates: ["work", "templates"] };

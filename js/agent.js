@@ -1,5 +1,5 @@
 // Отдельный сеанс помощника только в памяти страницы. Не заменяем вход Левона.
-import { SB_URL, SB_KEY } from "./db.js?v=42";
+import { SB_URL, SB_KEY } from "./db.js?v=43";
 const $=s=>document.getElementById(s);
 const id=new URL(location.href).searchParams.get("authorization_id");
 let session,who;

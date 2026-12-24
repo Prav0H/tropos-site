@@ -1,13 +1,13 @@
-import { taskNames, teamInput, assignment, eligible } from "./assignees.js?v=42";
+import { taskNames, teamInput, assignment, eligible } from "./assignees.js?v=43";
 // Воронки продаж, сделки, автозадачи, настройки воронок, аналитика.
-import { delRec } from "./del.js?v=42";
-import { sb, S, check, isOwner, personName } from "./db.js?v=42";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, zk } from "./ui.js?v=42";
-import { today, addWorkdays, iso, addDays } from "./calendar.js?v=42";
-import { taskForm } from "./tasks.js?v=42";
-import { clientForm } from "./views.js?v=42";
-import { onlyOwn, can } from "./access.js?v=42";
-import { ava } from "./people.js?v=42";
+import { delRec } from "./del.js?v=43";
+import { sb, S, check, isOwner, personName } from "./db.js?v=43";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, zk } from "./ui.js?v=43";
+import { today, addWorkdays, iso, addDays } from "./calendar.js?v=43";
+import { taskForm } from "./tasks.js?v=43";
+import { clientForm } from "./views.js?v=43";
+import { onlyOwn, can } from "./access.js?v=43";
+import { ava } from "./people.js?v=43";
 
 let P = [], ST = [], TK = [], FL = [];
 async function loadCfg() {
