@@ -2,10 +2,10 @@
 // Новые сообщения приходят сразу (Supabase Realtime — доступ проверяют те же правила базы, что и для чтения).
 // Безопасность: текст всегда экранируется; кликабельны только ссылки http(s), они открываются в новой вкладке без доступа к программе;
 // файлы лежат в закрытом хранилище (chat/<объект>/…), ссылки на них временные; HTML и прочее открывается только скачиванием.
-import { sb, S } from "./db.js?v=39";
-import { esc, $, $$, toast, confirmBox, onLeave, zk } from "./ui.js?v=39";
-import { ava, personOf, firstName } from "./people.js?v=39";
-import { putFile, openFile, thumbUrls, isImage, kb } from "./files.js?v=39";
+import { sb, S } from "./db.js?v=40";
+import { esc, $, $$, toast, confirmBox, onLeave, zk } from "./ui.js?v=40";
+import { ava, personOf, firstName } from "./people.js?v=40";
+import { putFile, openFile, thumbUrls, isImage, kb } from "./files.js?v=40";
 
 const URL_RE = /\bhttps?:\/\/[^\s<>"'`]+/gi;
 /** Текст сообщения → безопасный HTML: всё экранировано, ссылки http(s) — кликабельные. */
@@ -36,7 +36,19 @@ export async function chatView(root, p, perms, onRead, compact = false) {
   root.innerHTML = `<div class="ch" data-ch><div class="ch-feed" data-feed role="log" aria-live="polite" aria-label="Сообщения"><div class="boot">Загрузка…</div></div>
     ${perms.chat_write ? `<div class="ch-comp"><button type="button" class="ch-clip" data-clip data-pt="1" title="Прикрепить файл" aria-label="Прикрепить файл">📎</button><textarea data-text rows="1" maxlength="8000" placeholder="Сообщение" aria-label="Сообщение"></textarea><button type="button" class="ch-send" data-send data-pt="1" title="Отправить" aria-label="Отправить">➤</button></div>` : `<div class="ch-ro small muted">Вы можете только читать этот чат</div>`}</div>`;
   const box = $("[data-ch]", root), feed = $("[data-feed]", root), ta = $("[data-text]", root);
-  const fit = () => { if (compact || !box.isConnected) return; const k = zk(), m = box.closest("main"), pb = m ? parseFloat(getComputedStyle(m).paddingBottom) || 0 : 0; box.style.height = Math.max(320, window.innerHeight / k - box.getBoundingClientRect().top / k - pb - 6) + "px"; };
+  const fit = () => {
+    if (compact || !box.isConnected) return;
+    const k = zk(), main = box.closest("main");
+    const bottom = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
+    const h = window.visualViewport?.height || window.innerHeight;
+    const top = box.getBoundingClientRect().top - (window.visualViewport?.offsetTop || 0);
+    const atEnd = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 20;
+    box.style.height = Math.max(190, (h - top) / k - bottom - 2) + "px";
+    if (atEnd) feed.scrollTop = feed.scrollHeight;
+  };
+  const head = compact ? null : root.previousElementSibling;
+  const observer = head ? new ResizeObserver(fit) : null;
+  if (head) observer.observe(head);
 
   const load = async () => {
     const before = new Set(msgs.map((m) => m.id));
@@ -145,7 +157,8 @@ export async function chatView(root, p, perms, onRead, compact = false) {
   feed.addEventListener("scroll", markRead, {passive:true});
   document.addEventListener("visibilitychange", vis);
   window.addEventListener("resize", fit);
-  onLeave(() => { alive = false; visibility?.disconnect(); clearTimeout(readT); sb.removeChannel(chan); document.removeEventListener("visibilitychange", vis); window.removeEventListener("resize", fit); });
+  if (!compact) window.visualViewport?.addEventListener("resize", fit);
+  onLeave(() => { alive = false; observer?.disconnect(); window.visualViewport?.removeEventListener("resize", fit); visibility?.disconnect(); clearTimeout(readT); sb.removeChannel(chan); document.removeEventListener("visibilitychange", vis); window.removeEventListener("resize", fit); });
 
   fit();
   if (await load() && alive) { loaded = true; draw(true); markRead(); }

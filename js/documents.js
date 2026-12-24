@@ -1,8 +1,8 @@
-import { sb, S, check } from "./db.js?v=39";
-import { esc, $, $$, modal, confirmBox, toast, onLeave, zk } from "./ui.js?v=39";
-import { extOf, kb } from "./files.js?v=39";
-import { objUrl } from "./objlib.js?v=39";
-import { shortName } from "./people.js?v=39";
+import { sb, S, check } from "./db.js?v=40";
+import { esc, $, $$, modal, confirmBox, toast, onLeave, zk } from "./ui.js?v=40";
+import { extOf, kb } from "./files.js?v=40";
+import { objUrl } from "./objlib.js?v=40";
+import { shortName } from "./people.js?v=40";
 
 const bucket = () => sb.storage.from("project-docs");
 const LIMIT = 50*1024*1024;
@@ -126,7 +126,7 @@ export async function documents(box,p,rights) {
       const blob=await fileBlob(v);
       if(token!==previewToken||!pane.isConnected) return;
       if(office) {
-        const {officePreview}=await import("./officepreview.js?v=39");
+        const {officePreview}=await import("./officepreview.js?v=40");
         const html=await officePreview(blob,ext);
         if(!html) return fallback();
         pane.innerHTML=html;

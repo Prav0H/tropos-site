@@ -1,13 +1,13 @@
 // Финансы компании — по образцу раздела «Финансы» во «Включи систему»:
 // Деньги (счета и операции), Календарь (платёжный, с остатком на начало дня), Бюджет (план/факт по статьям),
 // Движение средств (по месяцам), Зарплата (начисления и выплаты). Счета и статьи — в «Настройках».
-import { sb, check, personName, accruals, shortRead } from "./db.js?v=39";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=39";
-import { today, iso, parse, addDays } from "./calendar.js?v=39";
-import { operation as opForm, readOperations } from "./operation.js?v=39";
-import { objUrl, myPerms, loadObjMeta } from "./objlib.js?v=39";
-import { can, navSee } from "./access.js?v=39";
-import { payouts } from "./views.js?v=39";
+import { sb, check, personName, accruals, shortRead } from "./db.js?v=40";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=40";
+import { today, iso, parse, addDays } from "./calendar.js?v=40";
+import { operation as opForm, readOperations } from "./operation.js?v=40";
+import { objUrl, myPerms, loadObjMeta } from "./objlib.js?v=40";
+import { can, navSee } from "./access.js?v=40";
+import { payouts } from "./views.js?v=40";
 
 const TYPE = { in: "Доход", out: "Расход", transfer: "Перевод" };
 const KIND = { bank: "Банк", cash: "Наличные", card: "Карта" };

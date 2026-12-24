@@ -1,24 +1,25 @@
-import { runLeave } from "./ui.js?v=39";
+import { runLeave } from "./ui.js?v=40";
 // «Внедрение» — доска этапов (клиенты и договоры) и «Проекты» — внутренние, списком.
-// Карточка объекта: Обзор, График, Задачи, Документы, Чат, Финансы, Участники. Что видно — галочки участника (objlib.js; в базе — obj_can).
+// Карточка объекта: Обзор, График, Задачи, Чат, Финансы, Команда ИИ, Документы, Участники. Что видно — галочки участника (objlib.js; в базе — obj_can).
 // Менять объект, этапы и участников может только владелец; участник с галочкой «График: редактировать» — только график.
-import { sb, S, check, personName, shortRead, withProjectExtras } from "./db.js?v=39";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=39";
-import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=39";
-import { isOwnerP, can } from "./access.js?v=39";
-import { overview } from "./overview.js?v=39";
-import { operation, readOperations } from "./operation.js?v=39";
-import { documents } from "./documents.js?v=39";
-import { taskBoard, boardRows } from "./tasks.js?v=39";
-import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=39";
-import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta, loadObjMeta } from "./objlib.js?v=39";
-import { ava, personOf, firstName } from "./people.js?v=39";
-import { dnd, justDragged } from "./drag.js?v=39";
-import { chatView } from "./chat.js?v=39";
-import { delRec } from "./del.js?v=39";
-import { applyTemplateDialog, runBar } from "./settings2.js?v=39";
-import { gprCopy } from "./gprtpl.js?v=39";
-import { meetOnMove, meetForm } from "./cal.js?v=39";
+import { sb, S, check, personName, shortRead, withProjectExtras } from "./db.js?v=40";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=40";
+import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=40";
+import { isOwnerP, can } from "./access.js?v=40";
+import { overview } from "./overview.js?v=40";
+import { operation, readOperations } from "./operation.js?v=40";
+import { documents } from "./documents.js?v=40";
+import { taskBoard, boardRows } from "./tasks.js?v=40";
+import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=40";
+import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta, loadObjMeta } from "./objlib.js?v=40";
+import { ava, personOf, firstName } from "./people.js?v=40";
+import { dnd, justDragged } from "./drag.js?v=40";
+import { aiPanel } from "./ai.js?v=40";
+import { chatView } from "./chat.js?v=40";
+import { delRec } from "./del.js?v=40";
+import { applyTemplateDialog, runBar } from "./settings2.js?v=40";
+import { gprCopy } from "./gprtpl.js?v=40";
+import { meetOnMove, meetForm } from "./cal.js?v=40";
 
 const owner = () => isOwnerP();
 const clientLabel = (c) => (c ? `${c.kind === "другое" ? "" : c.kind || ""} ${c.name}`.trim() : "");
@@ -456,13 +457,13 @@ export async function objectPage(main, kind, id, tab) {
   const K = KIND[p.kind], own = owner();
   const members = mr.error ? [] : mr.data;
   const perms = myPerms(id, members);
-  const TABS = [(perms.gpr_view || perms.tasks_own || perms.chat_read) && ["overview", "Обзор"], perms.gpr_view && ["gpr", "График"], (perms.tasks_own || perms.tasks_all) && ["tasks", "Задачи"], perms.files_view && ["files", "Документы"], perms.chat_read && ["chat", "Чат", un[id] || 0], perms.fin_view && ["fin", "Финансы"], own && ["people", "Участники", members.length]].filter(Boolean);
+  const TABS = [(perms.gpr_view || perms.tasks_own || perms.chat_read) && ["overview", "Обзор"], perms.gpr_view && ["gpr", "График"], (perms.tasks_own || perms.tasks_all) && ["tasks", "Задачи"], perms.chat_read && ["chat", "Чат", un[id] || 0], perms.fin_view && ["fin", "Финансы"], own && ["ai", "Команда ИИ"], perms.files_view && ["files", "Документы"], own && ["people", "Участники", members.length]].filter(Boolean);
   if (TABS.length && !TABS.some((t) => t[0] === tab)) tab = TABS[0][0];
   const st = p.kind === "client" ? stageOf(p) : null;
   const stageCtl = !st ? "" : own && S.implStages.length > 1 ? `<select class="ob-stage" data-stage style="--sc:${esc(st.color)}" aria-label="Этап">${S.implStages.map((s) => `<option value="${s.id}"${s.id === st.id ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select>` : `<span class="ob-pill" style="--sc:${esc(st.color)}">${esc(st.name)}</span>`;
   const datesInner = () => (!p.start_date && !p.end_date ? `<span class="muted">не заданы</span>` : `${p.start_date ? d(p.start_date) : "…"} — ${p.end_date ? d(p.end_date) : "…"} ${leftHtml(p)}`);
   const statusCtl = own ? `<select class="ob-st ob-stsel st-${stOf(p)}" data-status aria-label="Статус">${STATUS.map(([k, l]) => `<option value="${k}"${k === stOf(p) ? " selected" : ""}>${l}</option>`).join("")}</select>` : statusPill(p);
-  main.innerHTML = `<div class="ob-head">
+  main.innerHTML = `<div class="ob-head${tab === "chat" ? " ob-chat-head" : ""}">
       <a href="#/${K.path}" class="small ob-back">← ${K.title}</a>
       <div class="ob-hrow"><h1 class="ob-h1">${esc(p.name)}</h1>${statusCtl}<span class="grow"></span>${avaRow(members, 4)}${own ? `<button class="btn sm" data-edit data-pt="1">Изменить</button>` : ""}</div>
       <div class="ob-meta">
@@ -511,6 +512,7 @@ export async function objectPage(main, kind, id, tab) {
   if (!TABS.length) { box.innerHTML = `<div class="note">Вам пока не открыт ни один раздел этого объекта. Если нужен доступ — напишите Левону.</div>`; return; }
   const onRead = () => { const em = $('[data-tn="chat"]', main); if (em) em.remove(); unreadChanged(); };
   if (tab === "overview") return overview(box, p, perms, members, re, loadMeet, meetWhen, onRead);
+  if (tab === "ai" && own) return aiPanel(box, p);
   if (tab === "files") return documents(box, p, perms);
   if (tab === "gpr") return gprTab(box, p, contract, perms, members, { re, schedule, dates: () => { const el = $("[data-dates]", main); if (el) el.innerHTML = datesInner(); } });
   if (tab === "tasks") {
