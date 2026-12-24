@@ -1,7 +1,7 @@
 // Одна задача и общий статус. assignee остаётся для старых задач и шаблонов.
-import { S, personName } from "./db.js?v=38";
-import { $, $$, esc, modal, toast } from "./ui.js?v=38";
-import { avaDot } from "./people.js?v=38";
+import { S, personName } from "./db.js?v=39";
+import { $, $$, esc, modal, toast } from "./ui.js?v=39";
+import { avaDot } from "./people.js?v=39";
 
 export function taskIds(t) {
   return [...new Set([t.assignee, ...(t.assignees || [])].filter(Boolean))];

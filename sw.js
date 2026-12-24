@@ -1,10 +1,11 @@
 // Tropos: файлы программы хранятся на устройстве — повторное открытие мгновенное.
 // Файлы с ?v=N неизменны — берём из памяти; страницу и прочее — из сети, при отсутствии сети — из памяти.
-const CACHE = "tropos-v38";
+const CACHE = "tropos-v39";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {
   const r = e.request, u = new URL(r.url);
+  if (u.pathname.endsWith("/agent.html") || u.searchParams.has("authorization_id")) return;
   if (r.method !== "GET") return;
   if (u.hostname.endsWith("supabase.co")) return; // данные — всегда свежие
   const fixed = /[?&]v=\d+/.test(u.search) || /cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|fonts\.(googleapis|gstatic)\.com/.test(u.hostname) || /\/(icons|fonts|js\/vendor)\//.test(u.pathname);

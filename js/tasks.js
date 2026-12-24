@@ -1,20 +1,20 @@
-import { taskIds, assignment, matchesPeople, teamIcons, eligible, chooseTeam, teamInput } from "./assignees.js?v=38";
+import { taskIds, assignment, matchesPeople, teamIcons, eligible, chooseTeam, teamInput } from "./assignees.js?v=39";
 // Задачник: одна доска из 5 столбцов — «Срочно Важно», «Срочно Неважно», «Важно Несрочно», «Неважно Несрочно», «Выполнено» (за 14 дней).
 // Кнопка «Фильтр»: ответственные, период сроков, «Сегодня», «Просрочено», объект; «Запомнить» — у каждого своё (profiles.prefs).
 // Рядом — «Все / Внедрение / Проекты». Та же доска — внутри объекта (вкладка «Задачи»).
 // v26: в общем задачнике переключатель «Матрица / Календарь» (запоминается на устройстве, адрес #/tasks/cal); в календаре (workcal.js)
 // фильтр только «Ответственные» — тот же, что в матрице.
 // Плитки перетаскиваются мышью и пальцем (долгое нажатие). Что можно — решает база (task_can), экран лишь прячет кнопки.
-import { sb, S, check, shortRead } from "./db.js?v=38";
-import { esc, d, $, $$, toast, modal, field, formData, msel, zk, confirmBox } from "./ui.js?v=38";
-import { today, iso, addDays } from "./calendar.js?v=38";
-import { isOwnerP, can } from "./access.js?v=38";
-import { delRec } from "./del.js?v=38";
-import { ava, personOf, firstName } from "./people.js?v=38";
-import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=38";
-import { putFile, openFile, kb } from "./files.js?v=38";
-import { dnd, justDragged } from "./drag.js?v=38";
-import { calView, calReset, calHome } from "./workcal.js?v=38";
+import { sb, S, check, shortRead } from "./db.js?v=39";
+import { esc, d, $, $$, toast, modal, field, formData, msel, zk, confirmBox } from "./ui.js?v=39";
+import { today, iso, addDays } from "./calendar.js?v=39";
+import { isOwnerP, can } from "./access.js?v=39";
+import { delRec } from "./del.js?v=39";
+import { ava, personOf, firstName } from "./people.js?v=39";
+import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=39";
+import { putFile, openFile, kb } from "./files.js?v=39";
+import { dnd, justDragged } from "./drag.js?v=39";
+import { calView, calReset, calHome } from "./workcal.js?v=39";
 
 export const COLS = [
   ["q1", "Срочно Важно", { urgent: true, important: true }],

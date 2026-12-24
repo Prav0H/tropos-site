@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src https://evmqihsukrbasnoyaduv.supabase.co; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Подключение помощника · Tropos</title>
+<link rel="stylesheet" href="css/agent.css?v=39">
+</head>
+<body>
+<main>
+  <header><span>◢</span> TROPOS</header>
+  <h1>Подключение помощника</h1>
+  <p id="state" aria-live="polite">Проверяем запрос…</p>
+  <form hidden id="login" autocomplete="off">
+    <label>Кого подключаем
+      <select id="agent"><option value="gpt">GPT · ChatGPT</option><option value="claude">Claude</option></select>
+    </label>
+    <label>Пароль помощника<input id="secret" type="password" autocomplete="off" required></label>
+    <p class="small">Пароль хранится на рабочем компьютере. Личный код Tropos сюда вводить не нужно.</p>
+    <button type="submit">Проверить подключение</button>
+  </form>
+  <section hidden id="decision">
+    <p id="target"></p>
+    <p>Помощник получит права владельца на все проекты, задачи, чаты и финансы. Он сможет менять доступы и удалять данные. Разрешайте только подключение, которое запустили сами.</p>
+    <button id="yes">Разрешить подключение</button>
+    <button id="no" class="secondary">Отказать</button>
+  </section>
+  <a href="./">Открыть Tropos</a>
+</main>
+<script src="js/vendor/supabase-2.45.4.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
+<script type="module" src="js/agent.js?v=39"></script>
+</body></html>

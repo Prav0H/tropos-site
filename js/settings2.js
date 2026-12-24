@@ -3,15 +3,15 @@
 // номеров вручную нет. Задачи ставятся по шагам: первый — сразу, следующий ставит сама база, когда выполнены все задачи
 // текущего шага — из программы или из бота (sql/20_v23.sql: apply_task_template, task_runs, триггер tasks_run_advance).
 // Срок задачи = день постановки + её рабочие дни. Ответственный по умолчанию — владелец.
-import { sb, S, check, loadRefs } from "./db.js?v=38";
-import { esc, $, $$, toast, modal, confirmBox, field, busy, plural } from "./ui.js?v=38";
-import { isOwnerP } from "./access.js?v=38";
-import { resetObjMeta } from "./objlib.js?v=38";
-import { dnd } from "./drag.js?v=38";
+import { sb, S, check, loadRefs } from "./db.js?v=39";
+import { esc, $, $$, toast, modal, confirmBox, field, busy, plural } from "./ui.js?v=39";
+import { isOwnerP } from "./access.js?v=39";
+import { resetObjMeta } from "./objlib.js?v=39";
+import { dnd } from "./drag.js?v=39";
 
 const nid = (p = "t") => p + Math.random().toString(36).slice(2, 9);
 const activePeople = () => S.people.filter((x) => x.active !== false).sort((a, b) => a.name.localeCompare(b.name, "ru"));
-const ownerPerson = () => (S.profiles.find((x) => x.role === "owner" && x.person_id) || {}).person_id || null;
+const ownerPerson = () => (S.profiles.filter((x) => x.role === "owner" && x.person_id).sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)))[0] || {}).person_id || null;
 const personOk = (id) => !!id && S.people.some((x) => x.id === id && x.active !== false);
 const stepsOf = (t) => (t && Array.isArray(t.steps) ? t.steps : []);
 const count = (t) => stepsOf(t).reduce((a, s) => a + (s.tasks || []).length, 0);
