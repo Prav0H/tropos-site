@@ -13,8 +13,8 @@
 // за полосой при перетаскивании; «Этапы» — работы видны, но без сроков; строки двигаются за ⠿ (мышь, палец, ↑ ↓, меню).
 // v29: шаг правки — как у шкалы: в «Днях» полоса двигается и тянется по дню, в «Неделях» — на целые недели;
 // новая работа в «Неделях» — неделя (5 раб. дней), запас шкалы справа — не меньше трёх недель.
-import { esc, rub, d, toast, confirmBox, zk } from "./ui.js?v=40";
-import { today, nextWorkday, isWorkday, parse, addDays } from "./calendar.js?v=40";
+import { esc, rub, d, toast, confirmBox, zk } from "./ui.js?v=41";
+import { today, nextWorkday, isWorkday, parse, addDays } from "./calendar.js?v=41";
 
 const nid = () => "r" + Math.random().toString(36).slice(2, 9);
 const REL0 = () => ({ type: "after", days: 0, day: 1, dep: null });

@@ -88,3 +88,33 @@ main:has(.ob-chat-head){padding-block:12px max(8px,env(safe-area-inset-bottom))}
  .ai-note>header,.ai-box>header{flex-wrap:wrap;gap:5px}
  .ai-team h2{font-size:18px}
 }
+
+/* Статус отправки и проверки не занимает место после ответа. */
+.ch-team[hidden]{display:none}
+.ch-team{display:flex;align-items:center;flex:none;gap:9px;padding:7px 15px;color:var(--gold-2);background:linear-gradient(90deg,#292317,#1a1918 72%);border-top:1px solid #413827;font-size:12.5px;line-height:1.4;text-decoration:none}
+.ch-team:hover span{text-decoration:underline}
+.ch-team i,.ch-team.working i::before,.ch-team.working i::after{display:block;height:5px;width:5px;border-radius:50%;background:var(--gold-2);flex:none}
+.ch-team.working i{position:relative;margin:0 8px}
+.ch-team.working i::before,.ch-team.working i::after{content:"";position:absolute;top:0;left:-8px}
+.ch-team.working i::after{left:8px}
+@media(prefers-reduced-motion:no-preference){
+ .ch-team.working i{animation:team-beat 1.25s infinite ease-in-out .18s}
+ .ch-team.working i::before,.ch-team.working i::after{animation:team-wave 1.25s infinite ease-in-out}
+ .ch-team.working i::after{animation-delay:.36s}
+}
+@keyframes team-beat{0%,60%,100%{background:#ae9759}30%{background:#ffdf8f}}
+@keyframes team-wave{0%,60%,100%{transform:translateY(1px);opacity:.45}30%{transform:translateY(-2px);opacity:1}}
+.ai-bind{margin-left:12px}
+.ai-binding{display:grid;gap:13px;line-height:1.5}
+.ai-binding p{margin:0}
+.ai-binding textarea{min-height:168px;line-height:1.45;resize:vertical}
+.ai-binding [data-copy-msg]{font-size:13px;color:var(--gold-2)}
+.ai-binding label{display:grid;gap:5px}
+.ai-memhead small{white-space:nowrap}
+@media(max-width:820px){
+ .ai-strip{display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .ai-strip .ai-mark,.ai-strip .ai-master b{display:none}
+ .ai-strip .ai-bind{grid-row:2;grid-column:1/-1;margin:0;justify-self:start}
+ .ai-strip .ai-master{grid-row:1;grid-column:2}
+ .ch-team{padding:6px 12px;font-size:12px}
+}

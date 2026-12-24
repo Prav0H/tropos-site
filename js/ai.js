@@ -1,11 +1,11 @@
-import { sb, check, personName } from "./db.js?v=40";
-import { $, $$, esc, toast, modal, confirmBox, onLeave } from "./ui.js?v=40";
+import { sb, check, personName } from "./db.js?v=41";
+import { $, $$, esc, toast, modal, confirmBox, onLeave } from "./ui.js?v=41";
 
 const names={gpt:"GPT",claude:"Claude"};
 const states={queued:"В очереди",running:"В работе",hold:"Нужно решение",failed:"Нужна проверка",done:"Готово",skipped:"Остановлено"};
 const kinds={vector:"Вектор",decision:"Решение",fact:"Факт",result:"Результат"};
 const fields=[
- ["reply","Отвечать в чате","Достаточно сообщения Левона без упоминаний."],
+ ["reply","Отвечать в чате","Только Левону, если сообщение начинается с «ГПТ,» или «Клод,»."],
  ["accept","Принимать задачи","Начинать работу по новым назначениям."],
  ["create_tasks","Создавать задачи","Передавать поручения из чата в задачник."],
  ["review","Проверять друг друга","Второй помощник проверит ответ до отправки."],
@@ -38,6 +38,34 @@ export async function aiPanel(box,p){
    await get(sb.from("ai_settings").upsert({project_id:id,...cfg,...patch},{onConflict:"project_id"}));
    await load();draw();toast("Настройки сохранены");
   }catch(e){toast(e.message||"Не удалось сохранить",true);draw()}finally{working=false}
+ };
+ const setupChat=()=> {
+   const instruction=app=>[
+     'Этот чат ведём только по проекту «'+p.name+'» в Tropos (ID '+p.id+').',
+     'Пользуйся подключением '+app+'. Перед вопросами о проекте и его задачах сам проверяй актуальные данные, решения и память этого проекта.',
+     'Если я прямо прошу поставить задачу, зафиксировать вектор или решение, запиши это в тот же проект один раз и подтверди результат после проверки.',
+     'Не публикуй обсуждение или личные сведения. В чат проекта отправляй только краткий итог. Если подключение недоступно или проект не совпадает, остановись и сообщи мне.',
+     'Сейчас только прочитай проект и назови его и последний вектор. Ничего не записывай.'
+   ].join(" ");
+   modal({
+    title:"Связать личный чат с проектом",
+    body:`<div class="ai-binding">
+     <p>Открой отдельный чат для «${esc(p.name)}». Выбери подключение один раз и отправь в этот чат текст ниже.</p>
+     <label>Где будешь работать<select data-app><option value="Tropos Cloud">ChatGPT · Tropos Cloud</option><option value="Tropos claude">Claude · Tropos claude</option></select></label>
+     <textarea readonly data-binding aria-label="Инструкция для личного чата"></textarea>
+     <p class="small muted">Дальше возвращайся в этот же разговор. Чтобы сохранить правило для новых разговоров, добавь его в инструкции отдельного проекта в ChatGPT или Claude. Сервис может попросить выбрать подключение или подтвердить запись.</p>
+     <div role="status" data-copy-msg></div></div>`,
+    footer:'<button class="btn" data-close>Закрыть</button><button class="btn primary" data-copy>Скопировать инструкцию</button>',
+    onMount(el){
+      const field=$("[data-binding]",el),app=$("[data-app]",el),msg=$("[data-copy-msg]",el);
+      app.onchange=()=>{ field.value=instruction(app.value);msg.textContent="" };
+      app.onchange();
+      $("[data-copy]",el).onclick=async()=>{
+        try{await navigator.clipboard.writeText(field.value);msg.textContent="Скопировано. Вставь текст в отдельный чат."}
+        catch{field.focus();field.select();msg.textContent="Текст выделен. Выбери «Копировать»."}
+      };
+    }
+   });
  };
  const addMemory=()=>modal({
    title:"Добавить в память проекта",
@@ -78,16 +106,17 @@ export async function aiPanel(box,p){
   box.innerHTML=`<section class="ai-team">
     <div class="ai-strip"><div class="ai-mark" aria-hidden="true"><i>G</i><i>C</i></div><div class="ai-title"><h2>GPT и Claude</h2>
       <span class="ai-health ${on&&(live||busy)?"here":""}">${paused?"Проект на паузе или закрыт":!on?"Команда выключена":busy?"Идёт работа":live?"На связи · компьютер Левона":"Ожидаем компьютер Левона"}</span></div>
+      ${primary?'<button class="btn sm ai-bind" data-bind>Чат на телефоне</button>':""}
       <div class="ai-master"><b>${cfg.enabled?"Автоматически":"Включить"}</b>${toggle("enabled",cfg.enabled,"Автоматическая работа")}</div></div>
     <div class="ai-columns">
       <section class="ai-box"><header><h3>Правила работы</h3></header>
-       <div class="ai-lead"><span>Кто отвечает первым</span><div>${Object.entries(names).map(([k,n])=>`<button data-lead="${k}" aria-pressed="${cfg.lead===k}">${n}</button>`).join("")}</div></div>
+       <div class="ai-lead"><span>Кто принимает поручения без имени из личных чатов</span><div>${Object.entries(names).map(([k,n])=>`<button data-lead="${k}" aria-pressed="${cfg.lead===k}">${n}</button>`).join("")}</div></div>
        ${fields.map(([k,t,d])=>`<div class="ai-rule"><div><b>${t}</b><small>${d}</small></div>${toggle(k,cfg[k],t)}</div>`).join("")}
-       <p class="ai-explain">Команда реагирует на поручения Левона и его подключённые чаты. Финансовые операции, удаление и изменение доступов автоматически не выполняются.</p>
+       <p class="ai-explain">Для совместной работы начни с «ГПТ и Клод, …». Сообщения без обращения и переписка коллег служат контекстом. Финансовые операции, удаление и изменение доступов автоматически не выполняются.</p>
       </section>
       <section class="ai-box"><header><h3>Память проекта</h3>${primary?'<button class="btn primary sm" data-add-note>+ Запись</button>':""}</header>
        <div class="ai-memhead"><select data-ai-filter aria-label="Фильтр памяти"><option value="">Все записи</option>${Object.entries(kinds).map(([k,n])=>`<option value="${k}" ${k===filter?"selected":""}>${n}</option>`).join("")}</select><small>Записей · ${filtered.length}</small></div>
-       <div class="ai-notes">${filtered.map(card).join("")||'<div class="ai-none">Здесь появятся цели, решения и результаты. Напишите в чат, что важно запомнить.</div>'}</div>
+       <div class="ai-notes">${filtered.map(card).join("")||'<div class="ai-none">Здесь появятся цели, решения и результаты. Напиши в чат «ГПТ, запомни…».</div>'}</div>
       </section>
     </div>
     <section class="ai-box ai-log"><header><h3>История работы</h3><small>${pending.length?"Требуют внимания или в работе · "+pending.length:"Последние поручения"}</small></header>
@@ -99,6 +128,7 @@ export async function aiPanel(box,p){
   box.onclick=async e=>{
    const b=e.target.closest("button");if(!b||working)return;
    const {enable,lead,more,forget,command}=b.dataset;
+   if(b.hasAttribute("data-bind"))return setupChat();
    if(enable){
     if(enable==="enabled"&&cfg.enabled&&pending.length&&!await confirmBox("Остановить команду и отменить ожидающие поручения этого проекта?","Остановить"))return;
     await save({[enable]:!cfg[enable]});return;

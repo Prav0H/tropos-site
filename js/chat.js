@@ -2,10 +2,10 @@
 // Новые сообщения приходят сразу (Supabase Realtime — доступ проверяют те же правила базы, что и для чтения).
 // Безопасность: текст всегда экранируется; кликабельны только ссылки http(s), они открываются в новой вкладке без доступа к программе;
 // файлы лежат в закрытом хранилище (chat/<объект>/…), ссылки на них временные; HTML и прочее открывается только скачиванием.
-import { sb, S } from "./db.js?v=40";
-import { esc, $, $$, toast, confirmBox, onLeave, zk } from "./ui.js?v=40";
-import { ava, personOf, firstName } from "./people.js?v=40";
-import { putFile, openFile, thumbUrls, isImage, kb } from "./files.js?v=40";
+import { sb, S } from "./db.js?v=41";
+import { esc, $, $$, toast, confirmBox, onLeave, zk } from "./ui.js?v=41";
+import { ava, personOf, firstName } from "./people.js?v=41";
+import { putFile, openFile, thumbUrls, isImage, kb } from "./files.js?v=41";
 
 const URL_RE = /\bhttps?:\/\/[^\s<>"'`]+/gi;
 /** Текст сообщения → безопасный HTML: всё экранировано, ссылки http(s) — кликабельные. */
@@ -34,7 +34,8 @@ export async function chatView(root, p, perms, onRead, compact = false) {
   const owner = S.profile && S.profile.role === "owner";
   let msgs = [], thumbs = {}, alive = true, sending = false;
   root.innerHTML = `<div class="ch" data-ch><div class="ch-feed" data-feed role="log" aria-live="polite" aria-label="Сообщения"><div class="boot">Загрузка…</div></div>
-    ${perms.chat_write ? `<div class="ch-comp"><button type="button" class="ch-clip" data-clip data-pt="1" title="Прикрепить файл" aria-label="Прикрепить файл">📎</button><textarea data-text rows="1" maxlength="8000" placeholder="Сообщение" aria-label="Сообщение"></textarea><button type="button" class="ch-send" data-send data-pt="1" title="Отправить" aria-label="Отправить">➤</button></div>` : `<div class="ch-ro small muted">Вы можете только читать этот чат</div>`}</div>`;
+    ${owner ? `<a hidden class="ch-team" data-team-status role="status" aria-live="polite" href="#/${p.kind === "client" ? "impl" : "projects"}/${p.id}/ai" title="Открыть историю работы команды"><i aria-hidden="true"></i><span></span></a>` : ""}
+    ${perms.chat_write ? `<div class="ch-comp"><button type="button" class="ch-clip" data-clip data-pt="1" title="Прикрепить файл" aria-label="Прикрепить файл">📎</button><textarea data-text rows="1" maxlength="8000" placeholder="${owner ? 'Сообщение или «ГПТ, …» / «Клод, …»' : 'Сообщение'}" aria-label="Сообщение"></textarea><button type="button" class="ch-send" data-send data-pt="1" title="Отправить" aria-label="Отправить">➤</button></div>` : `<div class="ch-ro small muted">Вы можете только читать этот чат</div>`}</div>`;
   const box = $("[data-ch]", root), feed = $("[data-feed]", root), ta = $("[data-text]", root);
   const fit = () => {
     if (compact || !box.isConnected) return;
@@ -75,6 +76,69 @@ export async function chatView(root, p, perms, onRead, compact = false) {
   };
   const nearBottom = () => feed.scrollHeight - feed.scrollTop - feed.clientHeight < 140;
 
+  // Временная строка владельца. Не добавляет сообщений, не меняет счётчик непрочитанных.
+  const indicator = $("[data-team-status]", root);
+  let timer, checking = false, again = false, watched = false;
+  const display = (text, busy = false) => {
+    if (!indicator || !alive) return;
+    const stick = nearBottom();
+    const info = $("span", indicator);
+    if (info.textContent !== text) info.textContent = text;
+    indicator.classList.toggle("working", busy);
+    indicator.hidden = !text;
+    if (stick) feed.scrollTop = feed.scrollHeight;
+  };
+  const schedule = (ms = 0) => {
+    clearTimeout(timer);
+    if (alive && indicator && !document.hidden && visible) timer = setTimeout(checkTeam, ms);
+  };
+  async function checkTeam() {
+    if (!alive || document.hidden || !visible) return;
+    if (checking) { again = true; return; }
+    checking = true;
+    let next = 0;
+    try {
+      const { data: jobs, error } = await sb.from("ai_jobs")
+        .select("state,lead,checking,reviewed_by,attempts,response_id,updated_at,created_at,message_id,task_id")
+        .eq("project_id", p.id).order("created_at", { ascending: false }).limit(12);
+      if (!alive) return;
+      if (error) throw error;
+      const active = jobs.find(j => j.state === "running") || jobs.find(j => j.state === "queued");
+      const latest = jobs[0];
+      const label = active?.lead === "claude" ? "Claude" : "GPT";
+      // При обрыве мгновенной доставки подхватить готовый ответ из чата.
+      const missing = jobs.filter(j => j.response_id && !msgs.some(m => m.id === j.response_id)
+        && Date.parse(j.updated_at) > Date.now() - 3600000 && Date.parse(j.updated_at) >= (Date.parse(msgs[0]?.created_at) || 0))
+        .map(j => j.response_id);
+      if (missing.length) {
+        const res = await sb.from("obj_messages").select("*").eq("project_id", p.id).in("id", missing);
+        if (res.error) throw res.error;
+        if (!alive) return;
+        for (const row of res.data) await add(row);
+        markRead();
+      }
+      watched = !!active;
+      if (active) {
+        next = 3500;
+        const partner = active.lead === "claude" ? "GPT" : "Claude";
+        if (active.state === "queued") display(active.attempts ? "Команда повторит попытку" : "Запрос в очереди · ждём компьютер");
+        else if (active.reviewed_by) display(label + " отправляет результат", true);
+        else if (active.checking) display(partner + " проверяет ответ " + label, true);
+        else display(label + (active.task_id ? " работает над задачей" : " готовит ответ"), true);
+      } else if (latest?.state === "failed") display("Не удалось ответить · открыть и повторить ›");
+      else if (latest?.state === "hold") display("Команда ждёт твоего решения ›");
+      else if (latest?.state === "done" && !latest.response_id && latest.message_id && msgs.at(-1)?.id === latest.message_id)
+        display("Команда прочитала сообщение · при необходимости уточни поручение");
+      else display("");
+    } catch {
+      if (watched) { display("Проверяем связь с командой…"); next = 12000; }
+    } finally {
+      checking = false;
+      if (again || next) schedule(again ? 200 : next);
+      again = false;
+    }
+  }
+
   const msgHtml = (m, prev) => {
     const mine = !!me && m.person_id === me;
     const grouped = prev && prev.person_id === m.person_id && dayKey(prev.created_at) === dayKey(m.created_at) && new Date(m.created_at) - new Date(prev.created_at) < 5 * 60000;
@@ -105,7 +169,7 @@ export async function chatView(root, p, perms, onRead, compact = false) {
       msgs = msgs.filter((x) => x.id !== m.id); draw();
     }));
   };
-  const add = async (row) => { if (!row || msgs.some((m) => m.id === row.id)) return; msgs.push(row); msgs.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))); if (compact && msgs.length > 25) msgs = msgs.slice(-25); await loadThumbs(); draw(row.person_id === me); };
+  const add = async (row) => { if (!row || msgs.some((m) => m.id === row.id)) return; msgs.push(row); msgs.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))); if (compact && msgs.length > 25) msgs = msgs.slice(-25); await loadThumbs(); draw(row.person_id === me); if (row.person_id === me || watched) schedule(150); };
 
   const send = async () => {
     if (sending || !ta) return;
@@ -148,19 +212,19 @@ export async function chatView(root, p, perms, onRead, compact = false) {
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "obj_messages", filter: `project_id=eq.${p.id}` }, async (ev) => { if (!alive) return; await add(ev.new); markRead(); })
     .on("postgres_changes", { event: "DELETE", schema: "public", table: "obj_messages" }, (ev) => { const id = ev.old && ev.old.id; if (alive && id && msgs.some((m) => m.id === id)) { msgs = msgs.filter((m) => m.id !== id); draw(); } })
     .subscribe();
-  const vis = async () => { if (document.hidden || !alive) return; if (await load()) { draw(); markRead(); } };
+  const vis = async () => { if (document.hidden || !alive) return; if (await load()) { draw(); markRead(); schedule(); } };
   const visibility = compact ? new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting && entry.intersectionRatio >= .5;
-    if (visible) markRead();
+    if (visible) { markRead(); if (loaded) schedule(); }
   }, { threshold: [0, .5] }) : null;
   visibility?.observe(feed);
   feed.addEventListener("scroll", markRead, {passive:true});
   document.addEventListener("visibilitychange", vis);
   window.addEventListener("resize", fit);
   if (!compact) window.visualViewport?.addEventListener("resize", fit);
-  onLeave(() => { alive = false; observer?.disconnect(); window.visualViewport?.removeEventListener("resize", fit); visibility?.disconnect(); clearTimeout(readT); sb.removeChannel(chan); document.removeEventListener("visibilitychange", vis); window.removeEventListener("resize", fit); });
+  onLeave(() => { alive = false; clearTimeout(timer); observer?.disconnect(); window.visualViewport?.removeEventListener("resize", fit); visibility?.disconnect(); clearTimeout(readT); sb.removeChannel(chan); document.removeEventListener("visibilitychange", vis); window.removeEventListener("resize", fit); });
 
   fit();
-  if (await load() && alive) { loaded = true; draw(true); markRead(); }
+  if (await load() && alive) { loaded = true; draw(true); markRead(); schedule(); }
   if (ta && alive && !compact && !coarse()) ta.focus();
 }
