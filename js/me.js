@@ -1,11 +1,11 @@
 // Вход только по коду (без выбора имени) и по личной ссылке; «Профиль» — код, Telegram, уведомления, ссылки для входа. Доступен всем.
-import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=35";
-import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=35";
-import { iso } from "./calendar.js?v=35";
-import { telegramDialog } from "./cal.js?v=35";
-import { navSee, navOrdered } from "./access.js?v=35";
-import { dnd } from "./drag.js?v=35";
-import { avaRaw, pickAvatar, saveCard } from "./people.js?v=35";
+import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=36";
+import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=36";
+import { iso } from "./calendar.js?v=36";
+import { telegramDialog } from "./cal.js?v=36";
+import { navSee, navOrdered } from "./access.js?v=36";
+import { dnd } from "./drag.js?v=36";
+import { avaRaw, pickAvatar, saveCard } from "./people.js?v=36";
 
 const FN = SB_URL + "/functions/v1/tg";
 const BASE = location.origin + location.pathname;
@@ -24,7 +24,27 @@ async function call(body) {
 }
 async function enter(token_hash) {
   const { error } = await sb.auth.verifyOtp({ token_hash, type: "magiclink" });
-  if (error) throw new Error(error.message);
+  if (error) throw error;
+}
+
+// Новый одноразовый ключ запрашиваем только если код уже принят,
+// а ответ на обмен ключа потерялся. Отказ или неверный код не повторяем.
+async function enterByCode(code, screen) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const j = await call({login:"code", code});
+    if (!screen.isConnected) return false;
+    if (!j.token_hash) throw new Error("Служба входа не подтвердила код.");
+    try {
+      await enter(j.token_hash);
+      return true;
+    } catch (e) {
+      const offline = e.name === "Связь" || (e.name === "AuthRetryableFetchError" && !e.status);
+      if (!offline) throw e;
+      if (attempt || !screen.isConnected) throw new Error("Связь прервалась при входе. Проверьте интернет и повторите попытку.");
+      await new Promise(resolve => setTimeout(resolve, 450));
+      if (!screen.isConnected) return false;
+    }
+  }
 }
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem("tr_" + k); localStorage.setItem("tr_" + k, v); } catch (e) { return null; } };
 
@@ -48,14 +68,14 @@ export async function pinLogin(app, onDone, fallback, msg = "") {
   const dots = () => $$(".pin-dots i", pb).forEach((x, i) => x.classList.toggle("on", i < code.length));
   const draw = (err = "") => {
     code = "";
-    pb.innerHTML = `<h2>Введите код</h2>
+    pb.innerHTML = `<h2>Введите код</h2><div class="small muted">Вход сохранится на этом устройстве</div>
       <div class="pin-dots" aria-hidden="true">${"<i></i>".repeat(len)}</div><div class="pin-err" role="alert">${esc(err)}</div>
       <div class="pin-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "⌫"].map((k) => k === "" ? "<span></span>" : `<button data-k="${k}" aria-label="${k === "⌫" ? "Стереть" : k}">${k}</button>`).join("")}</div>`;
     $$("[data-k]", pb).forEach((b) => (b.onclick = () => press(b.dataset.k)));
   };
   const go = async () => {
     pb.classList.add("busy");
-    try { const j = await call({ login: "code", code }); await enter(j.token_hash); document.onkeydown = null; onDone(); }
+    try { if (await enterByCode(code, pb)) { document.onkeydown = null; onDone(); } }
     catch (e) { pb.classList.remove("busy"); draw(e.message); $(".pin-dots", pb).classList.add("shake"); }
   };
   const press = (k) => { if (pb.classList.contains("busy")) return; if (k === "⌫") code = code.slice(0, -1); else if (code.length < len) code += k; dots(); if (code.length === len) go(); };
@@ -139,11 +159,11 @@ export function bindMenu(main) {
 export async function profilePage(main, o = {}) {
   await loadRefs();
   const me = S.people.find((p) => p.id === S.profile.person_id);
-  if (!me) { main.innerHTML = `<div class="page-head"><h1>Профиль</h1></div><div class="cols"><div class="stack"><div class="note">Ваш вход не связан с человеком в «Настройки → Люди». Напишите владельцу.</div></div></div>`; return; }
+  if (!me) { main.innerHTML = `<div class="page-head"><h1>Профиль</h1><button class="btn sm" data-device-exit>Выйти на этом устройстве</button></div><div class="cols"><div class="stack"><div class="note">Ваш вход не связан с человеком в «Настройки → Люди». Напишите владельцу.</div></div></div>`; return; }
   const [pin, links, tg] = await Promise.all([sb.from("pins").select("pin").eq("person_id", me.id).maybeSingle(), sb.from("login_links").select("*").eq("person_id", me.id).order("created_at"), sb.from("tg_links").select("*").eq("person_id", me.id).maybeSingle()]);
   const N = { task: true, done: true, lead: true, meeting: true, remind: true, digest: true, ...(me.notify || {}) };
   const re = () => profilePage(main);
-  main.innerHTML = `<div class="page-head"><h1>Профиль</h1></div>
+  main.innerHTML = `<div class="page-head"><h1>Профиль</h1><button class="btn sm" data-device-exit>Выйти на этом устройстве</button></div>
     <div class="cols"><div class="stack">
       ${nameCard(me)}
       <div class="card"><div class="sec-t">Уведомления в Telegram</div>

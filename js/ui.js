@@ -1,6 +1,6 @@
 // Мелкие помощники интерфейса.
-import { fmtMoney } from "./words.js?v=35";
-import { dmy } from "./calendar.js?v=35";
+import { fmtMoney } from "./words.js?v=36";
+import { dmy } from "./calendar.js?v=36";
 
 export const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const rub = (n) => fmtMoney(n).replace(/,00$/, "") + " ₽";
@@ -23,7 +23,7 @@ export function toast(text, err = false) {
 }
 
 /** Модальное окно. Возвращает элемент окна и функцию закрытия. */
-export function modal({ title, body, footer = "", wide = false, onMount }) {
+export function modal({ title, body, footer = "", wide = false, onMount, onClose }) {
   const root = document.getElementById("modalRoot");
   const wrap = document.createElement("div");
   wrap.className = "scrim";
@@ -31,13 +31,18 @@ export function modal({ title, body, footer = "", wide = false, onMount }) {
     <div class="mh"><h2>${esc(title)}</h2><button class="btn ghost" data-close aria-label="Закрыть">✕</button></div>
     <div class="mb">${body}</div>${footer ? `<div class="mf">${footer}</div>` : ""}</div>`;
   root.appendChild(wrap);
-  const close = () => wrap.remove();
+  const close = () => {
+    if (!wrap.isConnected || wrap.hasAttribute("aria-busy")) return;
+    document.removeEventListener("keydown", onKey);
+    wrap.remove();
+    onClose?.();
+  };
   wrap.addEventListener("click", (e) => { if (e.target === wrap || e.target.closest("[data-close]")) close(); });
-  const onKey = (e) => { if (e.key === "Escape") { close(); document.removeEventListener("keydown", onKey); } };
+  const onKey = (e) => { if (e.key === "Escape" && root.lastElementChild === wrap) close(); };
   document.addEventListener("keydown", onKey);
   const el = wrap.querySelector(".modal");
   if (onMount) onMount(el, close);
-  const first = el.querySelector("input,select,textarea");
+  const first = el.querySelector("[autofocus]") || el.querySelector("input:not([type=hidden]):enabled,select:enabled,textarea:enabled");
   if (first) setTimeout(() => first.focus(), 30);
   return { el, close };
 }

@@ -1,19 +1,20 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=35";
-import { esc, toast, runLeave } from "./ui.js?v=35";
-import * as V from "./views.js?v=35";
-import * as CRM from "./crm.js?v=35";
-import { tasksPage } from "./tasks.js?v=35";
-import { objectsPage, objectPage } from "./objects.js?v=35";
-import { settings } from "./settings.js?v=35";
-import { unreadMap, loadObjMeta } from "./objlib.js?v=35";
-import { ava } from "./people.js?v=35";
-import { offerNew } from "./offers.js?v=35";
-import { financePage } from "./finance.js?v=35";
-import { telegramDialog } from "./cal.js?v=35";
-import { dashboard } from "./dash.js?v=35";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=35";
-import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=35";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=36";
+import { esc, toast, runLeave } from "./ui.js?v=36";
+import * as V from "./views.js?v=36";
+import * as CRM from "./crm.js?v=36";
+import { tasksPage } from "./tasks.js?v=36";
+import { objectsPage, objectPage } from "./objects.js?v=36";
+import { settings } from "./settings.js?v=36";
+import { unreadMap, loadObjMeta } from "./objlib.js?v=36";
+import { avaDot } from "./people.js?v=36";
+import { offerNew } from "./offers.js?v=36";
+import { financePage } from "./finance.js?v=36";
+import { telegramDialog } from "./cal.js?v=36";
+import { dashboard } from "./dash.js?v=36";
+import { observeSession, leaveDevice, loadScope } from "./session.js?v=36";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=36";
+import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=36";
 
 export const APP_VERSION = "1.0.0";
 // v27: номер версии — из адреса этого файла (main.js?v=N); на сервере версия записана в sw.js («tropos-vN»)
@@ -28,9 +29,9 @@ const ICONS = {
   deals: '<path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/>',
   clients: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
   contracts: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
-  impl: '<rect x="3" y="4" width="10" height="4" rx="1.5"/><rect x="8" y="10" width="13" height="4" rx="1.5"/><rect x="5" y="16" width="9" height="4" rx="1.5"/>',
-  projects: '<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
-  finance: '<path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z"/><circle cx="16.5" cy="14.5" r=".8"/>',
+  impl: '<path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/>',
+  projects: '<path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm0 2h18"/>',
+  finance: '<ellipse cx="14" cy="5.5" rx="7" ry="3"/><path d="M7 5.5v5M21 5.5v9c0 1.6-2.6 3-6 3M21 10c0 1.7-3 3-7 3"/><ellipse cx="8" cy="14" rx="6" ry="3"/><path d="M2 14v4c0 4 12 4 12 0v-4"/>',
   analytics: '<path d="M5 20V10M11 20V4M17 20v-7M2 20h20"/>',
   requests: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h3v3H8z"/>',
@@ -79,7 +80,7 @@ function shell() {
       <a class="logo" href="#/" aria-label="Tropos — рабочий стол"><span class="lg-t" aria-hidden="true">T</span><span class="lg-w">tropos</span></a>
       ${nav.map(([k, l, h]) => (k === "sep" ? `<div class="nav-sep"></div>` : `<a class="nav" data-k="${k}" href="${h}"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ""}</svg>${l}${k === "impl" || k === "projects" ? `<em class="nav-n" data-nn="${k}" hidden></em>` : ""}</a>`)).join("")}
       <div class="sp"></div>
-      <div class="me">${S.profile.person_id ? `<a href="#/me" class="me-ava" data-mebtn aria-haspopup="true" aria-expanded="false" title="${esc(S.profile.name)}">${ava(S.profile.person_id, "m")}</a>` : ""}<div class="me-txt"><a href="#/me" class="me-link"><b>${esc(S.profile.name)}</b> · ${isOwner() ? "владелец" : "сотрудник"}</a><br><a href="#/me" class="me-sm">Профиль</a> · <button id="tgcon">Telegram</button> · <button id="logout">Выйти</button></div></div>
+      <div class="me">${S.profile.person_id ? `<a href="#/me" class="me-ava" aria-label="Профиль" data-mebtn aria-haspopup="true" aria-expanded="false" title="${esc(S.profile.name)}">${avaDot(S.profile.person_id)}</a>` : ""}<span class="ver">v${VER}</span><div class="me-txt"><a href="#/me" class="me-link"><b>${esc(S.profile.name)}</b> · ${isOwner() ? "владелец" : "сотрудник"}</a><br><a href="#/me" class="me-sm">Профиль</a> · <button id="tgcon">Telegram</button> · <button id="logout">Выйти на этом устройстве</button></div></div>
     </aside>
     <main id="main"></main>
   </div>`;
@@ -91,7 +92,7 @@ function shell() {
     document.addEventListener("click", (e) => { if (me.classList.contains("open") && !me.contains(e.target)) { me.classList.remove("open"); mb.setAttribute("aria-expanded", "false"); } });
     me.querySelectorAll(".me-txt a, .me-txt button").forEach((x) => x.addEventListener("click", () => me.classList.remove("open")));
   }
-  document.getElementById("logout").onclick = async () => { await sb.auth.signOut(); location.hash = "#/"; loginView(); };
+  document.getElementById("logout").onclick = leaveDevice;
 }
 
 let routeN = 0;
@@ -115,6 +116,10 @@ async function route() {
   const my = ++routeN; // если пока грузится раздел, человек ушёл в другой — старый не рисуем поверх
   const box = document.createElement("div"); box.innerHTML = `<div class="boot boot-late">Загрузка…</div>`; // надпись — только если раздел грузится дольше 0,3 с
   main.replaceChildren(box);
+  if (key === "dashboard" && !can("dashboard","see")) {
+    const first = app.querySelector(".side a.nav");
+    return location.replace(first?.getAttribute("href") || "#/me");
+  }
   if (res && !can(res, "see")) { box.innerHTML = `<div class="empty">Нет доступа к разделу. Доступ выдаёт владелец в «Настройки → Люди».</div>`; return; }
   applyUi(res);
   try {
@@ -173,12 +178,19 @@ async function start() {
   window.__booted = true; clearTimeout(window.__bootTimer);
   try {
     if (location.hash.startsWith("#/k/")) await limit(linkLogin(), 20000);
-    const { data } = await limit(sb.auth.getSession(), 15000);
+    const { data, error } = await limit(sb.auth.getSession(), 15000);
+    if (error) return bootStuck();
     if (!data.session) return loginView();
     S.user = data.session.user;
   } catch (e) { return bootStuck(); }
-  try { await limit(loadRefs(), 20000); } catch (e) { return e.message === "timeout" ? bootStuck() : loginView("Ошибка загрузки: " + e.message); }
-  if (!S.profile) { await sb.auth.signOut(); return loginView("У этой учётной записи нет доступа. Обратитесь к владельцу."); }
+  try {
+    await limit(loadRefs(), 20000);
+    if (!await limit(loadScope(), 16000)) {
+      S.user = S.profile = null;
+      await sb.auth.signOut({scope:"local"});
+      return loginView("Доступ к программе закрыт. Обратитесь к владельцу.");
+    }
+  } catch { return bootStuck(); }
   shell();
   watchUi();
   route();
@@ -187,6 +199,7 @@ async function start() {
 // профиль: скрыли или вернули раздел — перерисовать меню
 window.addEventListener("tropos:menu", () => { shell(); route(); });
 window.addEventListener("hashchange", route);
+document.addEventListener("click", e => { if (e.target.closest?.("[data-device-exit]")) leaveDevice(); });
 // ссылки-кнопки href="javascript:void 0": переход по ним запрещён правилом безопасности страницы — гасим его, обработчик кнопки срабатывает как обычно
 document.addEventListener("click", (e) => { const a = e.target.closest && e.target.closest('a[href^="javascript:"]'); if (a) e.preventDefault(); }, true);
 // двойной щелчок по кнопке «создать / сохранить» не должен делать запись дважды (две встречи, две сделки): второй щелчок двойного нажатия гасим.
@@ -198,6 +211,7 @@ document.addEventListener("click", (e) => {
   if (b && (b.matches(".primary, .grad, [data-ok]") || ONCE_TXT.test(b.textContent))) { e.stopPropagation(); e.preventDefault(); }
 }, true);
 window.addEventListener("unhandledrejection", (e) => toast((e.reason && e.reason.message) || "Ошибка", true));
+observeSession();
 start();
 
 /* ---------- v27: «Вышла новая версия — Обновить» ----------

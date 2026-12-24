@@ -5,14 +5,14 @@
 // «Проекты» (только проекты с задачами на сегодня, под проектом — задачи). «Настроить стол»: перетащить плитку,
 // размер — за правый нижний угол (или стрелками), скрыть, «Добавить». Стол у каждого свой и хранится в базе
 // (profiles.prefs.dash) — одинаковый на телефоне и компьютере; новому сотруднику — «Задачи», «Внедрение», «Проекты».
-import { withProjectExtras, sb, S, autoAcceptActs, shortRead } from "./db.js?v=35";
-import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=35";
-import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=35";
-import { can, onlyOwn } from "./access.js?v=35";
-import { taskCanvas, taskForm } from "./tasks.js?v=35";
-import { planDates, leaves } from "./gpr.js?v=35";
-import { avaDot } from "./people.js?v=35";
-import { dnd } from "./drag.js?v=35";
+import { withProjectExtras, sb, S, autoAcceptActs, shortRead } from "./db.js?v=36";
+import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=36";
+import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=36";
+import { can, onlyOwn } from "./access.js?v=36";
+import { taskCanvas, taskForm } from "./tasks.js?v=36";
+import { planDates, leaves } from "./gpr.js?v=36";
+import { avaDot } from "./people.js?v=36";
+import { dnd } from "./drag.js?v=36";
 
 const W = {
   today: { title: "Задачи", href: "#/tasks", w: 8, h: 6, see: () => can("tasks", "see") },
@@ -138,13 +138,15 @@ export async function dashboard(main, D0) {
   /* ---------- задачи ---------- */
   const lateT = (t) => t.status !== "done" && !!dueD(t) && dueD(t) < t0;
   const byDue = (a, b) => String(a.due_at || "9999").localeCompare(String(b.due_at || "9999")) || QO[quad(a)] - QO[quad(b)];
-  const scopeT = (t) => !onlyOwn("tasks") || t.assignee === me; // для плиток объектов: все задачи, если их можно видеть
+  // В проекте база уже отобрала задачи по правам участника.
+  const scopeT = (t) => !!t.project_id || !onlyOwn("tasks") || t.assignee === me;
+  const mineOnly = onlyOwn("tasks") && !S.memberships.some(m => m.perms?.tasks_all);
   const SRCN = { deal: "Продажи", client: "Внедрение", dev: "Проекты" };
   const srcOf = (t) => (t.deal_id ? "deal" : t.project_id ? ((P[t.project_id] || {}).kind === "dev" ? "dev" : "client") : "none");
   const subOf = (t) => { const s = srcOf(t); if (s === "none") return "Без привязки"; const n = s === "deal" ? (DL[t.deal_id] || {}).title : (P[t.project_id] || {}).name; return (n ? n + " · " : "") + SRCN[s]; };
   const when = (t) => { const x = dueD(t); if (!x) return "без срока"; if (x < t0) return `просрочено ${daysBetween(x, t0)} дн.`; if (x === t0) return hhmm(t.due_at) || "сегодня"; if (x === t1) return "завтра"; return dd5(x); };
   const wTasks = () => {
-    const tw = onlyOwn("tasks") ? "mine" : ST.tw;
+    const tw = mineOnly ? "mine" : ST.tw;
     const base = tasks.filter((t) => (tw === "all" || t.assignee === me) && (!ST.imp.length || ST.imp.includes(quad(t))));
     const open = base.filter((t) => t.status !== "done" && (ST.tf === "all" || (ST.tf === "late" ? lateT(t) : dueD(t) === t0))).sort(byDue);
     // выполненные сегодня остаются в списке зачёркнутыми
@@ -157,7 +159,7 @@ export async function dashboard(main, D0) {
     return { n: open.length,
       tools: can("tasks", "create") ? `<button class="dw-ic" data-tadd aria-label="Новая задача" title="Новая задача">${IC.plus}</button>` : "",
       body: `<div class="dt-f">${seg("tf", ST.tf, [["all", "Все сроки"], ["late", "Просроченные"], ["today", "Сегодня"]], "Срок")}
-        ${onlyOwn("tasks") ? "" : seg("tw", tw, [["mine", "Мои"], ["all", "Все"]], "Ответственный")}
+        ${mineOnly ? "" : seg("tw", tw, [["mine", "Мои"], ["all", "Все"]], "Ответственный")}
         <div class="dt-imp" role="group" aria-label="Важность">${QK.map((k) => `<button class="dt-chip" data-imp="${k}" aria-pressed="${ST.imp.includes(k)}"><i style="background:${QC[k]}"></i>${QN[k]}</button>`).join("")}${ST.imp.length ? `<button class="dt-reset" data-impreset>Сбросить</button>` : ""}</div></div>
         ${open.length + done.length ? open.map(row).join("") + done.map(row).join("") : `<div class="dw-empty">${ST.tf === "late" ? "Просроченных задач нет" : ST.tf === "today" ? "На сегодня задач нет" : "Задач нет"}</div>`}` };
   };

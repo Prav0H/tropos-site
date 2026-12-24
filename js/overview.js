@@ -1,12 +1,12 @@
-import { sb, check } from "./db.js?v=35";
-import { esc, d, $, $$, toast } from "./ui.js?v=35";
-import { today, nextWorkday, addDays, iso, parse } from "./calendar.js?v=35";
-import { planDates, gprSummary } from "./gpr.js?v=35";
-import { objUrl } from "./objlib.js?v=35";
-import { ava, shortName } from "./people.js?v=35";
-import { taskForm } from "./tasks.js?v=35";
-import { meetForm } from "./cal.js?v=35";
-import { fileCards } from "./documents.js?v=35";
+import { sb, check } from "./db.js?v=36";
+import { esc, d, $, $$, toast } from "./ui.js?v=36";
+import { today, nextWorkday, addDays, iso, parse } from "./calendar.js?v=36";
+import { planDates, gprSummary } from "./gpr.js?v=36";
+import { objUrl } from "./objlib.js?v=36";
+import { ava, shortName } from "./people.js?v=36";
+import { taskForm } from "./tasks.js?v=36";
+import { meetForm } from "./cal.js?v=36";
+import { fileCards } from "./documents.js?v=36";
 
 const day = (s) => parse(s).toLocaleDateString("ru", {day:"numeric", month:"short"}).replace(".","");
 const delta = (a,b) => Math.round((parse(b)-parse(a))/86400000);

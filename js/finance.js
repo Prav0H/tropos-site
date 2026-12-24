@@ -1,11 +1,13 @@
 // Финансы компании — по образцу раздела «Финансы» во «Включи систему»:
 // Деньги (счета и операции), Календарь (платёжный, с остатком на начало дня), Бюджет (план/факт по статьям),
 // Движение средств (по месяцам), Зарплата (начисления и выплаты). Счета и статьи — в «Настройках».
-import { sb, check, personName, accruals, shortRead } from "./db.js?v=35";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, spick } from "./ui.js?v=35";
-import { today, iso, parse, addDays } from "./calendar.js?v=35";
-import { can } from "./access.js?v=35";
-import { payouts } from "./views.js?v=35";
+import { sb, check, personName, accruals, shortRead } from "./db.js?v=36";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData } from "./ui.js?v=36";
+import { today, iso, parse, addDays } from "./calendar.js?v=36";
+import { operation as opForm, readOperations } from "./operation.js?v=36";
+import { objUrl, myPerms, loadObjMeta } from "./objlib.js?v=36";
+import { can, navSee } from "./access.js?v=36";
+import { payouts } from "./views.js?v=36";
 
 const TYPE = { in: "Доход", out: "Расход", transfer: "Перевод" };
 const KIND = { bank: "Банк", cash: "Наличные", card: "Карта" };
@@ -29,21 +31,28 @@ export async function loadFinRefs() {
 }
 async function load() {
   const [refs, ops, inv, cl, pays, outs] = await Promise.all([loadFinRefs(),
-    sb.from("fin_ops").select("*").order("date", { ascending: false }).order("created_at", { ascending: false }).limit(5000),
+    readOperations(),
     sb.from("invoices").select("id,number,amount,due_date,status,contract_id").in("status", ["issued", "overdue"]),
     sb.from("clients").select("id,kind,name"), sb.from("payments").select("*"), sb.from("payouts").select("person_id,amount")]);
-  return { ...refs, ops: check(ops), inv: check(inv), cl: check(cl), pays: check(pays), outs: check(outs) };
+  return { ...refs, ops, inv: check(inv), cl: check(cl), pays: check(pays), outs: check(outs) };
 }
 
 /* ====================== страница ====================== */
 export async function financePage(main, tab) {
   const all = can("finance", "watchAll");
-  const TABS = all ? [["money", "Деньги"], ["calendar", "Календарь"], ["budget", "Бюджет"], ["dds", "Движение средств"], ["salary", "Зарплата"]] : [["salary", "Моя зарплата"]];
+  const assigned = !all && navSee("finance") && await hasObjectMoney();
+  const TABS = all ? [["money", "Деньги"], ["calendar", "Календарь"], ["budget", "Бюджет"], ["dds", "Движение средств"], ["salary", "Зарплата"]] : [
+    ...(assigned ? [["objects","Мои объекты"]] : []),
+    ...(can("finance","watchOwn") ? [["salary","Моя зарплата"]] : [])
+  ];
+  if (!TABS.length) { main.innerHTML='<div class="empty">Нет доступных финансовых операций</div>'; return; }
+  main.classList.add("finance-page");
   if (tab === "setup") return location.replace("#/settings/finance"); // счета и статьи переехали в настройки
   if (!TABS.some((t) => t[0] === tab)) tab = TABS[0][0];
   main.innerHTML = `<div class="page-head"><h1>Финансы</h1></div><div class="set-tabs">${TABS.map(([k, l]) => `<a href="#/finance/${k}" class="${tab === k ? "on" : ""}">${l}</a>`).join("")}</div><div class="hub-sub" id="fs"><div class="boot">Загрузка…</div></div>`;
   const sub = $("#fs", main);
   if (tab === "salary") return payouts(sub);
+  if (tab === "objects") return objectMoney(sub,()=>financePage(main,tab));
   const D = await shortRead("finance", load, 5000);
   const re = () => financePage(main, tab);
   ({ money: moneyTab, calendar: calendarTab, budget: budgetTab, dds: ddsTab })[tab](sub, D, re);
@@ -54,7 +63,7 @@ export async function finSetup(root) { root.innerHTML = `<div class="boot">За�
 const helpers = (D) => ({
   accName: (id) => (D.acc.find((a) => a.id === id) || {}).name || "—",
   catName: (id) => (D.cat.find((c) => c.id === id) || {}).name || "Без статьи",
-  link: (o) => { const c = D.cs.find((x) => x.id === o.contract_id), p = D.prj.find((x) => x.id === o.project_id); return [c ? `<a href="#/contracts/${c.id}">дог. № ${esc(c.number)}</a>` : "", p ? `<a href="#/${p.kind === "dev" ? "dev" : "projects"}/${p.id}/money">${esc(p.name)}</a>` : "", o.person_id ? esc(personName(o.person_id)) : ""].filter(Boolean).join(" · "); },
+  link: (o) => { const c = D.cs.find((x) => x.id === o.contract_id), p = D.prj.find((x) => x.id === o.project_id); return [c ? `<a href="#/contracts/${c.id}">дог. № ${esc(c.number)}</a>` : "", p ? `<a href="${objUrl(p)}/fin">${esc(p.name)}</a>` : "", o.person_id ? esc(personName(o.person_id)) : ""].filter(Boolean).join(" · "); },
 });
 /** Остаток счёта по проведённым операциям. */
 function accBalance(D, a) {
@@ -65,29 +74,34 @@ const flow = (o) => (o.type === "in" ? n(o.amount) : o.type === "out" ? -n(o.amo
 /* ====================== деньги ====================== */
 function moneyTab(root, D, re) {
   const edit = can("finance", "edit"), H = helpers(D), t = today(), m = mKey(t);
+  const header = $(".page-head",root.parentElement);
+  if(header&&edit) header.insertAdjacentHTML("beforeend", `<div class="row"><button class="btn primary" data-new="out">+ Расход</button><button class="btn" data-new="in">+ Доход</button><button class="btn" data-new="transfer">⇄ Перевод</button></div>`);
   const PRESETS = { month: ["Этот месяц", mStart(m), mEnd(m)], prev: ["Прошлый месяц", mStart(mShift(m, -1)), mEnd(mShift(m, -1))], q: ["3 месяца", mStart(mShift(m, -2)), mEnd(m)], year: ["Этот год", t.slice(0, 4) + "-01-01", t.slice(0, 4) + "-12-31"], all: ["Всё время", "2000-01-01", "2100-01-01"] };
   const owed = D.cs.flatMap((c) => accruals(c, D.pays)).filter((a) => a.person_id).reduce((s, a) => s + a.amount, 0) - D.outs.reduce((s, o) => s + n(o.amount), 0);
   const wait = D.inv.reduce((s, i) => s + n(i.amount), 0);
   const total = D.acc.filter((a) => a.active).reduce((s, a) => s + accBalance(D, a), 0);
+  if (ST.acc && !D.acc.some(a => a.id === ST.acc && a.active)) ST.acc = "";
   const draw = () => {
     const list = D.ops.filter((o) => o.date >= ST.from && o.date <= ST.to && (!ST.type || o.type === ST.type) && (!ST.acc || o.account_id === ST.acc || o.to_account_id === ST.acc) && (!ST.cat || o.category_id === ST.cat) && (!ST.plan || (ST.plan === "plan") === o.planned));
     const fact = list.filter((o) => !o.planned), inc = fact.filter((o) => o.type === "in").reduce((s, o) => s + n(o.amount), 0), out = fact.filter((o) => o.type === "out").reduce((s, o) => s + n(o.amount), 0);
     root.innerHTML = `<div class="fin-accs">${D.acc.filter((a) => a.active).map((a) => { const b = accBalance(D, a); return `<button class="fin-acc${ST.acc === a.id ? " on" : ""}" data-acc="${a.id}"><span>${esc(a.name)} · ${KIND[a.kind]}</span><b class="${b < 0 ? "neg" : ""}">${sgn(b)}</b></button>`; }).join("")}
-        <div class="fin-acc tot"><span>Всего денег</span><b class="${total < 0 ? "neg" : ""}">${sgn(total)}</b></div></div>
-      <div class="grid4" style="margin:14px 0">
+        <button class="fin-acc tot${!ST.acc?" on":""}" data-acc=""><span>Все счета</span><b class="${total < 0 ? "neg" : ""}">${sgn(total)}</b></button></div>
+      ${balanceChart(D,ST.acc,t)}
+      <div class="grid4 op-summary" style="margin:14px 0">
         <div class="card kpi"><div class="small muted">Доходы за период</div><div class="v pos">${rub(inc)}</div></div>
         <div class="card kpi"><div class="small muted">Расходы за период</div><div class="v neg">${rub(out)}</div></div>
         <div class="card kpi"><div class="small muted">Результат за период</div><div class="v ${cls(inc - out)}">${inc - out > 0 ? "+" : ""}${sgn(inc - out)}</div></div>
         <div class="card kpi"><div class="small muted">Ждём от клиентов / должны команде</div><div class="v" style="font-size:18px">${rub(wait)} / ${rub(Math.max(0, owed))}</div><div class="s">счета к оплате и начисленная, но не выплаченная зарплата</div></div></div>
+      <div class="row between op-heading"><h2>Операции</h2></div>
       <div class="row between" style="margin-bottom:10px"><div class="filters" style="margin:0">
           <select id="fp">${Object.entries(PRESETS).map(([k, [l]]) => `<option value="${k}"${ST.preset === k ? " selected" : ""}>${l}</option>`).join("")}<option value="custom"${ST.preset === "custom" ? " selected" : ""}>Свои даты</option></select>
           ${ST.preset === "custom" ? `<input type="date" id="ff" value="${ST.from}"><input type="date" id="ft" value="${ST.to}">` : ""}
           <select id="fty"><option value="">Все операции</option>${Object.entries(TYPE).map(([k, l]) => `<option value="${k}"${ST.type === k ? " selected" : ""}>${l}ы</option>`).join("")}</select>
           <select id="fc"><option value="">Все статьи</option>${D.cat.map((c) => `<option value="${c.id}"${ST.cat === c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
           <select id="fpl"><option value="">Факт и план</option><option value="fact"${ST.plan === "fact" ? " selected" : ""}>Проведённые</option><option value="plan"${ST.plan === "plan" ? " selected" : ""}>Плановые</option></select></div>
-        ${edit ? `<div class="row"><button class="btn primary" data-new="in">+ Доход</button><button class="btn" data-new="out">+ Расход</button><button class="btn" data-new="transfer">⇄ Перевод</button></div>` : ""}</div>
+      </div>
       <div class="card flush">${list.length ? `<div class="tw"><table class="t"><tr><th>Дата</th><th>Операция</th><th>Статья</th><th>Счёт</th><th>Комментарий</th><th class="n">Сумма</th></tr>
-        ${list.map((o) => `<tr class="click" data-op="${o.id}"><td class="nowrap">${d(o.date)}</td><td>${TYPE[o.type]}${o.planned ? ` <span class="st warn">план</span>` : ""}</td><td>${o.type === "transfer" ? "—" : esc(H.catName(o.category_id))}</td><td>${esc(H.accName(o.account_id))}${o.type === "transfer" ? " → " + esc(H.accName(o.to_account_id)) : ""}</td><td class="small">${esc(o.comment)}${o.comment && H.link(o) ? " · " : ""}${H.link(o)}</td><td class="n nowrap ${o.type === "in" ? "pos" : o.type === "out" ? "neg" : ""}">${o.type === "in" ? "+" : o.type === "out" ? "−" : ""}${rub(o.amount)}</td></tr>`).join("")}
+        ${list.map((o) => `<tr class="click" data-op="${o.id}"><td class="nowrap">${d(o.date)}</td><td><span class="op-sign ${o.type}">${o.type==="out"?"↗":o.type==="in"?"↙":"⇄"}</span>${TYPE[o.type]}${o.receipt_path?` <span class="receipt-tag">Чек</span>`:""}${o.planned ? ` <span class="st warn">план</span>` : ""}</td><td>${o.type === "transfer" ? "—" : esc(H.catName(o.category_id))}</td><td>${esc(H.accName(o.account_id))}${o.type === "transfer" ? " → " + esc(H.accName(o.to_account_id)) : ""}</td><td class="small">${esc(o.comment)}${o.comment && H.link(o) ? " · " : ""}${H.link(o)}</td><td class="n nowrap ${o.type === "in" ? "pos" : o.type === "out" ? "neg" : ""}">${o.type === "in" ? "+" : o.type === "out" ? "−" : ""}${rub(o.amount)}</td></tr>`).join("")}
         <tr class="fin-foot"><td colspan="5">Проведено за период: доходы ${rub(inc)}, расходы ${rub(out)}</td><td class="n nowrap ${cls(inc - out)}">${sgn(inc - out)}</td></tr></table></div>` : `<div class="empty" style="border:0">Операций за период нет.${edit ? " Нажмите «+ Доход» или «+ Расход»." : ""}</div>`}</div>`;
     $("#fp", root).onchange = (e) => { ST.preset = e.target.value; if (PRESETS[ST.preset]) [, ST.from, ST.to] = PRESETS[ST.preset]; draw(); };
     const ff = $("#ff", root); if (ff) { ff.onchange = (e) => { ST.from = e.target.value || ST.from; draw(); }; $("#ft", root).onchange = (e) => { ST.to = e.target.value || ST.to; draw(); }; }
@@ -95,52 +109,10 @@ function moneyTab(root, D, re) {
     $("#fc", root).onchange = (e) => { ST.cat = e.target.value; draw(); };
     $("#fpl", root).onchange = (e) => { ST.plan = e.target.value; draw(); };
     $$("[data-acc]", root).forEach((b) => (b.onclick = () => { ST.acc = ST.acc === b.dataset.acc ? "" : b.dataset.acc; draw(); }));
-    $$("[data-new]", root).forEach((b) => (b.onclick = () => opForm({ type: b.dataset.new, date: today(), account_id: ST.acc || undefined }, D, re)));
+    $$("[data-new]", header||root).forEach((b) => (b.onclick = () => opForm({ type: b.dataset.new, date: today(), account_id: ST.acc || undefined }, D, re)));
     $$("[data-op]", root).forEach((tr) => (tr.onclick = (e) => { if (e.target.closest("a")) return; opForm(D.ops.find((o) => o.id === tr.dataset.op), D, re); }));
   };
   draw();
-}
-
-/* ====================== операция ====================== */
-export function opForm(o, R, done) {
-  const edit = can("finance", "edit"), synced = !!(o.payment_id || o.payout_id), lock = synced ? "disabled" : "";
-  const acc = R.acc.filter((a) => a.active || a.id === o.account_id || a.id === o.to_account_id);
-  const accOpts = [["", "—"], ...acc.map((a) => [a.id, a.name])];
-  const catOpts = (type) => [["", "Без статьи"], ...R.cat.filter((c) => c.type === type && (c.active || c.id === o.category_id)).map((c) => [c.id, c.name])];
-  modal({
-    title: o.id ? `${TYPE[o.type]}${o.planned ? " (плановый)" : ""}` : `Новая операция`,
-    body: `${synced ? `<div class="note info">Операция создана автоматически из ${o.payment_id ? "оплаты клиента по договору" : "выплаты сотруднику"}. Дата и сумма меняются там же, здесь — счёт, статья и комментарий.</div>` : ""}
-      <div class="grid3">${field("Операция", "type", o.type || "out", { options: Object.entries(TYPE), attrs: lock })}<div data-cat>${field("Статья", "category_id", o.category_id || "", { options: catOpts(o.type === "in" ? "in" : "out") })}</div>${field("Счёт", "account_id", o.account_id || (acc[0] && acc[0].id) || "", { options: accOpts })}<div data-to>${field("На счёт", "to_account_id", o.to_account_id || "", { options: accOpts })}</div></div>
-      <div class="grid3">${field("Сумма, ₽", "amount", o.amount, { type: "number", attrs: `min="0" step="0.01" ${lock}` })}<label class="f">Проект или внедрение<div data-prj></div></label>${field("Дата", "date", o.date || today(), { type: "date", attrs: lock })}</div>
-      ${field("Комментарий", "comment", o.comment)}
-      ${synced ? "" : `<label class="chk"><input type="checkbox" name="planned"${o.planned ? " checked" : ""}> Плановая</label>`}`,
-    footer: edit ? `${o.id && !synced && can("finance", "delete") ? `<button class="btn danger" data-del>Удалить</button>` : ""}${o.id && o.planned ? `<button class="btn" data-run>Провести сегодня</button>` : ""}<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok>Сохранить</button>` : `<button class="btn" data-close>Закрыть</button>`,
-    onMount: (el, close) => {
-      const ty = el.querySelector("[name=type]"), catBox = el.querySelector("[data-cat]"), toBox = el.querySelector("[data-to]");
-      // проект или внедрение — поиском по названию (v31)
-      spick(el.querySelector("[data-prj]"), { name: "project_id", value: o.project_id || "", ph: "Начните вводить название",
-        opts: R.prj.map((p) => [p.id, (p.kind === "dev" ? "Проект: " : "Внедрение: ") + p.name]).sort((a, b) => a[1].localeCompare(b[1], "ru")) });
-      // у перевода вместо статьи — «На счёт» (после «Счёт»)
-      const sync = (keep) => {
-        const tr = ty.value === "transfer"; toBox.hidden = !tr; catBox.hidden = tr;
-        if (!keep) catBox.innerHTML = field("Статья", "category_id", "", { options: catOpts(ty.value === "in" ? "in" : "out") });
-      };
-      ty.onchange = () => sync(false); sync(true);
-      if (!edit) return;
-      const collect = () => {
-        const v = formData(el);
-        if (synced) return { account_id: v.account_id || null, category_id: v.category_id || null, project_id: v.project_id || null, comment: v.comment };
-        if (!(v.amount > 0)) { toast("Укажите сумму", true); return null; }
-        if (!v.account_id) { toast("Выберите счёт", true); return null; }
-        if (v.type === "transfer" && (!v.to_account_id || v.to_account_id === v.account_id)) { toast("Выберите другой счёт, на который переводите", true); return null; }
-        return { type: v.type, date: v.date || today(), amount: v.amount, account_id: v.account_id, to_account_id: v.type === "transfer" ? v.to_account_id : null, category_id: v.type === "transfer" ? null : v.category_id || null, contract_id: o.contract_id || null, project_id: v.project_id || null, person_id: o.person_id || null, comment: v.comment, planned: !!v.planned };
-      };
-      const write = async (row) => { const r = o.id ? await sb.from("fin_ops").update(row).eq("id", o.id) : await sb.from("fin_ops").insert(row); if (r.error) return toast(r.error.message, true); close(); done && done(); };
-      el.querySelector("[data-ok]").onclick = () => { const row = collect(); if (row) write(row); };
-      const run = el.querySelector("[data-run]"); if (run) run.onclick = () => { const row = collect(); if (row) write({ ...row, planned: false, date: today() }); };
-      const del = el.querySelector("[data-del]"); if (del) del.onclick = async () => { if (!(await confirmBox("Удалить операцию?", "Удалить"))) return; const r = await sb.from("fin_ops").delete().eq("id", o.id); if (r.error) return toast(r.error.message, true); close(); done && done(); };
-    },
-  });
 }
 
 /* ====================== платёжный календарь ====================== */
@@ -268,4 +240,96 @@ function setupTab(root, D, re) {
   $("#na", root).onclick = () => accForm({}); $("#nc", root).onclick = () => catForm({});
   $$("[data-a]", root).forEach((tr) => (tr.onclick = () => accForm(D.acc.find((a) => a.id === tr.dataset.a))));
   $$("[data-c]", root).forEach((tr) => (tr.onclick = () => catForm(D.cat.find((c) => c.id === tr.dataset.c))));
+}
+
+
+// Суммы компании, остатки и список счетов здесь не запрашиваем.
+async function hasObjectMoney() {
+  const {objects,members}=await loadObjMeta(true);
+  return objects.some(p=>myPerms(p.id,members).fin_view);
+}
+
+async function objectMoney(root,re) {
+  const {objects,members}=await loadObjMeta();
+  const projects=objects.filter(p=>myPerms(p.id,members).fin_view);
+  if(!projects.length) {root.innerHTML='<div class="empty">Нет доступных объектов</div>';return;}
+  const fields="id,date,type,amount,category_id,comment,project_id,planned,payment_id,payout_id,person_id,receipt_name,receipt_path";
+  const [rows,cat]=await Promise.all([
+    readOperations(projects.map(p=>p.id),fields),
+    sb.from("fin_categories").select("id,name,type,active").order("sort").then(check)
+  ]);
+  let id="";
+  const draw=()=>{
+    const available=projects.filter(p=>!id||id===p.id);
+    const scoped=available.filter(p=>myPerms(p.id,members).fin_add);
+    const byId=new Map(available.map(p=>[p.id,p]));
+    const list=rows.filter(o=>byId.has(o.project_id));
+    const actual=list.filter(o=>!o.planned);
+    const sum=k=>actual.filter(o=>o.type===k).reduce((s,o)=>s+n(o.amount),0);
+    const inc=sum("in"),out=sum("out");
+    root.innerHTML=`<div class="row between op-heading">
+      <select aria-label="Объект" data-object><option value="">Все мои объекты</option>
+      ${projects.map(p=>`<option value="${p.id}" ${id===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select>
+      ${scoped.length?'<button class="btn primary" data-new="out" data-pt="1">+ Операция</button>':""}</div>
+      <div class="grid3 op-summary">${[["Приход",inc],["Расход",out],["Итог",inc-out]].map(([label,v])=>
+        `<div class="card kpi"><span class="muted">${label}</span><div class="v">${sgn(v)}</div></div>`).join("")}</div>
+      <div class="card flush">${list.length?`<div class="tw"><table class="t"><tr><th>Дата</th><th>Объект</th><th>Назначение</th><th>Статус</th><th class="n">Сумма</th></tr>
+      ${list.map(o=>{const p=byId.get(o.project_id);return `<tr class="click" data-op="${o.id}"><td class="nowrap">${d(o.date)}</td>
+        <td><a href="${objUrl(p)}/fin">${esc(p.name)}</a></td><td>${esc(o.comment||cat.find(c=>c.id===o.category_id)?.name||TYPE[o.type])} ${o.receipt_path?'<span class="receipt-tag">Чек</span>':""}</td>
+        <td>${o.planned?"План":"Оплачено"}</td><td class="n nowrap ${cls(flow(o))}">${o.type==="out"?"−":o.type==="in"?"+":""}${rub(o.amount)}</td></tr>`;}).join("")}
+      </table></div>`:'<div class="empty">Операций пока нет</div>'}</div>`;
+    $("[data-object]",root).onchange=e=>{id=e.target.value;draw();};
+    const add=$("[data-new]",root);
+    if(add)add.onclick=()=>opForm({type:"out",date:today(),project_id:id||scoped[0].id},{cat,scoped},re);
+    $$("[data-op]",root).forEach(tr=>tr.onclick=e=>{
+      if(e.target.closest("a"))return;
+      const o=list.find(r=>r.id===tr.dataset.op);
+      opForm(o,{project:byId.get(o.project_id),cat,permissions:myPerms(o.project_id,members)},re);
+    });
+  };
+  draw();
+}
+
+// Обратный расчёт по проведённым суммам. Перевод между выбранными счетами не меняет общий остаток.
+function balanceChart(D,account,end) {
+  const selected=D.acc.filter(a=>a.active&&(!account||a.id===account));
+  if(!selected.length)return "";
+  const ids=new Set(selected.map(a=>a.id));
+  const start=addDays(end,-29);
+  let opening=selected.reduce((sum,a)=>sum+n(a.opening),0);
+  const changes=new Map();
+  for(const o of D.ops) {
+    if(o.planned||o.date>end)continue;
+    const value=(ids.has(o.account_id)?(o.type==="in"?1:-1)*n(o.amount):0)
+      +(o.type==="transfer"&&ids.has(o.to_account_id)?n(o.amount):0);
+    if(o.date<start) opening+=value;
+    else changes.set(o.date,(changes.get(o.date)||0)+value);
+  }
+  let balance=opening;
+  const points=Array.from({length:30},(_,i)=>{
+    const date=addDays(start,i);
+    balance+=changes.get(date)||0;
+    return {date,value:balance};
+  });
+  const min=Math.min(...points.map(p=>p.value)),max=Math.max(...points.map(p=>p.value));
+  const pad=Math.max(1,(max-min)*.16),lo=min-pad,hi=max+pad;
+  const x=i=>i*1000/29,y=v=>144-(v-lo)*144/(hi-lo);
+  const path=points.map((p,i)=>(i?"L":"M")+x(i).toFixed(2)+" "+y(p.value).toFixed(2)).join(" ");
+  const label=p=>d(p.date)+" · "+sgn(p.value);
+  const first=points[0],last=points.at(-1),delta=last.value-opening;
+  return `<section class="balance-card" aria-label="Динамика остатка за 30 дней">
+    <header><h2>Динамика остатка</h2><span class="muted">30 дней</span><strong class="${cls(delta)}">${delta>0?"+":""}${sgn(delta)}</strong></header>
+    <div class="balance-plot">
+      <div class="balance-axis">${[hi,(hi+lo)/2,lo].map(v=>`<span>${sgn(Math.round(v))}</span>`).join("")}</div>
+      <div class="balance-line">
+        <svg viewBox="0 0 1000 144" preserveAspectRatio="none" role="img" aria-label="${label(first)}, ${label(last)}">
+          <defs><linearGradient id="gold-fill" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#faca43" stop-opacity=".26"/><stop offset="1" stop-color="#faca43" stop-opacity="0"/></linearGradient></defs>
+          <path d="${path} L1000 144 L0 144Z" fill="url(#gold-fill)"/>
+          <path d="${path}" fill="none" stroke="#eec456" stroke-linejoin="round" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+        </svg>
+        ${points.map((p,i)=>`<span class="balance-point" style="left:${x(i)/10}%;--y:${y(p.value)/1.44}%" title="${label(p)}"><i></i><b>${label(p)}</b></span>`).join("")}
+        <footer>${[0,6,12,17,23,29].map(i=>`<span>${parse(points[i].date).toLocaleDateString("ru",{day:"numeric",month:"short"})}</span>`).join("")}</footer>
+      </div>
+    </div>
+  </section>`;
 }

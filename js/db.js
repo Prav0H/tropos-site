@@ -1,6 +1,6 @@
 // Подключение к базе и общая бизнес-логика.
-import { today, nextWorkday, addWorkdays, addMonths, dmyShort } from "./calendar.js?v=35";
-import { computeTranches, computeStages } from "./docs.js?v=35";
+import { today, nextWorkday, addWorkdays, addMonths, dmyShort } from "./calendar.js?v=36";
+import { computeTranches, computeStages } from "./docs.js?v=36";
 
 export const SB_URL = "https://evmqihsukrbasnoyaduv.supabase.co";
 export const SB_KEY = "sb_publishable_m0mzaiDkpVLo2rBEeKZhIQ_wDY0FM9W";
@@ -35,11 +35,27 @@ async function request(input, init, read) {
     } finally { clearTimeout(t); if (outer) outer.removeEventListener("abort", onAbort); }
   }
 }
-// lock: без межвкладочной блокировки браузера — на телефоне она иногда «залипает», и вход ждёт вечно
-export const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, storageKey: "tropos_auth", lock: (name, wait, fn) => fn() }, global: { fetch: netFetch } });
+// Разные вкладки не должны одновременно обновлять один сеанс.
+// Ограничиваем ожидание, чтобы подвисшая вкладка не остановила вход.
+async function authLock(name, wait, fn) {
+  if (!globalThis.navigator?.locks?.request) return fn();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), wait > 0 ? Math.min(wait,10000) : 10000);
+  try {
+    return await navigator.locks.request(name, { signal: controller.signal }, () => {
+      clearTimeout(timer);
+      return fn();
+    });
+  } finally { clearTimeout(timer); }
+}
+export const sb = window.supabase.createClient(SB_URL, SB_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false,
+    storageKey: "tropos_auth", lock: authLock },
+  global: { fetch: netFetch }
+});
 
 /** Общее состояние: кто вошёл и справочники. implStages — этапы воронки «Внедрения». */
-export const S = { user: null, profile: null, settings: null, people: [], packages: [], services: [], profiles: [], ttpls: [], implStages: [] };
+export const S = { user: null, profile: null, settings: null, people: [], memberships: [], packages: [], services: [], profiles: [], ttpls: [], implStages: [] };
 export const isOwner = () => S.profile && S.profile.role === "owner";
 
 // Короткий повторный переход между разделами. Только в памяти вкладки владельца.

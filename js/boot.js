@@ -18,4 +18,4 @@ window.__bootFail = function (msg) {
 };
 window.addEventListener("error", function (e) { if (e.target && e.target.tagName === "SCRIPT") window.__bootFail("не загрузилась часть программы, проверьте интернет"); }, true);
 window.__bootTimer = setTimeout(function () { window.__bootFail("Очень медленный интернет — нажмите «Обновить»"); }, 30000);
-if ("serviceWorker" in navigator) addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+if (!document.currentScript?.hasAttribute("data-no-worker") && "serviceWorker" in navigator) addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });

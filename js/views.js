@@ -1,14 +1,14 @@
 // Экраны программы.
-import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=35";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=35";
-import { today, workdaysUntil, addWorkdays, dmy } from "./calendar.js?v=35";
-import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=35";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=35";
-import { moneyWords } from "./words.js?v=35";
-import { getSel, setSel, priceList, offersPage } from "./offers.js?v=35";
-import { projectFromContract } from "./objects.js?v=35";
-import { can } from "./access.js?v=35";
-import { delBtn, delHead, delRec, filePaths } from "./del.js?v=35";
+import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=36";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=36";
+import { today, workdaysUntil, addWorkdays, dmy } from "./calendar.js?v=36";
+import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=36";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=36";
+import { moneyWords } from "./words.js?v=36";
+import { getSel, setSel, priceList, offersPage } from "./offers.js?v=36";
+import { projectFromContract } from "./objects.js?v=36";
+import { can } from "./access.js?v=36";
+import { delBtn, delHead, delRec, filePaths } from "./del.js?v=36";
 
 const clientLabel = (c) => (c ? partyShort(c) : "—");
 const monthKey = (s) => String(s || "").slice(0, 7);

@@ -1,6 +1,6 @@
 // Извлекаем только текст и значения ячеек. Внешние связи, макросы и формулы не запускаем.
-// Первые страницы небольших файлов доступны и без сервера редактора.
-import { esc } from "./ui.js?v=35";
+// Для небольших документов показываем содержимое прямо в браузере.
+import { esc } from "./ui.js?v=36";
 
 const MAX_XML=3*1024*1024;
 const nodes=(el,name)=>Array.from(el.getElementsByTagNameNS("*",name));
@@ -19,11 +19,14 @@ function entries(bytes) {
     const length=u16(i+28),name=decode.decode(bytes.subarray(i+46,i+46+length));
     map.set(name,i);i+=46+length+u16(i+30)+u16(i+32);
   }
+  let remaining=8*1024*1024;
   return async name=>{
     const i=map.get(name);
     if(i===undefined) return null;
     const pos=u32(i+42), size=u32(i+24), method=u16(i+10);
     if(u32(pos)!==0x04034b50 || size>MAX_XML || (method!==0&&method!==8)) throw Error();
+    remaining-=size;
+    if(remaining<0) throw Error();
     const start=pos+30+u16(pos+26)+u16(pos+28);
     let stream=new Blob([bytes.subarray(start,start+u32(i+20))]).stream();
     if(method===8) stream=stream.pipeThrough(new DecompressionStream("deflate-raw"));
@@ -43,7 +46,7 @@ function entries(bytes) {
   };
 }
 
-export async function officePreview(blob,ext) {
+export async function officePreview(blob,ext,mini=false) {
   if(blob.size>8*1024*1024)return "";
   const read=entries(new Uint8Array(await blob.arrayBuffer()));
   let body="";
@@ -51,11 +54,11 @@ export async function officePreview(blob,ext) {
     const sheet=await read("xl/worksheets/sheet1.xml"), ss=await read("xl/sharedStrings.xml");
     if(!sheet) return "";
     const strings=ss?nodes(ss,"si").map(text):[];
-    const rows=nodes(sheet,"row").slice(0,60).map(r=>{
-      const cells=Array(8).fill("");
-      for(const c of nodes(r,"c").slice(0,8)) {
+    const rows=nodes(sheet,"row").slice(0,mini?8:250).map(r=>{
+      const cells=Array(mini?8:26).fill("");
+      for(const c of nodes(r,"c").slice(0,cells.length)) {
         const address=c.getAttribute("r")||"";
-        if(!/^[A-H]\d+$/.test(address))continue;
+        if(!/^[A-Z]\d+$/.test(address)||address.charCodeAt(0)-65>=cells.length)continue;
         const t=c.getAttribute("t"), v=nodes(c,"v")[0]?.textContent||"";
         cells[address.charCodeAt(0)-65]=t==="s"?strings[Number(v)]||"":t==="inlineStr"?text(c):v;
       }
@@ -64,10 +67,15 @@ export async function officePreview(blob,ext) {
     }).join("");
     if(rows) body=`<table>${rows}</table>`;
   } else {
-    const doc=await read(ext==="pptx"?"ppt/slides/slide1.xml":"word/document.xml");
-    if(!doc) return "";
-    body=nodes(doc,"p").slice(0,90).map(text).filter(Boolean).map(s=>`<p>${esc(s)}</p>`).join("");
+    const slides=ext==="pptx";
+    for(let i=1;i<=(slides&&!mini?40:1);i++) {
+      const doc=await read(slides?`ppt/slides/slide${i}.xml`:"word/document.xml");
+      if(!doc) break;
+      const content=nodes(doc,"p").slice(0,mini?10:slides?90:1000).map(text).filter(Boolean).map(s=>`<p>${esc(s)}</p>`).join("");
+      if(content) body+=(slides?`<h3>Слайд ${i}</h3>`:"")+content;
+      if(body.length>512*1024) break;
+    }
   }
-  const tag=ext==="xlsx"?"Фрагмент первого листа":ext==="pptx"?"Текст первого слайда":"Начало документа";
+  const tag=ext==="xlsx"?"Фрагмент первого листа":ext==="pptx"?"Текст слайдов · до 40 слайдов":"Текст документа · до 1 000 абзацев";
   return body?`<article class="df-paper"><small>${tag} · без оформления</small>${body}</article>`:"";
 }

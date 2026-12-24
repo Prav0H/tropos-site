@@ -1,7 +1,7 @@
 // Права доступа у каждого человека — по образцу «Включи систему» (RoleResourceEnum):
 // раздел → набор галочек, у каждой галочки «implies» (включает нужные ей). Владелец видит всё.
 // Галочки проверяет и база (has_perm, sql/16_objects_security.sql). Объекты «Внедрение» и «Проекты» — по участникам (obj_can).
-import { S } from "./db.js?v=35";
+import { S } from "./db.js?v=36";
 
 const W = (t = "Просмотр") => ({ key: "watch", title: t });
 const OWN = (t) => ({ key: "watchOwn", title: t });
@@ -12,16 +12,16 @@ const DL = (t = "Удаление") => ({ key: "delete", title: t, implies: ["ed
 
 export const RESOURCES = [
   { group: "Работа", key: "dashboard", title: "Главная", desc: "Рабочий стол: задачи на сегодня, сделки, внедрение.", perms: [W(), { key: "money", title: "Видеть деньги", implies: ["watch"] }] },
-  { group: "Работа", key: "tasks", title: "Задачи", desc: "Свои задачи и задачи сделок. Задачи внедрения и проектов открываются галочками участника в самом объекте.", perms: [OWN("Свои задачи"), ALL("Все задачи"), CR(["watchOwn"]), ED(["watchOwn"]), DL()] },
+  { group: "Работа", key: "tasks", title: "Задачи", desc: "Свои задачи и задачи сделок. Задачи внедрения и проектов открываются галочками участника в самом объекте.", perms: [OWN("Свои задачи"), ALL("Все вне проектов и внедрений"), CR(["watchOwn"]), ED(["watchOwn"]), DL()] },
   { group: "Работа", key: "deals", title: "Продажи", desc: "Воронки и карточки сделок.", perms: [OWN("Свои сделки"), ALL("Все сделки"), CR(["watchOwn"]), ED(["watchOwn"]), DL()] },
   { group: "Работа", key: "calendar", title: "Календарь", desc: "Встречи с клиентами и занятость сотрудников (календарь — в «Задачах»).", perms: [W(), CR(["watch"]), ED(["watch"], "Редактирование и настройки"), DL()] },
   { group: "Работа", key: "clients", title: "Клиенты", desc: "Карточки клиентов и реквизиты.", perms: [W(), CR(["watch"]), ED(["watch"]), DL()] },
-  { group: "Работа", key: "impl", title: "Внедрение", desc: "Раздел в меню. Видны только те клиенты, где человек — участник; что именно видно — галочки в самом объекте.", perms: [W("Раздел в меню")] },
+  { group: "Работа", key: "impl", title: "Внедрение", desc: "Участнику раздел открывается автоматически. Права на конкретное внедрение задаются в нём.", perms: [W("Раздел в меню")] },
   { group: "Документация", key: "contracts", title: "Договоры", desc: "Договоры, платежи, начисления (вкладка в «Документации»).", perms: [W(), CR(["watch"]), ED(["watch"]), DL()] },
   { group: "Документация", key: "offers", title: "КП", desc: "Коммерческие предложения (первая вкладка «Документации»).", perms: [W(), CR(["watch"]), DL()] },
   { group: "Документация", key: "docs", title: "Счета и акты", desc: "Счета и акты (вкладки в «Документации»).", perms: [W(), CR(["watch"]), { key: "delete", title: "Удаление", implies: ["watch"] }] },
-  { group: "Компания", key: "finance", title: "Финансы", desc: "Деньги компании, платёжный календарь, бюджет, зарплата.", perms: [OWN("Своя зарплата"), ALL("Финансы компании"), ED(["watchAll"], "Вносить операции и выплаты"), DL()] },
-  { group: "Компания", key: "projects", title: "Проекты", desc: "Раздел в меню. Внутренние проекты компании — видны только те, где человек участник.", perms: [W("Раздел в меню")] },
+  { group: "Компания", key: "finance", title: "Финансы", desc: "Доступ ко всем деньгам компании. Для одного проекта или внедрения откройте в нём «Участники».", perms: [OWN("Своя зарплата"), ALL("Финансы компании"), ED(["watchAll"], "Вносить операции и выплаты"), DL()] },
+  { group: "Компания", key: "projects", title: "Проекты", desc: "Участнику раздел открывается автоматически. Видны только назначенные проекты.", perms: [W("Раздел в меню")] },
   { group: "Компания", key: "analytics", title: "Аналитика", desc: "План и факт продаж.", perms: [W()] },
   { group: "Компания", key: "requests", title: "Запросы в ВС", desc: "Запросы на доработку «Включи систему» по модулям.", perms: [W(), CR(["watch"]), { key: "delete", title: "Удаление", implies: ["watch"] }] },
 ];
@@ -50,7 +50,21 @@ export function navOrdered(order) {
   return [...items].sort((a, b) => pos(a[0]) - pos(b[0]));
 }
 // что видно в меню: «Документация» — если доступна хоть одна её вкладка; «Настройки» — всем (у сотрудника там только «Моё меню»)
-export const navSee = (k) => (k === "contracts" ? ["contracts", "offers", "docs"].some((r) => can(r, "see")) : k === "settings" ? true : can(NAV_RES[k], "see"));
+export function navSee(k) {
+  if (k === "contracts") return ["contracts", "offers", "docs"].some(r => can(r, "see"));
+  return k === "settings" || can(NAV_RES[k], "see");
+}
+
+// Членство открывает раздел для своих объектов. Общие галочки при этом не меняются.
+function hasObjectSection(res) {
+  return !!S.memberships?.some(m => {
+    if (res === "finance") return m.perms?.fin_view;
+    if (res === "tasks") return m.perms?.tasks_own || m.perms?.tasks_all;
+    if (res === "impl") return m.projects?.kind === "client";
+    if (res === "projects") return m.projects?.kind === "dev";
+    return false;
+  });
+}
 
 /** Дозаполнить implies до неподвижной точки (как SubscriberRolePermissionsSchema::setData). */
 export function closePerms(perms) {
@@ -79,7 +93,7 @@ export function can(res, key) {
   if (isOwnerP()) return true;
   const me = myPerson();
   const p = ((me && me.permissions) || {})[res] || {};
-  if (key === "see") return !!(p.watch || p.watchOwn || p.watchAll);
+  if (key === "see") return !!(p.watch || p.watchOwn || p.watchAll || hasObjectSection(res));
   return !!p[key];
 }
 /** Видит только своё (есть «свои», нет «все»). */

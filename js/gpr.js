@@ -13,8 +13,8 @@
 // за полосой при перетаскивании; «Этапы» — работы видны, но без сроков; строки двигаются за ⠿ (мышь, палец, ↑ ↓, меню).
 // v29: шаг правки — как у шкалы: в «Днях» полоса двигается и тянется по дню, в «Неделях» — на целые недели;
 // новая работа в «Неделях» — неделя (5 раб. дней), запас шкалы справа — не меньше трёх недель.
-import { esc, rub, d, toast, confirmBox, zk } from "./ui.js?v=35";
-import { today, nextWorkday, isWorkday, parse, addDays } from "./calendar.js?v=35";
+import { esc, rub, d, toast, confirmBox, zk } from "./ui.js?v=36";
+import { today, nextWorkday, isWorkday, parse, addDays } from "./calendar.js?v=36";
 
 const nid = () => "r" + Math.random().toString(36).slice(2, 9);
 const REL0 = () => ({ type: "after", days: 0, day: 1, dep: null });
@@ -267,7 +267,7 @@ export function gprEditor(root, opts) {
       const L = leaves(T), dn = L.filter((l) => l.x.done).length, pct = L.length ? Math.round((dn / L.length) * 100) : 0;
       head.className = "gp-head";
       head.innerHTML = `${TPL || !L.length ? "" : `<div class="gp-prog"><b>Выполнено ${dn} из ${L.length}</b><span class="gp-pb" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="gp-pct">${pct}%</span></div>`}
-        <span class="grow"></span>${RO ? "" : `<button type="button" class="btn" data-mode="plan">${ICON.pen}Планирование</button>`}`;
+        <span class="grow"></span>${RO ? "" : `<button type="button" class="btn primary" data-mode="plan">${ICON.pen}Планирование</button>`}`;
       return;
     }
     head.className = "gp-head plan";
@@ -426,7 +426,8 @@ export function gprEditor(root, opts) {
     // прокрутка вбок (компьютер): шапка — в hd над графиком, в графике на её месте пустая строка той же высоты (стрелки и «сегодня» не сдвигаются)
     const OUT = rows.length > 0 && !!AX.scroll && !matchMedia("(max-width:860px)").matches;
     let h = OUT ? `<div class="gr ghead" aria-hidden="true"></div>` : hh;
-    rows.forEach((row) => (h += rowHtml(row, res, geo, td)));
+    const active = T.stages.find(s => !s.done);
+    rows.forEach((row) => (h += rowHtml(row, res, geo, td, active)));
     if (!rows.length) h = `<div class="gp-empty">Графика пока нет.${RO ? "" : ` <button type="button" class="btn primary" data-addstage>${ICON.plus}Добавить первый этап</button>`}</div>`;
     else {
       const ti = TPL ? -1 : AX.cols.findIndex((c) => c.date >= td), exact = ti >= 0 && AX.cols[ti].date === td;
@@ -442,12 +443,12 @@ export function gprEditor(root, opts) {
     // пока рисовали, ширина могла измениться (появилась полоса прокрутки страницы) — пересчитать шкалу один раз
     if (lastW && Math.abs(lastW - AX.cw) > 1 && !reflow) { reflow = true; try { renderGrid(); } finally { reflow = false; } }
   }
-  function rowHtml(row, res, geo, td) {
+  function rowHtml(row, res, geo, td, active) {
     const P = PLAN(), r = res[row.ref.id], x = row.ref, isS = row.kind === "stage", hasW = isS && x.works.length > 0;
     const endD = !TPL && r.dur > 0 ? dateOfWd(r.end - 1) : null, startD = !TPL && r.dur > 0 ? dateOfWd(r.start) : null;
     const lateW = (w) => { const q = res[w.id]; return !w.done && q && q.dur > 0 && dateOfWd(q.end - 1) < td; };
     const late = !TPL && !x.done && r.dur > 0 && (hasW ? x.works.some(lateW) : endD < td);
-    const now = !TPL && !hasW && !x.done && !late && r.dur > 0 && startD <= td && td <= endD;
+    const now = !TPL && !x.done && r.dur > 0 && (isS ? x === active : !late && startD <= td && td <= endD);
     const nm = esc(x.title) || (isS ? "Этап" : "Работа");
     const SV = ui.view === "stages", noBar = SV && !isS; // «Этапы»: у работ нет полос и сроков, у этапа — полная полоса
     // слева: кружок «выполнено» (просмотр) или «+» и ручка перетаскивания (планирование)
@@ -492,12 +493,12 @@ export function gprEditor(root, opts) {
       geo[x.id] = { x: bx, w: bw };
       const tip = `${x.title || (isS ? "Этап" : "Работа")}: ${trange}, ${daysText(r.dur)}${!hasW && nameOf(x.who) ? " · " + nameOf(x.who) : ""}${P ? ". Начало: " + relText(row) : ""}${x.done ? " · выполнено" : ""}`;
       const sel = P && ui.sel === x.id ? " sel" : "", src = ui.linkSrc === x.id ? " src" : "";
+      const stc = x.done ? " done" : now ? " now" : late ? " late" : "";
       if (hasW && !SV) {
         const pct = Math.round((x.works.filter((w) => w.done).length / x.works.length) * 100);
-        bar = `<div class="bar sb${late ? " late" : ""}${sel}${src}" data-bar="${x.id}" style="left:${bx}px;width:${bw}px" title="${esc(tip)}"><i style="width:${pct}%"></i></div>`;
+        bar = `<div class="bar sb${stc}${sel}${src}" data-bar="${x.id}" style="left:${bx}px;width:${bw}px" title="${esc(tip)}"><i style="width:${pct}%"></i>${x.done && bw >= 16 ? ICON.tickS : ""}</div>`;
       } else {
-        const stc = x.done ? " done" : late ? " late" : now ? " now" : "";
-        // этап в виде «Этапы» — полная полоса (тянется и двигается, как работа); светлая часть — доля выполненных работ
+        // этап в виде «Этапы» — полная полоса (тянется и двигается, как работа); зелёная часть — доля выполненных работ
         const pr = hasW ? `<i class="pr" style="width:${Math.round((x.works.filter((w) => w.done).length / x.works.length) * 100)}%"></i>` : "";
         bar = `<div class="bar${isS && SV ? " stg" : ""}${stc}${P && x.rel.type === "free" ? " free" : ""}${sel}${src}" data-bar="${x.id}" style="left:${bx}px;width:${bw}px" title="${esc(tip)}">${pr}${x.done && bw >= 16 ? ICON.tickS : ""}${P ? `<span class="rz" data-rz="${x.id}"></span>` : ""}</div>`;
         const lx = bx + bw + (P ? 24 : 6);

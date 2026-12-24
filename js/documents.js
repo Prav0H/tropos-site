@@ -1,13 +1,13 @@
-import { sb, S, check } from "./db.js?v=35";
-import { esc, $, $$, modal, confirmBox, toast, onLeave } from "./ui.js?v=35";
-import { extOf, kb } from "./files.js?v=35";
-import { objUrl } from "./objlib.js?v=35";
-import { shortName } from "./people.js?v=35";
+import { sb, S, check } from "./db.js?v=36";
+import { esc, $, $$, modal, confirmBox, toast, onLeave, zk } from "./ui.js?v=36";
+import { extOf, kb } from "./files.js?v=36";
+import { objUrl } from "./objlib.js?v=36";
+import { shortName } from "./people.js?v=36";
 
 const bucket = () => sb.storage.from("project-docs");
 const LIMIT = 50*1024*1024;
 const format = (r) => r.folder ? "Папка" : extOf(r.name).toUpperCase() || "Файл";
-const imageType = {jpg:"jpeg",jpeg:"jpeg",gif:"gif",png:"png",webp:"webp"};
+const imageType = {__proto__:null,jpg:"jpeg",jpeg:"jpeg",gif:"gif",png:"png",webp:"webp",avif:"avif",bmp:"bmp"};
 const date = v => new Date(v).toLocaleDateString("ru",{day:"numeric",month:"short",year:"numeric"});
 const author = r => esc(shortName(r.author));
 const button = (action,title,extra="")=>`<button type="button" class="btn sm ${extra}" data-action="${action}">${title}</button>`;
@@ -61,8 +61,8 @@ export async function fileCards(box,p) {
       const v=check(await sb.from("document_versions").select("*").eq("document_id",r.id).eq("version",r.version).single());
       const blob=await fileBlob(v);
       if(!mime){
-        const {officePreview}=await import("./officepreview.js?v=35");
-        const html=await officePreview(blob,ext);
+        const {officePreview}=await import("./officepreview.js?v=36");
+        const html=await officePreview(blob,ext,true);
         if(html&&box.isConnected) $$(".ov-sheet",box)[i].innerHTML=html;
         return;
       }
@@ -72,9 +72,10 @@ export async function fileCards(box,p) {
 }
 
 export async function documents(box,p,rights) {
+  let viewer=null;
   let records=[], selected=null, parent=null, mode="all", filter="", loading=false, previewToken=0;
   const urls=new Set();
-  onLeave(()=>{previewToken++;release(urls);});
+  onLeave(()=>{previewToken++;viewer?.close();release(urls);});
   const get=id=>records.find(r=>r.id===id);
   const folders=()=>records.filter(r=>r.folder&&!r.trash_id);
   const chain=id=>{
@@ -86,9 +87,10 @@ export async function documents(box,p,rights) {
   const route=location.hash.split("/")[4];
   box.innerHTML=`<div class="df-head"><h2>Документы</h2><input type="search" placeholder="Найти документ" aria-label="Поиск по всем папкам">
     ${rights.files_add?button("folder","+ Папка")+button("upload","↑ Загрузить","primary"):""}
-    ${button("refresh","Обновить")}<input type="file" multiple hidden></div>
+    ${button("widths","Сбросить ширину")}${button("refresh","Обновить")}<input type="file" multiple hidden></div>
     <div class="df-grid"><nav aria-label="Папки" class="df-nav"></nav><div class="df-list"></div><section class="df-detail"></section></div>`;
   const nav=$(".df-nav",box), list=$(".df-list",box), detail=$(".df-detail",box);
+  columnWidths($(".df-grid",box), $("[data-action=widths]",box));
   const search=$('input[type="search"]',box), picker=$('input[type="file"]',box);
   async function load(focus) {
     records=await allRows(()=>sb.from("project_documents").select("*").eq("project_id",p.id).order("id"));
@@ -143,30 +145,60 @@ export async function documents(box,p,rights) {
       <button data-download="${i}">Скачать</button>${i&&rights.files_edit?`<button data-revert="${v.version}">Вернуть</button>`:""}</div>`).join("")}</details>`);
     $$("[data-download]",detail).forEach(b=>b.onclick=()=>saveCopy(history[Number(b.dataset.download)],row).catch(report));
     const pane=$(".df-view",detail), ext=extOf(row.name), mime=imageType[ext];
-    if(!mime && ext!=="pdf") {
-      pane.innerHTML=`<div class="df-cover">${icon(row)}<b>${esc(row.name)}</b><small>Скачайте файл для открытия на устройстве</small></div>`;
-      if(["docx","xlsx","pptx"].includes(ext)) {
-        setupOffice(pane,row,p,rights,load).catch(report);
-        if(v.bytes<=8*1024*1024) try {
-          const {officePreview}=await import("./officepreview.js?v=35");
-          const html=await officePreview(await fileBlob(v),ext);
-          if(html&&pane.isConnected) {
-            const cover=$(".df-cover",pane);
-            cover.querySelectorAll("small,.df-icon,b").forEach(el=>el.remove());
-            cover.insertAdjacentHTML("beforeend",html);
-          }
-        } catch { /* Для зашифрованных и неподдерживаемых файлов остаётся скачивание. */ }
-      }
-      return;
-    }
+    const office=["docx","xlsx","pptx"].includes(ext);
+    const plain=["txt","csv","md","log","json","tsv"].includes(ext);
+    const fallback=()=>{pane.innerHTML=`<div class="df-cover">${icon(row)}<b>${esc(row.name)}</b><small>Для просмотра скачайте оригинал</small></div>`;};
+    if(!mime && ext!=="pdf" && !plain && !(office && v.bytes<=8*1024*1024)) return fallback();
     pane.textContent="Открываем файл…";
     try {
       const blob=await fileBlob(v);
-      if(!mime && await blob.slice(0,5).text()!=="%PDF-") throw new Error("Формат файла не совпадает с расширением PDF");
       if(token!==previewToken||!pane.isConnected) return;
-      const src=keepURL(blob.slice(0,blob.size,mime?"image/"+mime:"application/pdf"),urls);
-      pane.innerHTML=mime?`<img alt="${esc(row.name)}" src="${src}">`:`<iframe title="Просмотр PDF" src="${src}"></iframe>`;
-    } catch(e) { pane.textContent=e.message; }
+      if(office) {
+        const {officePreview}=await import("./officepreview.js?v=36");
+        const html=await officePreview(blob,ext);
+        if(!html) return fallback();
+        pane.innerHTML=html;
+      } else if(plain) {
+        const max=512*1024;
+        const text=await blob.slice(0,max).text();
+        if(text.includes("\0")) return fallback();
+        const pre=document.createElement("pre");
+        pre.className="df-paper";
+        pre.textContent=text+(blob.size>max?"\n… Показано начало файла. Скачайте оригинал, чтобы увидеть всё.":"");
+        pane.replaceChildren(pre);
+      } else {
+        if(!mime && await blob.slice(0,5).text()!=="%PDF-") return fallback();
+        if(token!==previewToken||!pane.isConnected) return;
+        const src=keepURL(blob.slice(0,blob.size,mime?"image/"+mime:"application/pdf"),urls);
+        pane.innerHTML=mime?`<img alt="${esc(row.name)}" src="${src}">`:`<iframe title="Просмотр PDF" src="${src}"></iframe>`;
+        if(mime) pane.firstElementChild.onerror=()=>{fallback();$(".df-expand",detail)?.remove();};
+      }
+      if(token!==previewToken||!pane.isConnected) return;
+      const expand=document.createElement("button");
+      expand.className="btn sm df-expand";expand.textContent="На весь экран";
+      expand.onclick=()=>{
+        const dlg=document.createElement("dialog");
+        viewer=dlg;
+        dlg.className="df-reader";
+        dlg.setAttribute("aria-label",row.name);
+        dlg.innerHTML=`<header><strong>${esc(row.name)}</strong><button class="btn sm">Скачать</button><button class="btn sm" autofocus>Закрыть</button></header>`;
+        const [save,close]=$$("button",dlg);
+        save.onclick=()=>saveCopy(v,row).catch(report);
+        close.onclick=()=>dlg.close();
+        dlg.onclose=()=>{dlg.remove();if(viewer===dlg)viewer=null;};
+        const large=pane.cloneNode(true);
+        dlg.append(large);
+        if (!mime && !large.querySelector("iframe")) {
+          const zoom=document.createElement("select");
+          zoom.setAttribute("aria-label","Масштаб");
+          for (const pct of [75,90,100,110,125,150,175,200]) zoom.add(new Option(pct+"%",String(pct),pct===100,pct===100));
+          zoom.onchange=()=>{ $(".df-paper",large).style.setProperty("--read-size",Number(zoom.value)/100); };
+          save.before(zoom);
+        }
+        document.body.append(dlg);dlg.showModal();
+      };
+      $(".df-actions",detail).prepend(expand);
+    } catch { fallback(); }
   }
 
   async function change(action,row,options={}) {
@@ -285,8 +317,71 @@ export async function documents(box,p,rights) {
   }
 }
 
-// Редактор подключается только при настроенном отдельном сервере.
-async function setupOffice(pane,row,p,rights,load) {
-  const { officeButton } = await import("./office.js?v=35");
-  officeButton(pane,row,p,rights,load);
+// Ширины запоминаются в долях экрана, отдельно для каждого сотрудника.
+function columnWidths(grid, reset) {
+  const key="tr_doc_columns_"+S.user.id;
+  const handles=["Папки","Файлы"].map((label,i)=>{
+    const grip=document.createElement("div");
+    grip.className="df-grip df-grip-"+i;
+    grip.tabIndex=0;
+    grip.setAttribute("role","separator");
+    grip.setAttribute("aria-orientation","vertical");
+    grip.setAttribute("aria-label","Ширина столбца «"+label+"»");
+    grip.title="Потяните за границу. Двойной щелчок вернёт исходную ширину";
+    grid.append(grip);
+    return grip;
+  });
+  const defaults=[0.18,0.32,0.36];
+  let widths=defaults.slice();
+  try {
+    const saved=JSON.parse(localStorage.getItem(key));
+    if(Array.isArray(saved)&&saved.length===3&&saved.every(x=>Number.isFinite(x)&&x>0&&x<1)) widths=saved;
+  } catch {}
+  const mode=()=>matchMedia("(max-width:850px)").matches?0:matchMedia("(max-width:1150px)").matches?2:3;
+  const clamp=(n,min,max)=>Math.round(Math.max(min,Math.min(max,n)));
+  let drag=null;
+  function paint(index=null,value=0) {
+    const w=grid.clientWidth,cols=mode();
+    if(!cols||!w) return;
+    const i=cols===3?1:2, spare=w-260;
+    let a=cols===3?clamp(w*widths[0],128,spare-180):0,b=clamp(w*widths[i],180,spare-a);
+    if(index===0) a=clamp(value,128,spare-b);
+    if(index===1) b=clamp(value,180,spare-a);
+    if(index!==null) widths[index===0?0:i]=(index===0?a:b)/w;
+    grid.style.setProperty("--folders",a+"px");
+    grid.style.setProperty("--file-list",b+"px");
+    handles.forEach((g,n)=>{
+      const size=n?b:a;
+      g.style.left=(n?a+b:a)+"px";
+      g.setAttribute("aria-valuenow",size);
+      g.setAttribute("aria-valuetext",size+" пикселей");
+      g.setAttribute("aria-valuemin",n?180:128);
+      g.setAttribute("aria-valuemax",spare-(n?a:b));
+    });
+  }
+  const save=()=>{try{localStorage.setItem(key,JSON.stringify(widths));}catch{}};
+  reset.onclick=()=>{widths=defaults.slice();paint();save();};
+  handles.forEach((g,n)=>{
+    g.ondblclick=reset.onclick;
+    g.onpointerdown=e=>{
+      if(e.button!==0||drag)return;
+      e.preventDefault();
+      g.setPointerCapture(e.pointerId);
+      g.focus({preventScroll:true});
+      drag={id:e.pointerId,x:e.clientX,from:Number(g.getAttribute("aria-valuenow"))};
+      grid.classList.add("sizing");
+    };
+    g.onpointermove=e=>{if(drag?.id===e.pointerId) paint(n,drag.from+(e.clientX-drag.x)/zk());};
+    g.onlostpointercapture=()=>{drag=null;grid.classList.remove("sizing");save();};
+    g.onkeydown=e=>{
+      if(e.key==="Home") return reset.onclick();
+      if(e.key!=="ArrowRight"&&e.key!=="ArrowLeft")return;
+      e.preventDefault();
+      paint(n,Number(g.getAttribute("aria-valuenow"))+(e.key==="ArrowRight"?1:-1)*(e.shiftKey?40:10));save();
+    };
+  });
+  const observer=new ResizeObserver(()=>paint());
+  observer.observe(grid);
+  onLeave(()=>observer.disconnect());
+  paint();
 }

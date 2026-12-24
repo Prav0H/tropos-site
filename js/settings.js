@@ -1,23 +1,23 @@
 // Настройки. Владелец: «Люди» (люди, вход, фото, доступы к разделам), «Компания» (реквизиты, прайс, шаблон договора),
 // «Рабочие настройки» (этапы внедрения, счета и статьи, шаблоны задач и графиков, воронки, резервная копия). У всех — «Моё меню».
 // v23: производственного календаря больше нет (праздники встроены в js/calendar.js), лишние пояснения убраны.
-import { sb, S, check, loadRefs, isOwner } from "./db.js?v=35";
-import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=35";
-import { today, iso } from "./calendar.js?v=35";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=35";
-import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=35";
-import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=35";
-import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=35";
-import { templatesSettings } from "./settings2.js?v=35";
-import { gprTemplates } from "./gprtpl.js?v=35";
-import { finSetup } from "./finance.js?v=35";
-import { priceList } from "./offers.js?v=35";
-import { serviceForm, packageForm } from "./views.js?v=35";
+import { sb, S, check, loadRefs, isOwner } from "./db.js?v=36";
+import { esc, d, $, $$, toast, modal, confirmBox, field, formData, saveBlob, busy } from "./ui.js?v=36";
+import { today, iso } from "./calendar.js?v=36";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=36";
+import { RESOURCES, closePerms, uncheck, NEW_PERSON_PERMS } from "./access.js?v=36";
+import { ava, avaRaw, pickAvatar, saveCard } from "./people.js?v=36";
+import { nameCard, randomToken, sha, showLink, bindNameCard, menuCard, bindMenu } from "./me.js?v=36";
+import { templatesSettings } from "./settings2.js?v=36";
+import { gprTemplates } from "./gprtpl.js?v=36";
+import { finSetup } from "./finance.js?v=36";
+import { priceList } from "./offers.js?v=36";
+import { serviceForm, packageForm } from "./views.js?v=36";
 
 // номер версии — из адреса этого файла (?v=N, как у всех файлов программы); внизу меню его больше нет (v31)
 const VER = +(new URL(import.meta.url).searchParams.get("v") || 0);
-import { implStagesDialog } from "./objects.js?v=35";
-import { delRec } from "./del.js?v=35";
+import { implStagesDialog } from "./objects.js?v=36";
+import { delRec } from "./del.js?v=36";
 
 // старые адреса вкладок → новые
 const OLD = { access: ["people"], roles: ["people"], dirs: ["people"], price: ["company", "price"], docs: ["company", "docs"], finance: ["work", "finance"], templates: ["work", "templates"] };
@@ -91,8 +91,8 @@ async function peopleTab(box, selId) {
         ${login(cur.id) ? `<div class="pc-pin"><label class="f">Код для входа<input data-pin inputmode="numeric" maxlength="${plen}" value="${esc(pin ? pin.pin : "")}" style="width:120px;letter-spacing:.3em" autocomplete="off"></label><button class="btn sm" data-savepin>Сохранить код</button><button class="btn sm ghost" data-rndpin>Случайный</button></div>
         <div class="pc-link"><span class="grow small">${esc(linkInfo)}</span><button class="btn sm" data-newlink>Новая ссылка</button>${links.length ? `<button class="btn sm ghost danger" data-dellink>Отозвать</button>` : ""}</div>` : `<p class="small muted">Входа в программу нет</p>`}
         ${isOwn ? `<div class="note" style="margin-top:12px">Владелец видит и меняет всё — галочки ему не нужны.</div>` : `
-        <div class="row between" style="margin-top:14px"><div class="sec-t" style="margin:0">Разделы в меню</div>
-          <div class="row" style="gap:6px">${list.filter((p) => p.id !== cur.id && !ownerIds.has(p.id)).length ? `<select data-copy style="width:auto" aria-label="Скопировать доступы"><option value="">Скопировать от…</option>${list.filter((p) => p.id !== cur.id && !ownerIds.has(p.id)).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>` : ""}<button class="btn sm ghost" data-none>Снять все</button></div></div>
+        <div class="row between" style="margin-top:14px"><div class="sec-t" style="margin:0">Общие права сотрудника</div>
+          <div class="row" style="gap:6px">${list.filter((p) => p.id !== cur.id && !ownerIds.has(p.id)).length ? `<select data-copy style="width:auto" aria-label="Скопировать доступы"><option value="">Скопировать от…</option>${list.filter((p) => p.id !== cur.id && !ownerIds.has(p.id)).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>` : ""}<button class="btn sm ghost" data-none>Снять общие права</button></div></div>
         ${groups.map((g) => `<div class="pm-g">${g}</div>${RESOURCES.filter((r) => r.group === g).map((r) => `<div class="pm"><div><b>${r.title}</b><small>${r.desc}</small></div>
           <div class="pm-c">${r.perms.map((p) => { const on = !!(perms[r.key] || {})[p.key]; return `<label class="${on ? "on" : ""}"><input type="checkbox" data-res="${r.key}" data-key="${p.key}"${on ? " checked" : ""}>${on ? "✓ " : ""}${p.title}</label>`; }).join("")}</div></div>`).join("")}`).join("")}
         <div class="row" style="margin-top:16px"><button class="btn sm ghost danger" data-del>Удалить человека</button></div>`}` : `<div class="empty">Людей нет</div>`}</div></div>`;
@@ -154,7 +154,7 @@ async function peopleTab(box, selId) {
     };
     const savePerms = async (p) => { if (await upd({ permissions: p })) draw(); };
     $$("[data-res]", box).forEach((cb) => (cb.onchange = () => { let p = closePerms(cur.permissions); if (cb.checked) { p[cb.dataset.res][cb.dataset.key] = true; p = closePerms(p); } else uncheck(p, cb.dataset.res, cb.dataset.key); savePerms(p); }));
-    const nn = $("[data-none]", box); if (nn) nn.onclick = async () => { if (await confirmBox(`Снять все галочки у «${cur.name}»? Человек увидит только «Моё меню» и свой профиль.`, "Снять")) savePerms({}); };
+    const nn = $("[data-none]", box); if (nn) nn.onclick = async () => { if (await confirmBox(`Снять общие права у «${cur.name}»? Участие в проектах и внедрениях сохранится. Для отзыва доступа к объекту уберите человека из его участников.`, "Снять")) savePerms({}); };
     const cp = $("[data-copy]", box); if (cp) cp.onchange = async () => { const src = list.find((p) => p.id === cp.value); if (!src) return; if (await confirmBox(`Сделать разделы «${cur.name}» такими же, как у «${src.name}»?`, "Скопировать")) savePerms(closePerms(src.permissions)); else cp.value = ""; };
     const dl = $("[data-del]", box); if (dl) dl.onclick = () => delRec({ table: "people", id: cur.id, what: `«${cur.name}»`, fkHint: "У человека есть задачи, сделки, доли или выплаты — снимите галочку «Работает», чтобы скрыть его из списков.", done: () => { cur = null; reload(); } });
   };

@@ -1,5 +1,6 @@
 /* Tropos: тёмная тема «золото на чёрном» (v17) */
 :root{
+  --plan-done:#527e60; --plan-next:#837b70; --plan-active:var(--gold);
   --bg:#0e0e10; --surface:#17171a; --sunk:#222226; --ink:#ece8df; --muted:#9b968b; --line:#2d2c2a;
   --gold:#d4af37; --gold-2:#f0d98a; --gold-3:#8a6a1f; --on-gold:#141416;
   --accent:#d4af37; --accent-soft:rgba(212,175,55,.14); --orange:#d4af37;
@@ -1351,7 +1352,7 @@ select.ob-stsel{width:auto;font-size:12px;padding:5px 26px 5px 10px;border:0;cur
 .gp-prog b{font-weight:600;white-space:nowrap}
 .gp-pb{display:block;width:120px;height:6px;border-radius:3px;background:#2d2c2a;overflow:hidden}
 .gp-pb i{display:block;height:100%;background:#5cc98f}
-.gp-pct{font-size:13px;color:#b5b0a5}
+.gp-pct{font-size:13px;font-weight:600;color:var(--good);padding:3px 8px;border-radius:6px;background:var(--good-soft)}
 .gp-pl{display:inline-flex;align-items:center;gap:6px;margin-right:2px;color:var(--gold);font-weight:600;white-space:nowrap}
 .gp-sep{width:1px;height:22px;margin:0 2px;background:#3f3c36}
 .gp-dd{position:relative}
@@ -1370,9 +1371,9 @@ select.ob-stsel{width:auto;font-size:12px;padding:5px 26px 5px 10px;border:0;cur
 .gp-bulk>b{margin-right:4px}
 .gp-bulk select{width:auto;padding:5px 8px;font-size:13px}
 
-/* поле диаграммы — мягкий бежевый; таблица слева — тёмная */
-.gp-wrap{--g-tl:#e3d8c3;--g-st:#d9ccb3;--g-grid:#c9bb9f;--g-hd:#e3d8c3;--g-fg:#2b251c;--g-fg2:#5c5242;--g-td:#e2c46a;--g-tdfg:#3d2e08;--g-line:#9c7a17;
-  --b-ah:#f4eee2;--b-ah-bd:#a8841c;--b-now:#ecd27e;--b-now-bd:#9c7a17;--b-ok:#c8e0cd;--b-ok-bd:#2f8a5b;--b-late:#efc9bf;--b-late-bd:#b8432f;--b-lbl:#4a4134;--b-st:#e8cf7c;--b-st-ok:#3f9a6b;--b-link:#857a68;
+/* Одна шкала цветов в обзоре и в подробном графике. */
+.gp-wrap{--g-tl:var(--surface);--g-st:#1c1c1f;--g-grid:var(--line);--g-hd:#1c1c1f;--g-fg:var(--ink);--g-fg2:#bbb7ae;--g-td:var(--accent-soft);--g-tdfg:var(--gold-2);--g-line:var(--gold);
+  --b-ah:var(--plan-next);--b-ah-bd:#a09788;--b-now:var(--plan-active);--b-now-bd:#ecc866;--b-ok:var(--plan-done);--b-ok-bd:#6f9c79;--b-late:#984f43;--b-late-bd:var(--bad);--b-lbl:#bbb7ae;--b-st-ok:var(--plan-done);--b-link:#cdc8bd;
   position:relative;overflow:hidden;overflow:clip;border:1px solid #2d2c2a;border-radius:10px;background:#17171a;user-select:none;scrollbar-width:thin;scrollbar-color:#3f3c36 transparent}
 /* v28: график целиком — без своей прокрутки по высоте; вбок прокручиваются только «Дни» в планировании, если не влезают */
 .gp-wrap.gp-scroll{overflow-x:auto;overflow-y:hidden}
@@ -1389,6 +1390,9 @@ select.ob-stsel{width:auto;font-size:12px;padding:5px 26px 5px 10px;border:0;cur
 .gp-wk .gp-body .grt{background-image:repeating-linear-gradient(90deg,transparent 0 calc(var(--wk) - 1px),var(--g-grid) calc(var(--wk) - 1px) var(--wk))}
 .gp-nogrid .gp-body .grt{background-image:none}
 .gp-body .gr.stage .grt{background-color:var(--g-st)}
+.gp-body [data-row] :is(.gl,.grt){box-shadow:inset 0 -1px var(--g-grid)}
+.gp-body [data-row]:is(:focus-within,.picked,:has(.bar.sel)) :is(.gl,.grt){background-color:#302b20;box-shadow:inset 0 1px #90742d,inset 0 -1px #90742d}
+@media (hover:hover){.gp-body [data-row]:hover :is(.gl,.grt){background-color:#26241f}}
 .gp-body .c{flex:none;min-width:0;height:100%;display:flex;align-items:center;gap:8px;padding:0 10px;font-size:13px}
 .gp-body .c.lead{width:var(--c-lead);padding:0 4px;justify-content:center;gap:2px}
 .gp-body .c.title{width:var(--c-name);position:relative;gap:6px;padding:0 8px;font-size:14px}
@@ -1471,20 +1475,20 @@ button.gp-ck.on:hover>span{border-color:#5cc98f}
 .gp-body .gp-now{position:absolute;top:46px;bottom:0;width:1px;background:var(--g-line);pointer-events:none;z-index:1}
 /* полосы: впереди — кремовая с золотой рамкой, идёт — золотая, выполнено — зелёная, просрочено — красная */
 /* v29: overflow:visible — общий .bar (полоска прогресса) обрезал край для растягивания: попасть можно было лишь в 3 точки */
-.gp-body .bar{position:absolute;top:9px;height:22px;border-radius:5px;border:1px solid var(--b-ah-bd);background:var(--b-ah);z-index:2;display:flex;align-items:center;padding-left:4px;color:var(--b-ok-bd);overflow:visible}
+.gp-body .bar{position:absolute;top:10px;height:20px;border-radius:6px;border:1px solid var(--b-ah-bd);background:var(--b-ah);z-index:2;display:flex;align-items:center;justify-content:flex-end;color:white;overflow:visible}
 .gp-body .bar.now{background:var(--b-now);border-color:var(--b-now-bd)}
 .gp-body .bar.done{background:var(--b-ok);border-color:var(--b-ok-bd)}
 .gp-body .bar.late{background:var(--b-late);border-color:var(--b-late-bd)}
-.gp-body .bar.sb{top:15px;height:10px;padding:0;overflow:hidden;background:var(--b-st);border-color:var(--b-now-bd)}
-.gp-body .bar.sb.late{border-color:var(--b-late-bd)}
-.gp-body .bar.sb i{display:block;height:100%;background:var(--b-st-ok)}
-.gp-body .bar.stg:not(.done):not(.late){background:var(--b-st);border-color:var(--b-now-bd)}
-.gp-body .bar .pr{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--b-st-ok);opacity:.35;pointer-events:none}
+.gp-body .bar.sb{overflow:hidden}
+.gp-body .bar.sb i,.gp-body .bar .pr{position:absolute;left:0;top:0;bottom:0;background:var(--b-st-ok);border-radius:5px 0 0 5px;pointer-events:none}
+.gp-body .bar>svg{position:relative;flex:none;margin-right:min(5px,4%);pointer-events:none}
+.gp-plan .gp-body .bar.free{border-color:#e4d7b8}
 .gp-body .blb{position:absolute;top:11px;z-index:2;font-size:12.5px;line-height:18px;color:var(--b-lbl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .gp-body .blb.late{color:var(--b-late-bd);font-weight:600}
+.gp-body .blb{text-shadow:0 1px 2px var(--g-tl),1px 0 2px var(--g-tl),-1px 0 2px var(--g-tl)}
 .gp-plan .gp-body .bar{cursor:grab}
 .gp-plan .gp-body .bar.free{border-style:dashed}
-.gp-plan .gp-body .bar.sel{border-width:2px}
+.gp-plan .gp-body .bar.sel{outline:2px solid var(--gold-2);outline-offset:2px}
 .gp-linkmode .gp-body .bar{cursor:pointer}
 .gp-body .bar.moving{opacity:.92;z-index:5;box-shadow:0 6px 16px rgba(0,0,0,.25);cursor:grabbing}
 .gp-body .bar.src,.gp-body .bar.drag-target{box-shadow:0 0 0 2px var(--g-tl),0 0 0 4px var(--gold)}

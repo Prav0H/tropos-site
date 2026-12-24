@@ -1,8 +1,8 @@
 // Объекты: «Внедрение» (projects.kind = client) и «Проекты» (kind = dev). Участники и их галочки по 5 подразделам.
 // Те же правила проверяет база (sql/16_objects_security.sql: obj_can, task_can, pm_norm) — здесь только для кнопок на экране.
-import { sb, S, check, shortRead } from "./db.js?v=35";
-import { can, isOwnerP } from "./access.js?v=35";
-import { esc } from "./ui.js?v=35";
+import { sb, S, check, shortRead } from "./db.js?v=36";
+import { can, isOwnerP } from "./access.js?v=36";
+import { esc } from "./ui.js?v=36";
 
 export const KIND = {
   client: { title: "Внедрение", one: "Внедрение", path: "impl", res: "impl" },
@@ -20,10 +20,10 @@ export const objHref = (p) => location.origin + location.pathname + objUrl(p);
 // галочки участника: группа → [ключ, подпись]
 export const PERM_GROUPS = [
   ["gpr", "График", [["gpr_view", "Видеть"], ["gpr_edit", "Редактировать"]]],
-  ["tasks", "Задачи", [["tasks_own", "Видеть свои"], ["tasks_all", "Видеть все"], ["tasks_create", "Создавать"], ["tasks_edit_own", "Редактировать свои"], ["tasks_edit_all", "Редактировать все"], ["tasks_del_own", "Удалять свои"], ["tasks_del_all", "Удалять все"]]],
+  ["tasks", "Задачи", [["tasks_own", "Видеть свои"], ["tasks_all", "Все задачи объекта"], ["tasks_create", "Создавать"], ["tasks_edit_own", "Редактировать свои"], ["tasks_edit_all", "Редактировать все"], ["tasks_del_own", "Удалять свои"], ["tasks_del_all", "Удалять все"]]],
   ["chat", "Чат", [["chat_read", "Читать"], ["chat_write", "Писать и прикреплять файлы"], ["chat_del_own", "Удалять свои сообщения"]]],
-  ["files", "Документы и папки", [["files_view", "Просмотр и скачивание"], ["files_add", "Добавление"], ["files_edit", "Изменение и версии"], ["files_del", "Корзина и восстановление"]]],
-  ["fin", "Финансы", [["fin_view", "Видеть"], ["fin_add", "Вносить операции"], ["fin_del", "Удалять операции"]]],
+  ["files", "Документы и папки", [["files_view", "Просмотр и скачивание"], ["files_add", "Добавление"], ["files_edit", "Папки, названия и версии"], ["files_del", "Корзина и восстановление"]]],
+  ["fin", "Финансы", [["fin_view", "Видеть финансы объекта"], ["fin_add", "Вносить операции"], ["fin_del", "Удалять операции"]]],
 ];
 // что включает галочка (как pm_norm в базе)
 const IMPLIES = {
@@ -106,8 +106,8 @@ export function taskCan(t, what, members) {
     if (what === "create") return !!p.tasks_create;
     return false;
   }
-  if (what === "see") return own || can("tasks", "watchAll") || !!t.deal_id;
-  if (what === "edit") return own || (can("tasks", "watchAll") && can("tasks", "edit")) || (!!t.deal_id && can("deals", "edit"));
+  if (what === "see") return (own && can("tasks", "watchOwn")) || can("tasks", "watchAll") || !!t.deal_id;
+  if (what === "edit") return ((own || can("tasks", "watchAll")) && can("tasks", "edit")) || (!!t.deal_id && can("deals", "edit"));
   if (what === "delete") return can("tasks", "delete") && (own || can("tasks", "watchAll"));
   if (what === "create") return can("tasks", "create") || (!!t.deal_id && can("deals", "edit"));
   return false;
