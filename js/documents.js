@@ -1,8 +1,8 @@
-import { sb, S, check } from "./db.js?v=36";
-import { esc, $, $$, modal, confirmBox, toast, onLeave, zk } from "./ui.js?v=36";
-import { extOf, kb } from "./files.js?v=36";
-import { objUrl } from "./objlib.js?v=36";
-import { shortName } from "./people.js?v=36";
+import { sb, S, check } from "./db.js?v=37";
+import { esc, $, $$, modal, confirmBox, toast, onLeave, zk } from "./ui.js?v=37";
+import { extOf, kb } from "./files.js?v=37";
+import { objUrl } from "./objlib.js?v=37";
+import { shortName } from "./people.js?v=37";
 
 const bucket = () => sb.storage.from("project-docs");
 const LIMIT = 50*1024*1024;
@@ -41,34 +41,6 @@ async function saveCopy(v,row) {
   const blob=await fileBlob(v), a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([blob],{type:"application/octet-stream"}));
   a.download=row.name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-}
-
-export async function fileCards(box,p) {
-  const rows=check(await sb.from("project_documents").select("*").eq("project_id",p.id).eq("folder",false)
-    .is("trash_id",null).order("pinned",{ascending:false}).order("updated_at",{ascending:false}).limit(3));
-  if(!box.isConnected) return;
-  const urls=new Set(); onLeave(()=>release(urls));
-  box.className="ov-docs";
-  box.innerHTML=rows.map(r=>`<a href="${objUrl(p)}/files/${r.id}" title="${esc(r.name)}">
-    <div class="ov-sheet" data-kind="${format(r)}"><small>tropos</small><b>${esc(r.name.replace(/\.[^.]+$/,""))}</b><i></i></div>
-    <strong>${r.pinned?"★ ":""}${esc(r.name)}</strong><small>${format(r)} · ${kb(r.bytes)}</small></a>`).join("") ||
-    `<a class="ov-none" href="${objUrl(p)}/files">Открыть папку проекта →</a>`;
-  rows.forEach(async(r,i)=>{
-    const mime=imageType[extOf(r.name)];
-    const ext=extOf(r.name);
-    if((!mime&&!["docx","xlsx","pptx"].includes(ext)) || r.bytes>400*1024 || navigator.connection?.saveData) return;
-    try {
-      const v=check(await sb.from("document_versions").select("*").eq("document_id",r.id).eq("version",r.version).single());
-      const blob=await fileBlob(v);
-      if(!mime){
-        const {officePreview}=await import("./officepreview.js?v=36");
-        const html=await officePreview(blob,ext,true);
-        if(html&&box.isConnected) $$(".ov-sheet",box)[i].innerHTML=html;
-        return;
-      }
-      if(box.isConnected) $$(".ov-sheet",box)[i].innerHTML=`<img alt="" src="${keepURL(blob.slice(0,blob.size,"image/"+mime),urls)}">`;
-    } catch { /* При недоступной миниатюре остаётся обложка. */ }
-  });
 }
 
 export async function documents(box,p,rights) {
@@ -154,7 +126,7 @@ export async function documents(box,p,rights) {
       const blob=await fileBlob(v);
       if(token!==previewToken||!pane.isConnected) return;
       if(office) {
-        const {officePreview}=await import("./officepreview.js?v=36");
+        const {officePreview}=await import("./officepreview.js?v=37");
         const html=await officePreview(blob,ext);
         if(!html) return fallback();
         pane.innerHTML=html;

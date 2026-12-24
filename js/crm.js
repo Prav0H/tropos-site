@@ -1,12 +1,13 @@
+import { taskNames, teamInput, assignment, eligible } from "./assignees.js?v=37";
 // Воронки продаж, сделки, автозадачи, настройки воронок, аналитика.
-import { delRec } from "./del.js?v=36";
-import { sb, S, check, isOwner, personName } from "./db.js?v=36";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, zk } from "./ui.js?v=36";
-import { today, addWorkdays, iso, addDays } from "./calendar.js?v=36";
-import { taskForm } from "./tasks.js?v=36";
-import { clientForm } from "./views.js?v=36";
-import { onlyOwn, can } from "./access.js?v=36";
-import { ava } from "./people.js?v=36";
+import { delRec } from "./del.js?v=37";
+import { sb, S, check, isOwner, personName } from "./db.js?v=37";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, zk } from "./ui.js?v=37";
+import { today, addWorkdays, iso, addDays } from "./calendar.js?v=37";
+import { taskForm } from "./tasks.js?v=37";
+import { clientForm } from "./views.js?v=37";
+import { onlyOwn, can } from "./access.js?v=37";
+import { ava } from "./people.js?v=37";
 
 let P = [], ST = [], TK = [], FL = [];
 async function loadCfg() {
@@ -182,6 +183,7 @@ export async function dealCard(deal, done, opts = {}) {
   const wrap = document.createElement("div");
   wrap.className = "dcv-scrim";
   root.appendChild(wrap);
+  let taskTeam;
   let tab = "main", composerTab = "note", header = "", leftPct = 42;
   try { leftPct = Number(localStorage.getItem("tr_dcvw")) || 42; } catch (e) {}
   let tasks = [], evs = [], cls = [], offers = [], contracts = [];
@@ -216,12 +218,12 @@ export async function dealCard(deal, done, opts = {}) {
       const day = new Date(it.at).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
       const head = day !== lastDay ? `<div class="dcv-day"><span>${day}</span></div>` : ""; lastDay = day;
       const tm = new Date(it.at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-      if (it.task) return head + `<div class="dcv-ev sys"><span class="dcv-ev-ic">✓</span><div><b>Задача выполнена:</b> ${esc(it.task.title)} <span class="muted">· ${esc(personName(it.task.assignee))} · ${tm}</span></div></div>`;
+      if (it.task) return head + `<div class="dcv-ev sys"><span class="dcv-ev-ic">✓</span><div><b>Задача выполнена:</b> ${esc(it.task.title)} <span class="muted">· ${esc(taskNames(it.task))} · ${tm}</span></div></div>`;
       const e = it.ev;
       if (e.kind === "note") return head + `<div class="dcv-note"><div class="dcv-note-h"><b>${esc(e.user_name || "—")}</b><span class="muted">${tm}</span><button class="dcv-pin" data-pin="${e.id}" title="Закрепить">📌</button></div><div class="dcv-note-t">${esc(e.text)}</div></div>`;
       return head + `<div class="dcv-ev sys"><span class="dcv-ev-ic">•</span><div>${esc(e.text)} <span class="muted">· ${esc(e.user_name || "")} ${tm}</span></div></div>`;
     }).join("");
-    const taskCard = (t) => { const late = t.due_at && new Date(t.due_at) < new Date(); const h = HEADERS.find((x) => x[0] === t.header); return `<div class="dcv-task${late ? " late" : ""}"><input type="checkbox" data-tdone="${t.id}" aria-label="Выполнить"><div class="grow"><div class="dcv-task-meta">${t.due_at ? new Date(t.due_at).toLocaleString("ru-RU", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "без срока"} · ${esc(personName(t.assignee))}${t.auto ? " · авто" : ""}</div><div>${h && h[0] ? `<b>${h[2]} ${h[1]}:</b> ` : ""}${esc(t.title)}</div></div><button class="btn sm ghost" data-tedit="${t.id}" title="Изменить">✎</button></div>`; };
+    const taskCard = (t) => { const late = t.due_at && new Date(t.due_at) < new Date(); const h = HEADERS.find((x) => x[0] === t.header); return `<div class="dcv-task${late ? " late" : ""}"><input type="checkbox" data-tdone="${t.id}" aria-label="Выполнить"><div class="grow"><div class="dcv-task-meta">${t.due_at ? new Date(t.due_at).toLocaleString("ru-RU", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "без срока"} · ${esc(taskNames(t))}${t.auto ? " · авто" : ""}</div><div>${h && h[0] ? `<b>${h[2]} ${h[1]}:</b> ` : ""}${esc(t.title)}</div></div><button class="btn sm ghost" data-tedit="${t.id}" title="Изменить">✎</button></div>`; };
     const due0 = addDays(today(), 1); // по местной дате: toISOString с 00:00 до 03:00 МСК давал «сегодня» вместо «завтра»
     wrap.innerHTML = `<div class="dcv" role="dialog" aria-label="Сделка">
       <aside class="dcv-left" style="flex-basis:${leftPct}%">
@@ -253,7 +255,7 @@ export async function dealCard(deal, done, opts = {}) {
           ${open.length ? `<div class="dcv-day"><span>Открытые задачи · ${open.length}</span></div>${open.map(taskCard).join("")}` : `<div class="dcv-notask">У сделки нет открытой задачи — поставьте следующий шаг ниже</div>`}</div>
         <div class="dcv-composer">
           <div class="dcv-ctabs">${[["note", "Примечание"], ["task", "Задача"]].map(([k, l]) => `<button data-ct="${k}" class="${composerTab === k ? "on" : ""}">${l}</button>`).join("")}</div>
-          ${composerTab === "task" ? `<div class="dcv-chips"><span>Задача на</span><input type="date" id="tdue" value="${due0}"><input type="time" id="ttime" value="12:00"><span>для</span><select id="tass">${S.people.map((p) => `<option value="${p.id}"${p.id === (deal.responsible || S.profile.person_id) ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
+          ${composerTab === "task" ? `<div class="dcv-chips"><span>Задача на</span><input type="date" id="tdue" value="${due0}"><input type="time" id="ttime" value="12:00"><span>для</span><div id="tass"></div>
             <select id="thead">${HEADERS.map(([k, l, i]) => `<option value="${k}"${header === k ? " selected" : ""}>${i} ${l}</option>`).join("")}</select></div>` : ""}
           <div class="dcv-pill"><textarea id="ctext" rows="1" placeholder="${composerTab === "task" ? "Что нужно сделать" : "Напишите примечание"}"></textarea><button class="dcv-send" id="csend" title="Отправить (Ctrl+Enter)">➤</button></div></div>
       </section></div>`;
@@ -337,13 +339,15 @@ export async function dealCard(deal, done, opts = {}) {
     else {
       const due = $("#tdue", wrap).value, tm = $("#ttime", wrap).value || "12:00";
       header = $("#thead", wrap).value;
-      check(await sb.from("tasks").insert({ deal_id: deal.id, title: text, header, assignee: $("#tass", wrap).value || null, important: true, urgent: !due || due <= addDays(today(), 1), due_at: due ? new Date(`${due}T${tm}:00`).toISOString() : null }));
+      check(await sb.from("tasks").insert({ deal_id: deal.id, title: text, header, ...assignment(taskTeam.get()), important: true, urgent: !due || due <= addDays(today(), 1), due_at: due ? new Date(`${due}T${tm}:00`).toISOString() : null }));
       await dealEvent(deal.id, `Поставлена задача: ${text}`);
     }
     await load(); render();
   };
 
   const bind = () => {
+    const teamHost=$("#tass", wrap);
+    if (teamHost) taskTeam=teamInput(teamHost,eligible(null),[deal.responsible || S.profile.person_id]);
     $$("[data-close]", wrap).forEach((b) => (b.onclick = close));
     $$("[data-close-nav]", wrap).forEach((a) => a.addEventListener("click", () => { wrap.remove(); document.removeEventListener("keydown", onKey); }));
     $("[data-title]", wrap).onclick = editTitle;

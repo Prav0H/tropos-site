@@ -1,23 +1,24 @@
+import { runLeave } from "./ui.js?v=37";
 // «Внедрение» — доска этапов (клиенты и договоры) и «Проекты» — внутренние, списком.
 // Карточка объекта: Обзор, График, Задачи, Документы, Чат, Финансы, Участники. Что видно — галочки участника (objlib.js; в базе — obj_can).
 // Менять объект, этапы и участников может только владелец; участник с галочкой «График: редактировать» — только график.
-import { sb, S, check, personName, shortRead, withProjectExtras } from "./db.js?v=36";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=36";
-import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=36";
-import { isOwnerP, can } from "./access.js?v=36";
-import { overview } from "./overview.js?v=36";
-import { operation, readOperations } from "./operation.js?v=36";
-import { documents } from "./documents.js?v=36";
-import { taskBoard, boardRows } from "./tasks.js?v=36";
-import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=36";
-import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta, loadObjMeta } from "./objlib.js?v=36";
-import { ava, personOf, firstName } from "./people.js?v=36";
-import { dnd, justDragged } from "./drag.js?v=36";
-import { chatView } from "./chat.js?v=36";
-import { delRec } from "./del.js?v=36";
-import { applyTemplateDialog, runBar } from "./settings2.js?v=36";
-import { gprCopy } from "./gprtpl.js?v=36";
-import { meetOnMove, meetForm } from "./cal.js?v=36";
+import { sb, S, check, personName, shortRead, withProjectExtras } from "./db.js?v=37";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, busy, msel, plural } from "./ui.js?v=37";
+import { today, nextWorkday, isWorkday, iso, parse, workdaysUntil } from "./calendar.js?v=37";
+import { isOwnerP, can } from "./access.js?v=37";
+import { overview } from "./overview.js?v=37";
+import { operation, readOperations } from "./operation.js?v=37";
+import { documents } from "./documents.js?v=37";
+import { taskBoard, boardRows } from "./tasks.js?v=37";
+import { gprEditor, gprEnd, gprSummary, leaves, mkS, mkW, syncStageDone } from "./gpr.js?v=37";
+import { KIND, PERM_GROUPS, PRESETS, STATUS, statusName, statusPill, isClosed, closeP, uncheckP, myPerms, objPeople, objUrl, objHref, unreadMap, resetObjMeta, loadObjMeta } from "./objlib.js?v=37";
+import { ava, personOf, firstName } from "./people.js?v=37";
+import { dnd, justDragged } from "./drag.js?v=37";
+import { chatView } from "./chat.js?v=37";
+import { delRec } from "./del.js?v=37";
+import { applyTemplateDialog, runBar } from "./settings2.js?v=37";
+import { gprCopy } from "./gprtpl.js?v=37";
+import { meetOnMove, meetForm } from "./cal.js?v=37";
 
 const owner = () => isOwnerP();
 const clientLabel = (c) => (c ? `${c.kind === "другое" ? "" : c.kind || ""} ${c.name}`.trim() : "");
@@ -40,6 +41,10 @@ const CLIENT_SEL = "client:clients(id,kind,name,phone)";
 // В интерфейсе бюджет относится к внедрению и нужен только владельцу.
 const projectFields = "id,name,kind,status,stage_id,client_id,contract_id,sort,start_date,end_date,done_at,created_at,description,responsible";
 async function loadList(kind) {
+  if (!window.__mockDB) {
+    const result = await sb.rpc("app_projects", {p_kind:kind});
+    if (!result.error && result.data?.kind === kind) return result.data;
+  }
   const [o, m, t, u] = await Promise.all([
     withProjectExtras(sb.from("projects").select(`${projectFields},${CLIENT_SEL}`).eq("kind", kind).order("sort").order("created_at"), null, kind),
     sb.from("project_members").select("project_id,person_id,perms"),
@@ -118,10 +123,10 @@ function dueOf(p) {
 const stOf = (p) => (p.status === "cancelled" ? "archive" : p.status || "active");
 
 /** Раздел «Внедрение» (kind = client, доска этапов) или «Проекты» (kind = dev, список). */
-export async function objectsPage(main, kind) {
+export async function objectsPage(main, kind, initial) {
   const K = KIND[kind], impl = kind === "client";
   let listMode = impl && pref("impl_view") === "list";
-  let L = await shortRead("list:" + kind, () => loadList(kind)), SM = new Map();
+  let L = await shortRead("list:" + kind, () => initial?.kind === kind ? initial : loadList(kind)), SM = new Map();
   const calc = () => (SM = new Map(L.objs.map((p) => [p.id, stats(p, L)])));
   calc();
   let F = (() => { try { const v = JSON.parse(pref("objf2_" + kind) || "{}"); const f = F0(); for (const k of Object.keys(f)) if (Array.isArray(v[k])) f[k] = v[k]; return f; } catch (e) { return F0(); } })();
@@ -437,12 +442,13 @@ export async function objectPage(main, kind, id, tab) {
   // Если карточка закрыта или недоступна, вложенная вкладка может не понадобиться.
   schedule?.catch(() => {}); rows?.catch(() => {});
   // объект вместе с клиентом и договором — одним запросом; участники и непрочитанные — параллельно
-  const [r, mr, un] = await Promise.all([
+  const [r, mr, un] = await shortRead("card:" + id, () => Promise.all([
     withProjectExtras(sb.from("projects").select(`${projectFields},${CLIENT_SEL},contract:contracts!projects_contract_id_fkey(${contractFields()})`).eq("id", id).maybeSingle(), id),
     sb.from("project_members").select("*").eq("project_id", id).order("created_at"),
     unreadMap(),
-  ]);
+  ]), 6000);
   if (r.error) throw new Error(r.error.message);
+  if (!main.isConnected) return;
   const p = r.data;
   if (!p) { main.innerHTML = `<a href="#/${KIND[kind].path}" class="small">← ${KIND[kind].title}</a><div class="empty" style="margin-top:12px">Объект не найден или у вас нет к нему доступа.</div>`; return; }
   if (p.kind !== kind) return location.replace(objUrl(p) + (tab ? "/" + tab : ""));
@@ -450,7 +456,7 @@ export async function objectPage(main, kind, id, tab) {
   const K = KIND[p.kind], own = owner();
   const members = mr.error ? [] : mr.data;
   const perms = myPerms(id, members);
-  const TABS = [(perms.gpr_view || perms.tasks_own || perms.files_view) && ["overview", "Обзор"], perms.gpr_view && ["gpr", "График"], (perms.tasks_own || perms.tasks_all) && ["tasks", "Задачи"], perms.files_view && ["files", "Документы"], perms.chat_read && ["chat", "Чат", un[id] || 0], perms.fin_view && ["fin", "Финансы"], own && ["people", "Участники", members.length]].filter(Boolean);
+  const TABS = [(perms.gpr_view || perms.tasks_own || perms.chat_read) && ["overview", "Обзор"], perms.gpr_view && ["gpr", "График"], (perms.tasks_own || perms.tasks_all) && ["tasks", "Задачи"], perms.files_view && ["files", "Документы"], perms.chat_read && ["chat", "Чат", un[id] || 0], perms.fin_view && ["fin", "Финансы"], own && ["people", "Участники", members.length]].filter(Boolean);
   if (TABS.length && !TABS.some((t) => t[0] === tab)) tab = TABS[0][0];
   const st = p.kind === "client" ? stageOf(p) : null;
   const stageCtl = !st ? "" : own && S.implStages.length > 1 ? `<select class="ob-stage" data-stage style="--sc:${esc(st.color)}" aria-label="Этап">${S.implStages.map((s) => `<option value="${s.id}"${s.id === st.id ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select>` : `<span class="ob-pill" style="--sc:${esc(st.color)}">${esc(st.name)}</span>`;
@@ -470,11 +476,11 @@ export async function objectPage(main, kind, id, tab) {
       ${p.description ? `<div class="ob-desc" data-desc title="Нажмите, чтобы развернуть">${esc(p.description)}</div>` : ""}
       ${TABS.length ? `<nav class="tabs ob-tabs">${TABS.map(([k, l, n]) => `<a href="#/${K.path}/${id}/${k}" class="${tab === k ? "on" : ""}"${tab === k ? ' aria-current="page"' : ""}>${l}${n ? ` <em class="tab-n${k === "chat" ? " un" : ""}" data-tn="${k}">${n}</em>` : ""}</a>`).join("")}</nav>` : ""}</div>
     <div id="obb" class="ob-body ob-${tab}"></div>`;
-  const re = () => objectPage(main, kind, id, tab);
+  const re = () => { if (main.isConnected) { runLeave(); return objectPage(main, kind, id, tab); } };
   const mb = $("[data-meetbox]", main);
-  const loadMeet = async () => {
+  const loadMeet = async (known) => {
     if (!mb) return;
-    const r3 = await sb.from("meetings").select("*").eq("project_id", id).eq("status", "planned").gte("end_at", new Date().toISOString()).order("start_at").limit(1);
+    const r3 = known === null ? {data:[]} : await sb.from("meetings").select("*").eq("project_id", id).eq("status", "planned").gte("end_at", new Date().toISOString()).order("start_at").limit(1);
     if (!mb.isConnected) return;
     const m = !r3.error && r3.data && r3.data[0], sp = mb.querySelector("span");
     sp.innerHTML = "";
@@ -503,7 +509,8 @@ export async function objectPage(main, kind, id, tab) {
   const ds = $("[data-desc]", main); if (ds) ds.onclick = () => ds.classList.toggle("open");
   const box = $("#obb", main);
   if (!TABS.length) { box.innerHTML = `<div class="note">Вам пока не открыт ни один раздел этого объекта. Если нужен доступ — напишите Левону.</div>`; return; }
-  if (tab === "overview") return overview(box, p, perms, members, re, loadMeet, meetWhen);
+  const onRead = () => { const em = $('[data-tn="chat"]', main); if (em) em.remove(); unreadChanged(); };
+  if (tab === "overview") return overview(box, p, perms, members, re, loadMeet, meetWhen, onRead);
   if (tab === "files") return documents(box, p, perms);
   if (tab === "gpr") return gprTab(box, p, contract, perms, members, { re, schedule, dates: () => { const el = $("[data-dates]", main); if (el) el.innerHTML = datesInner(); } });
   if (tab === "tasks") {
@@ -514,7 +521,7 @@ export async function objectPage(main, kind, id, tab) {
     rb();
     return taskBoard($("[data-tb]", box), { projectId: id, members, initialBoard: rows, onReload: rb });
   }
-  if (tab === "chat") return chatView(box, p, perms, () => { const em = $('[data-tn="chat"]', main); if (em) em.remove(); unreadChanged(); });
+  if (tab === "chat" && box.isConnected) return chatView(box, p, perms, onRead);
   if (tab === "fin") return finTab(box, p, perms, contract);
   return peopleTab(box, p, members, perms, re);
 }

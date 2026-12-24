@@ -1,14 +1,15 @@
+import { taskIds, taskNames } from "./assignees.js?v=37";
 // Календарь внутри «Задач» (v26): встречи, задачи со сроком и занятость — день, неделя, месяц.
 // Фильтр — только «Ответственные», общий с матрицей (tasks.js). У каждой задачи — подпись, из какого объекта, проекта или сделки она.
 // Просроченные задачи переезжают на сегодня и горят красным. Встречи, которые никто не взял, видны всем при любом фильтре.
 // Встречи, «Я занят», настройки записи и ссылка для клиентов — окна из cal.js. Что видно — решает база (права calendar и tasks).
-import { sb, S, check, personName } from "./db.js?v=36";
-import { esc, d, $, $$, zk } from "./ui.js?v=36";
-import { today, iso, addDays, addMonths } from "./calendar.js?v=36";
-import { can, isOwnerP } from "./access.js?v=36";
-import { firstName } from "./people.js?v=36";
-import { objOf } from "./objlib.js?v=36";
-import { cfg, meetForm, busyForm, settingsForm, clientLinkDialog, slotDialog } from "./cal.js?v=36";
+import { sb, S, check, personName } from "./db.js?v=37";
+import { esc, d, $, $$, zk } from "./ui.js?v=37";
+import { today, iso, addDays, addMonths } from "./calendar.js?v=37";
+import { can, isOwnerP } from "./access.js?v=37";
+import { firstName } from "./people.js?v=37";
+import { objOf } from "./objlib.js?v=37";
+import { cfg, meetForm, busyForm, settingsForm, clientLinkDialog, slotDialog } from "./cal.js?v=37";
 
 const WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const MON = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
@@ -84,8 +85,8 @@ function lanes(items) {
 const srcText = (s) => (!s ? "" : (s.kind === "deal" ? "Сделка: " : "") + s.name);
 const srcTip = (s) => (!s ? "" : (s.kind === "client" ? "Внедрение: " : s.kind === "dev" ? "Проект: " : "Сделка: ") + s.name);
 function chip(x, ctx, me) {
-  const t = x.t, s = ctx.src(t), cap = srcText(s), who = t.assignee && t.assignee !== me ? firstName(personName(t.assignee)) : "";
-  const tip = [t.title, srcTip(s), who && "Ответственный: " + personName(t.assignee), x.moved ? "Срок был " + d(x.due) : ""].filter(Boolean).join("\n");
+  const t = x.t, s = ctx.src(t), cap = srcText(s), who = taskIds(t).filter(id=>id!==me).map(id=>firstName(personName(id))).join(", ");
+  const tip = [t.title, srcTip(s), taskIds(t).length && "Ответственные · " + taskNames(t), x.moved ? "Срок был " + d(x.due) : ""].filter(Boolean).join("\n");
   return `<button type="button" class="wc-t k-${s ? s.kind : "none"}${x.late ? " late" : ""}${t.status === "done" ? " done" : ""}" data-t="${t.id}" title="${esc(tip)}"><span class="wc-tt">${esc(t.title)}</span>${cap || who ? `<span class="wc-tc"><small>${esc(cap)}</small>${who ? `<i>${esc(who)}</i>` : ""}</span>` : ""}</button>`;
 }
 const meetTip = (m) => { const s = new Date(m.start_at), e = new Date(m.end_at), o = m.project_id && objOf(m.project_id); return [`${hm(s)}–${hm(e)} ${m.client_name || m.title}`, m.person_id ? "Проводит: " + personName(m.person_id) : "Никто не взял", o ? "Объект: " + o.name : "", m.note].filter(Boolean).join("\n"); };

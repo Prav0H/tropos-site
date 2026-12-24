@@ -1,19 +1,20 @@
+import { taskIds, assignment, matchesPeople, teamIcons, eligible, chooseTeam, teamInput } from "./assignees.js?v=37";
 // Задачник: одна доска из 5 столбцов — «Срочно Важно», «Срочно Неважно», «Важно Несрочно», «Неважно Несрочно», «Выполнено» (за 14 дней).
 // Кнопка «Фильтр»: ответственные, период сроков, «Сегодня», «Просрочено», объект; «Запомнить» — у каждого своё (profiles.prefs).
 // Рядом — «Все / Внедрение / Проекты». Та же доска — внутри объекта (вкладка «Задачи»).
 // v26: в общем задачнике переключатель «Матрица / Календарь» (запоминается на устройстве, адрес #/tasks/cal); в календаре (workcal.js)
 // фильтр только «Ответственные» — тот же, что в матрице.
 // Плитки перетаскиваются мышью и пальцем (долгое нажатие). Что можно — решает база (task_can), экран лишь прячет кнопки.
-import { sb, S, check, shortRead } from "./db.js?v=36";
-import { esc, d, $, $$, toast, modal, field, formData, msel, zk, confirmBox } from "./ui.js?v=36";
-import { today, iso, addDays } from "./calendar.js?v=36";
-import { isOwnerP, can } from "./access.js?v=36";
-import { delRec } from "./del.js?v=36";
-import { ava, personOf, firstName } from "./people.js?v=36";
-import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=36";
-import { putFile, openFile, kb } from "./files.js?v=36";
-import { dnd, justDragged } from "./drag.js?v=36";
-import { calView, calReset, calHome } from "./workcal.js?v=36";
+import { sb, S, check, shortRead } from "./db.js?v=37";
+import { esc, d, $, $$, toast, modal, field, formData, msel, zk, confirmBox } from "./ui.js?v=37";
+import { today, iso, addDays } from "./calendar.js?v=37";
+import { isOwnerP, can } from "./access.js?v=37";
+import { delRec } from "./del.js?v=37";
+import { ava, personOf, firstName } from "./people.js?v=37";
+import { loadObjMeta, myPerms, taskCan, objOf, objPeople, objHref, KIND } from "./objlib.js?v=37";
+import { putFile, openFile, kb } from "./files.js?v=37";
+import { dnd, justDragged } from "./drag.js?v=37";
+import { calView, calReset, calHome } from "./workcal.js?v=37";
 
 export const COLS = [
   ["q1", "Срочно Важно", { urgent: true, important: true }],
@@ -103,7 +104,7 @@ export async function taskBoard(root, opts = {}) {
     const F = st.F;
     if (!inScope(t)) return false;
     if (F.q && !(t.title + " " + (t.description || "")).toLowerCase().includes(F.q.toLowerCase())) return false;
-    if (F.people.length && !F.people.includes(t.assignee || "none")) return false;
+    if (!matchesPeople(t, F.people)) return false;
     if (!embedded && F.obj && t.project_id !== F.obj) return false;
     const dd = dueDate(t);
     if ((F.from || F.to) && (!dd || (F.from && dd < F.from) || (F.to && dd > F.to))) return false;
@@ -117,7 +118,7 @@ export async function taskBoard(root, opts = {}) {
     return `<div class="tt${t.status === "done" ? " is-done" : ""}${isOverdue(t) ? " is-late" : ""}${edit ? "" : " ro"}" data-t="${t.id}" data-id="${t.id}">
       <button class="tt-ck" data-done="${t.id}" data-pt="1" title="${t.status === "done" ? "Вернуть в работу" : "Выполнить"}" aria-label="${t.status === "done" ? "Вернуть в работу" : "Выполнить"}"${edit ? "" : " disabled"}></button>
       <div class="tt-b"><div class="tt-tl">${t.header && HEADERS[t.header] ? HEADERS[t.header] + " " : ""}${esc(t.title)}</div>
-        <div class="tt-f">${dl.text ? `<span class="tt-d ${dl.cls}">${esc(dl.text)}</span>` : ""}${s ? `<span class="tt-s k-${s.kind}" title="${esc(tip)}">${esc(s.name)}</span>` : ""}<span class="grow"></span>${t.assignee ? ava(t.assignee) : ""}</div></div></div>`;
+        <div class="tt-f">${dl.text ? `<span class="tt-d ${dl.cls}">${esc(dl.text)}</span>` : ""}${s ? `<span class="tt-s k-${s.kind}" title="${esc(tip)}">${esc(s.name)}</span>` : ""}<span class="grow"></span>${teamIcons(t)}</div></div></div>`;
   };
 
   const objOpts = () => (meta ? meta.objects : []).filter((p) => !["done", "archive", "cancelled"].includes(p.status) || p.id === st.F.obj).filter((p) => st.scope === "all" || (st.scope === "impl" ? p.kind === "client" : p.kind === "dev"));
@@ -158,7 +159,7 @@ export async function taskBoard(root, opts = {}) {
     try { history.replaceState(null, "", view === "cal" ? "#/tasks/cal" : "#/tasks"); } catch (e) { /* адрес — не главное */ }
     draw();
   }));
-  const passWho = (t) => !st.F.people.length || st.F.people.includes(t.assignee || "none");
+  const passWho = (t) => matchesPeople(t, st.F.people);
   const peopleOpts = () => {
     const me = S.profile.person_id, ppl = S.people.filter((p) => p.active !== false);
     return [...ppl.filter((p) => p.id === me), ...ppl.filter((p) => p.id !== me)].map((p) => [p.id, p.id === me ? "Я" : p.name]).concat([["none", "Без исполнителя"]]);
@@ -271,28 +272,28 @@ export async function taskForm(t, done, o = {}) {
   const scope = o && o.scope;
   const objs = t.deal_id || (o && o.fixed) ? [] : meta.objects.filter(canObj).filter((p) => !scope || scope === "all" || (scope === "impl" ? p.kind === "client" : p.kind === "dev"));
   const freeOk = isOwnerP() || can("tasks", "create");
-  const peopleFor = (pid) => (pid ? objPeople(pid, members) : S.people.filter((p) => p.active !== false));
+  const peopleFor = pid => eligible(pid, members);
   const due0 = t.due_at ? dueDate(t) : addDays(today(), 1);
   const fixedObj = o && o.fixed && t.project_id ? objOf(t.project_id) : null;
   modal({
     title: "Новая задача",
     body: `${field("Задача", "title", "", { req: true, attrs: 'maxlength="300" autocomplete="off"' })}${field("Описание", "description", "", { rows: 3 })}
-      <div class="grid3">${field("Срок", "due", due0, { type: "date" })}${field("Время", "time", "18:00", { type: "time" })}<label class="f">Исполнитель<select name="assignee" data-who></select></label></div>
+      <div class="grid2">${field("Срок", "due", due0, { type: "date" })}${field("Время", "time", "18:00", { type: "time" })}</div><div class="f">Ответственные<div data-who></div></div>
       ${t.deal_id ? "" : fixedObj ? `<div class="small muted">${esc(kindOne(fixedObj))}: ${esc(fixedObj.name)}</div>` : `<label class="f">Источник<select name="project_id" data-obj>${freeOk ? `<option value="">— без привязки —</option>` : ""}${objs.map((p) => `<option value="${p.id}"${p.id === t.project_id ? " selected" : ""}>${esc(kindOne(p) + ": " + p.name)}</option>`).join("")}</select></label>`}
       <div class="row tq-flags"><label class="chk"><input type="checkbox" name="urgent"${t.urgent ? " checked" : ""}> Срочно</label><label class="chk"><input type="checkbox" name="important"${t.important ? " checked" : ""}> Важно</label><span class="small muted" data-col></span></div>`,
     footer: `<button class="btn" data-close>Отмена</button><button class="btn primary" data-ok data-pt="1">Создать</button>`,
     onMount: (el, close) => {
       const who = $("[data-who]", el), obj = $("[data-obj]", el);
-      const fillWho = () => { const pid = obj ? obj.value : t.project_id; const list = peopleFor(pid || null); const cur = who.value || t.assignee || ""; who.innerHTML = `<option value="">—</option>${list.map((p) => `<option value="${p.id}"${p.id === cur ? " selected" : ""}>${esc(p.name)}</option>`).join("")}`; };
+      const team = teamInput(who, peopleFor(obj ? obj.value : t.project_id), taskIds(t));
       const colTxt = () => { const u = el.querySelector("[name=urgent]").checked, i = el.querySelector("[name=important]").checked; $("[data-col]", el).textContent = "→ «" + COLS.find((c) => c[0] === colOf({ urgent: u, important: i }))[1] + "»"; };
-      fillWho(); colTxt();
-      if (obj) obj.onchange = fillWho;
+      colTxt();
+      if (obj) obj.onchange = () => team.setOptions(peopleFor(obj.value));
       $$("[name=urgent],[name=important]", el).forEach((c) => (c.onchange = colTxt));
       const ok = el.querySelector("[data-ok]");
       const submit = async () => {
         if (ok.disabled) return; // Enter, пока первая задача ещё сохраняется, — не создавать вторую
         const v = formData(el); if (!v.title) return toast("Введите название задачи", true);
-        const row = { title: v.title.slice(0, 300), description: v.description, assignee: v.assignee || null, urgent: !!v.urgent, important: !!v.important, priority: v.important ? "high" : "medium",
+        const row = { title: v.title.slice(0, 300), description: v.description, ...assignment(team.get()), urgent: !!v.urgent, important: !!v.important, priority: v.important ? "high" : "medium",
           project_id: (obj ? v.project_id : t.project_id) || null, deal_id: t.deal_id || null, due_at: v.due ? new Date(`${v.due}T${v.time || "18:00"}:00`).toISOString() : null };
         ok.disabled = true;
         const r = await sb.from("tasks").insert(row);
@@ -310,10 +311,9 @@ export async function taskForm(t, done, o = {}) {
 /** Карточка задачи — шторка справа (около четверти экрана, v28): параметры сверху, ниже комментарии, отчёты и файлы,
  *  внизу — маленькое поле комментария. Свой комментарий удаляет автор, любой — владелец. o: { members, deals } */
 export async function taskCanvas(t, done, o = {}) {
-  const meta = await loadObjMeta();
-  const members = (o && !Array.isArray(o) && o.members) || meta.members;
-  let deals = (o && !Array.isArray(o) && o.deals) || [];
-  if (t.deal_id && !deals.some((x) => x.id === t.deal_id)) { const r = await sb.from("deals").select("id,title,pipeline_id").eq("id", t.deal_id); deals = r.error ? [] : r.data; }
+  const known = o && !Array.isArray(o) ? o : {};
+  let deals = known.deals || [];
+  const hasContext = !t.project_id || (known.members && (known.project || objOf(t.project_id)));
   const root = document.getElementById("modalRoot");
   const wrap = document.createElement("div"); wrap.className = "dcv-scrim tdr-s"; root.appendChild(wrap);
   const close = () => { wrap.remove(); document.removeEventListener("keydown", onKey); done && done(); };
@@ -322,7 +322,25 @@ export async function taskCanvas(t, done, o = {}) {
   document.addEventListener("keydown", onKey);
   let notes = [];
   const loadNotes = async () => { const r = await sb.from("task_notes").select("*").eq("task_id", t.id).order("created_at"); notes = r.error ? [] : r.data; };
-  await loadNotes();
+  // Карточка открывается сразу, независимые данные запрашиваются параллельно.
+  wrap.innerHTML = `<div class="dcv tdr" role="dialog" aria-label="Задача" aria-busy="true">
+    <header class="dcv-head"><div class="dcv-title grow">${esc(t.title)}</div><button class="dcv-hbtn" data-close data-pt="1" aria-label="Закрыть">✕</button></header>
+    <div class="boot">Загружаю подробности…</div></div>`;
+  wrap.onclick = e => { if (e.target === wrap || e.target.closest("[data-close]")) close(); };
+  let members;
+  try {
+    const [meta, dealRows] = await Promise.all([
+      hasContext ? null : loadObjMeta(),
+      t.deal_id && !deals.some(x=>x.id===t.deal_id) ? sb.from("deals").select("id,title,pipeline_id").eq("id",t.deal_id) : null,
+      loadNotes()
+    ]);
+    if (!wrap.isConnected) return;
+    if (dealRows) deals = dealRows.error ? [] : dealRows.data;
+    members = known.members || meta?.members || [];
+  } catch(e) {
+    if (wrap.isConnected) { close(); toast(e.message,true); }
+    return;
+  }
   const E = () => taskCan(t, "edit", members), DEL = () => taskCan(t, "delete", members);
   const save = async (patch) => {
     const r = await sb.from("tasks").update(patch).eq("id", t.id).select("id");
@@ -333,7 +351,7 @@ export async function taskCanvas(t, done, o = {}) {
   const canDelNote = (n) => n.person_id === S.profile.person_id || isOwnerP();
   const render = () => {
     const prev = wrap.querySelector("#ctext"), draft = prev ? prev.value : "", pb = wrap.querySelector(".tdr-body"), top = pb ? pb.scrollTop : 0;
-    const s = srcOf(t, deals), dl = dueLabel(t), e = E(), comments = Array.isArray(t.comments) ? t.comments : [];
+    const s = t.project_id && known.project?.id===t.project_id ? {obj:known.project, name:known.project.name, kind:known.project.kind} : srcOf(t,deals), dl = dueLabel(t), e = E(), comments = Array.isArray(t.comments) ? t.comments : [];
     const srcHtml = !s ? "Без привязки" : s.obj ? `<span class="tc-src k-${s.kind}">${esc(kindOne(s.obj))}</span> ${esc(s.name)} <button class="btn sm" data-open-obj data-pt="1">Открыть ↗</button>` : s.kind === "deal" && s.deal ? `<span class="tc-src k-deal">Сделка</span> ${esc(s.name)} <button class="btn sm" data-open-deal data-pt="1">Открыть ↗</button>` : esc(s.name);
     const feed = [...comments.map((c, i) => ({ at: c.at, who: c.user, text: c.text, ci: i })), ...notes.map((n) => ({ at: n.created_at, who: (personOf(n.person_id) || {}).name || "—", pid: n.person_id, text: n.text, n }))].sort((a, b) => String(a.at).localeCompare(String(b.at)));
     // крестик «удалить»: свой комментарий — автору, любой — владельцу; старые комментарии из карточки — тому, кто правит задачу
@@ -345,7 +363,7 @@ export async function taskCanvas(t, done, o = {}) {
       <div class="tdr-body">
         <div class="tc-quad" role="group" aria-label="Столбец">${COLS.slice(0, 4).map(([k, l, f]) => `<button data-q="${k}" data-pt="1" class="c-${k}" aria-pressed="${t.urgent === f.urgent && t.important === f.important}"${e ? "" : " disabled"}>${l}</button>`).join("")}</div>
         <div class="dcv-fields">
-          ${row("assignee", "Исполнитель", t.assignee ? `${ava(t.assignee)} ${esc((personOf(t.assignee) || {}).name || "")}` : "", e)}
+          ${row("assignee", "Ответственные", teamIcons(t,true) || "Без ответственных", e)}
           ${row("due", "Срок", t.due_at ? `<span class="tt-d ${dl.cls}">${esc(new Date(t.due_at).toLocaleString("ru-RU", { day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" }))}</span>` : "", e)}
           <div class="dcv-f ro"><div class="dcv-fl">Источник</div><div class="dcv-fv">${srcHtml}</div></div>
           ${t.stage_name || t.run_id ? `<div class="dcv-f ro"><div class="dcv-fl">Шаг шаблона</div><div class="dcv-fv">${t.step ? esc(t.step) : ""}${t.step && t.stage_name ? " · " : ""}${esc(t.stage_name || "")}</div></div>` : ""}
@@ -357,6 +375,7 @@ export async function taskCanvas(t, done, o = {}) {
           <div class="tdr-feed" id="tfeed">${feed.map((c) => `<div class="dcv-note${c.n && c.n.via === "telegram" ? " tg" : ""}"><div class="dcv-note-h">${c.pid ? ava(c.pid) : ""}<b>${esc(c.who)}</b>${c.n && c.n.via === "telegram" ? `<span class="tg-b">Telegram</span>` : ""}<span class="muted">${new Date(c.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>${delB(c)}</div>${c.text ? `<div class="dcv-note-t">${esc(c.text)}</div>` : ""}${c.n && c.n.file_path ? `<button class="tn-file" data-nf="${c.n.id}" data-pt="1">📎 ${esc(c.n.file_name || "файл")}${c.n.file_size ? ` <span class="muted">· ${kb(c.n.file_size)}</span>` : ""}</button>` : ""}</div>`).join("") || `<div class="muted small tdr-none">Комментариев пока нет</div>`}</div></section>
       </div>
       <div class="tdr-composer"><div class="dcv-pill"><button class="dcv-clip" id="cfile" data-pt="1" title="Прикрепить файл" aria-label="Прикрепить файл">📎</button><textarea id="ctext" rows="1" placeholder="Комментарий или отчёт" maxlength="4000" aria-label="Комментарий"></textarea><button class="dcv-send" id="csend" data-pt="1" title="Отправить (Ctrl+Enter)" aria-label="Отправить">➤</button></div></div></div>`;
+    wrap.firstElementChild.style.animation = "none";
     bind();
     if (draft) $("#ctext", wrap).value = draft;
     $(".tdr-body", wrap).scrollTop = top;
@@ -366,18 +385,19 @@ export async function taskCanvas(t, done, o = {}) {
   const edit = (rowEl) => {
     const key = rowEl.dataset.fk, box = rowEl.querySelector(".dcv-fv");
     if (box.querySelector("input,select")) return;
-    let html;
-    if (key === "assignee") { const list = t.project_id ? objPeople(t.project_id, members) : S.people.filter((p) => p.active !== false || p.id === t.assignee); html = `<select aria-label="Исполнитель"><option value="">—</option>${list.map((p) => `<option value="${p.id}"${p.id === t.assignee ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select>`; }
-    else html = `<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="date" aria-label="Дата" value="${t.due_at ? dueDate(t) : ""}"><input type="time" aria-label="Время" value="${dueTime(t)}"></div>`;
+    if (key === "assignee") {
+      return chooseTeam(eligible(t.project_id, members), taskIds(t), async ids => {
+        if (!await save(assignment(ids))) return false;
+        render();
+      });
+    }
+    const html = `<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="date" aria-label="Дата" value="${t.due_at ? dueDate(t) : ""}"><input type="time" aria-label="Время" value="${dueTime(t)}"></div>`;
     box.classList.remove("is-empty"); box.innerHTML = html;
     if (key === "due") {
       const [di, ti] = box.querySelectorAll("input"); di.focus();
       const commit = () => setTimeout(async () => { if (box.contains(document.activeElement)) return; const v = di.value ? new Date(`${di.value}T${ti.value || "18:00"}:00`).toISOString() : null; if (v !== t.due_at) await save({ due_at: v }); render(); }, 0);
       di.onblur = ti.onblur = commit; return;
     }
-    const inp = box.firstElementChild; inp.focus();
-    inp.onchange = async () => { await save({ assignee: inp.value || null }); render(); };
-    inp.onblur = () => setTimeout(() => { if (wrap.isConnected && box.contains(inp)) render(); }, 150);
   };
   const bind = () => {
     $$("[data-close]", wrap).forEach((b) => (b.onclick = close));
@@ -394,7 +414,7 @@ export async function taskCanvas(t, done, o = {}) {
       inp.onblur = async () => { const v = inp.value.trim(); if (v && v !== t.title) await save({ title: v }); render(); };
     };
     if (tt) { tt.onclick = (e) => editTitle(e.currentTarget); tt.onkeydown = (e) => { if (e.key === "Enter") editTitle(e.currentTarget); }; }
-    const oo = $("[data-open-obj]", wrap); if (oo) oo.onclick = () => window.open(objHref(objOf(t.project_id)), "_blank", "noopener");
+    const oo = $("[data-open-obj]", wrap); if (oo) oo.onclick = () => window.open(objHref(known.project || objOf(t.project_id)), "_blank", "noopener");
     const od = $("[data-open-deal]", wrap); if (od) od.onclick = () => { const dl = deals.find((x) => x.id === t.deal_id); window.open(location.origin + location.pathname + `#/deals/${dl.pipeline_id}`, "_blank", "noopener"); };
     // «Удалить задачу»: окно «Удалить?» открывается поверх шторки; пока оно открыто, кнопка не нажимается второй раз
     const tdl = $("[data-del]", wrap);

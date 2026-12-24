@@ -1,3 +1,4 @@
+import { assignedTo, teamIcons } from "./assignees.js?v=37";
 // Главная — рабочий стол. v27 — по макету «Рабочий стол» (knowledge/ui-rules.md): плитки на сетке 12 колонок
 // с шириной и высотой (строка 56 px); что не влезло — прокрутка внутри плитки. Плитки показывают то, что требует
 // внимания сегодня, фильтры — прямо в плитке: «Задачи» (сроки, мои / все, важность с выбором нескольких),
@@ -5,14 +6,14 @@
 // «Проекты» (только проекты с задачами на сегодня, под проектом — задачи). «Настроить стол»: перетащить плитку,
 // размер — за правый нижний угол (или стрелками), скрыть, «Добавить». Стол у каждого свой и хранится в базе
 // (profiles.prefs.dash) — одинаковый на телефоне и компьютере; новому сотруднику — «Задачи», «Внедрение», «Проекты».
-import { withProjectExtras, sb, S, autoAcceptActs, shortRead } from "./db.js?v=36";
-import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=36";
-import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=36";
-import { can, onlyOwn } from "./access.js?v=36";
-import { taskCanvas, taskForm } from "./tasks.js?v=36";
-import { planDates, leaves } from "./gpr.js?v=36";
-import { avaDot } from "./people.js?v=36";
-import { dnd } from "./drag.js?v=36";
+import { withProjectExtras, sb, S, autoAcceptActs, shortRead } from "./db.js?v=37";
+import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=37";
+import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=37";
+import { can, onlyOwn } from "./access.js?v=37";
+import { taskCanvas, taskForm } from "./tasks.js?v=37";
+import { planDates, leaves } from "./gpr.js?v=37";
+import { avaDot } from "./people.js?v=37";
+import { dnd } from "./drag.js?v=37";
 
 const W = {
   today: { title: "Задачи", href: "#/tasks", w: 8, h: 6, see: () => can("tasks", "see") },
@@ -139,7 +140,7 @@ export async function dashboard(main, D0) {
   const lateT = (t) => t.status !== "done" && !!dueD(t) && dueD(t) < t0;
   const byDue = (a, b) => String(a.due_at || "9999").localeCompare(String(b.due_at || "9999")) || QO[quad(a)] - QO[quad(b)];
   // В проекте база уже отобрала задачи по правам участника.
-  const scopeT = (t) => !!t.project_id || !onlyOwn("tasks") || t.assignee === me;
+  const scopeT = (t) => !!t.project_id || !onlyOwn("tasks") || assignedTo(t,me);
   const mineOnly = onlyOwn("tasks") && !S.memberships.some(m => m.perms?.tasks_all);
   const SRCN = { deal: "Продажи", client: "Внедрение", dev: "Проекты" };
   const srcOf = (t) => (t.deal_id ? "deal" : t.project_id ? ((P[t.project_id] || {}).kind === "dev" ? "dev" : "client") : "none");
@@ -147,7 +148,7 @@ export async function dashboard(main, D0) {
   const when = (t) => { const x = dueD(t); if (!x) return "без срока"; if (x < t0) return `просрочено ${daysBetween(x, t0)} дн.`; if (x === t0) return hhmm(t.due_at) || "сегодня"; if (x === t1) return "завтра"; return dd5(x); };
   const wTasks = () => {
     const tw = mineOnly ? "mine" : ST.tw;
-    const base = tasks.filter((t) => (tw === "all" || t.assignee === me) && (!ST.imp.length || ST.imp.includes(quad(t))));
+    const base = tasks.filter((t) => (tw === "all" || assignedTo(t,me)) && (!ST.imp.length || ST.imp.includes(quad(t))));
     const open = base.filter((t) => t.status !== "done" && (ST.tf === "all" || (ST.tf === "late" ? lateT(t) : dueD(t) === t0))).sort(byDue);
     // выполненные сегодня остаются в списке зачёркнутыми
     const done = ST.tf === "late" ? [] : base.filter((t) => t.status === "done" && t.done_at && iso(new Date(t.done_at)) === t0).sort((a, b) => String(a.done_at).localeCompare(String(b.done_at)));
@@ -155,7 +156,7 @@ export async function dashboard(main, D0) {
       return `<div class="dt-row${dn ? " done" : ""}" data-task="${t.id}">
         <button class="dt-ck${lt ? " late" : ""}" data-tdone="${t.id}" aria-pressed="${dn}" aria-label="${dn ? "Вернуть задачу" : "Выполнить задачу"}: ${esc(t.title)}"><span>${dn ? IC.tick : ""}</span></button>
         <div class="dt-m"><span class="dt-t"><i style="background:${QC[k]}" role="img" aria-label="${QN[k]}" title="${QN[k]}"></i><span>${esc(t.title)}</span></span><span class="dt-s">${esc(subOf(t))}</span></div>
-        <span class="dt-d${lt ? " late" : ""}">${esc(dn ? "выполнено" : when(t))}</span>${avaDot(t.assignee)}</div>`; };
+        <span class="dt-d${lt ? " late" : ""}">${esc(dn ? "выполнено" : when(t))}</span>${teamIcons(t)}</div>`; };
     return { n: open.length,
       tools: can("tasks", "create") ? `<button class="dw-ic" data-tadd aria-label="Новая задача" title="Новая задача">${IC.plus}</button>` : "",
       body: `<div class="dt-f">${seg("tf", ST.tf, [["all", "Все сроки"], ["late", "Просроченные"], ["today", "Сегодня"]], "Срок")}

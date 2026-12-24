@@ -1,20 +1,20 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=36";
-import { esc, toast, runLeave } from "./ui.js?v=36";
-import * as V from "./views.js?v=36";
-import * as CRM from "./crm.js?v=36";
-import { tasksPage } from "./tasks.js?v=36";
-import { objectsPage, objectPage } from "./objects.js?v=36";
-import { settings } from "./settings.js?v=36";
-import { unreadMap, loadObjMeta } from "./objlib.js?v=36";
-import { avaDot } from "./people.js?v=36";
-import { offerNew } from "./offers.js?v=36";
-import { financePage } from "./finance.js?v=36";
-import { telegramDialog } from "./cal.js?v=36";
-import { dashboard } from "./dash.js?v=36";
-import { observeSession, leaveDevice, loadScope } from "./session.js?v=36";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=36";
-import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=36";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=37";
+import { esc, toast, runLeave } from "./ui.js?v=37";
+import * as V from "./views.js?v=37";
+import * as CRM from "./crm.js?v=37";
+import { tasksPage } from "./tasks.js?v=37";
+import { objectsPage, objectPage } from "./objects.js?v=37";
+import { settings } from "./settings.js?v=37";
+import { unreadMap, loadObjMeta } from "./objlib.js?v=37";
+import { avaDot } from "./people.js?v=37";
+import { offerNew } from "./offers.js?v=37";
+import { financePage } from "./finance.js?v=37";
+import { telegramDialog } from "./cal.js?v=37";
+import { dashboard } from "./dash.js?v=37";
+import { observeSession, leaveDevice, loadScope } from "./session.js?v=37";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=37";
+import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=37";
 
 export const APP_VERSION = "1.0.0";
 // v27: номер версии — из адреса этого файла (main.js?v=N); на сервере версия записана в sw.js («tropos-vN»)
@@ -96,7 +96,7 @@ function shell() {
 }
 
 let routeN = 0;
-async function route() {
+async function route(initial) {
   const main = document.getElementById("main");
   if (!main) return;
   const h = location.hash.replace(/^#\/?/, "");
@@ -133,8 +133,8 @@ async function route() {
     else if (key === "pipelines") await CRM.pipelinesSettings(box);
     else if (key === "analytics") await CRM.analytics(box);
     else if (key === "tasks") await tasksPage(box, id);
-    else if (key === "impl") id ? await objectPage(box, "client", id, sub) : await objectsPage(box, "client");
-    else if (key === "projects") id ? await objectPage(box, "dev", id, sub) : await objectsPage(box, "dev");
+    else if (key === "impl") id ? await objectPage(box, "client", id, sub) : await objectsPage(box, "client", initial?.listing);
+    else if (key === "projects") id ? await objectPage(box, "dev", id, sub) : await objectsPage(box, "dev", initial?.listing);
     else if (key === "offers") await offerNew(box, sub);
     else if (key === "settings") await settings(box, id, sub);
     else box.innerHTML = `<div class="empty">Раздел не найден</div>`;
@@ -146,16 +146,17 @@ async function route() {
       box.querySelector("[data-reload]").onclick = () => location.reload();
     }
   }
-  if (my === routeN) window.scrollTo(0, 0);
-  refreshBadges();
+  if (my !== routeN) return;
+  window.scrollTo(0, 0);
+  refreshBadges(initial?.listing?.unread);
 }
 
 /* непрочитанные сообщения чатов — числа у «Внедрения» и «Проектов» в меню */
 let badgeT = 0;
-async function refreshBadges() {
+async function refreshBadges(known) {
   if (Date.now() - badgeT < 3000) return; badgeT = Date.now();
   try {
-    const un = await unreadMap();
+    const un = known ?? await unreadMap();
     const meta = Object.keys(un).length ? await loadObjMeta() : { objects: [] };
     const sum = { impl: 0, projects: 0 };
     for (const [pid, n] of Object.entries(un)) { const o = meta.objects.find((x) => x.id === pid); if (o) sum[o.kind === "dev" ? "projects" : "impl"] += n; }
@@ -183,9 +184,11 @@ async function start() {
     if (!data.session) return loginView();
     S.user = data.session.user;
   } catch (e) { return bootStuck(); }
+  let initial;
   try {
-    await limit(loadRefs(), 20000);
-    if (!await limit(loadScope(), 16000)) {
+    const kind = ({"#/projects":"dev","#/impl":"client"})[location.hash] || null;
+    initial = await limit(loadRefs(kind), 20000);
+    if (!await limit(loadScope(initial), 16000)) {
       S.user = S.profile = null;
       await sb.auth.signOut({scope:"local"});
       return loginView("Доступ к программе закрыт. Обратитесь к владельцу.");
@@ -193,7 +196,7 @@ async function start() {
   } catch { return bootStuck(); }
   shell();
   watchUi();
-  route();
+  route(initial);
 }
 
 // профиль: скрыли или вернули раздел — перерисовать меню

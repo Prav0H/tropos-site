@@ -1,8 +1,9 @@
+import { assignedTo } from "./assignees.js?v=37";
 // Объекты: «Внедрение» (projects.kind = client) и «Проекты» (kind = dev). Участники и их галочки по 5 подразделам.
 // Те же правила проверяет база (sql/16_objects_security.sql: obj_can, task_can, pm_norm) — здесь только для кнопок на экране.
-import { sb, S, check, shortRead } from "./db.js?v=36";
-import { can, isOwnerP } from "./access.js?v=36";
-import { esc } from "./ui.js?v=36";
+import { sb, S, check, shortRead } from "./db.js?v=37";
+import { can, isOwnerP } from "./access.js?v=37";
+import { esc } from "./ui.js?v=37";
 
 export const KIND = {
   client: { title: "Внедрение", one: "Внедрение", path: "impl", res: "impl" },
@@ -97,7 +98,7 @@ export function objPeople(pid, members) {
 export function taskCan(t, what, members) {
   if (isOwnerP()) return true;
   const me = S.profile && S.profile.person_id;
-  const own = (!!t.assignee && t.assignee === me) || (!!t.created_person && t.created_person === me) || (!!t.created_by && t.created_by === S.profile.id) || !t.id;
+  const own = (assignedTo(t,me)) || (!!t.created_person && t.created_person === me) || (!!t.created_by && t.created_by === S.profile.id) || !t.id;
   if (t.project_id) {
     const p = myPerms(t.project_id, members);
     if (what === "see") return !!(p.tasks_all || (own && p.tasks_own));

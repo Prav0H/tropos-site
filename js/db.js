@@ -1,6 +1,6 @@
 // Подключение к базе и общая бизнес-логика.
-import { today, nextWorkday, addWorkdays, addMonths, dmyShort } from "./calendar.js?v=36";
-import { computeTranches, computeStages } from "./docs.js?v=36";
+import { today, nextWorkday, addWorkdays, addMonths, dmyShort } from "./calendar.js?v=37";
+import { computeTranches, computeStages } from "./docs.js?v=37";
 
 export const SB_URL = "https://evmqihsukrbasnoyaduv.supabase.co";
 export const SB_KEY = "sb_publishable_m0mzaiDkpVLo2rBEeKZhIQ_wDY0FM9W";
@@ -12,7 +12,7 @@ export async function netFetch(input, init = {}) {
   const url = typeof input === "string" ? input : input.url;
   if (/\/storage\/v1\//.test(url)) return fetch(input, init);
   const method = String(init.method || (typeof input === "object" && input.method) || "GET").toUpperCase();
-  const read = method === "GET" || method === "HEAD" || /\/rest\/v1\/rpc\/(obj_unread|project_extras)/.test(url);
+  const read = method === "GET" || method === "HEAD" || /\/rest\/v1\/rpc\/(obj_unread|project_extras|app_start|app_projects)/.test(url);
   if (read) return request(input, init, true);
   writes++; clearRecent();
   try { return await request(input, init, false); }
@@ -96,7 +96,19 @@ export function check({ data, error }) {
   return data;
 }
 
-export async function loadRefs() {
+export async function loadRefs(kind = null) {
+  // Один запрос под правами текущего пользователя. Предыдущая схема и стенд работают без него.
+  const user = S.user?.id;
+  if (user && !window.__mockDB) {
+    const { data, error } = await sb.rpc("app_start", {p_kind:kind});
+    if (S.user?.id !== user) throw new Error("Пользователь изменился");
+    if (!error && data?.uid === user) {
+      for (const key of ["people","packages","services","profiles","ttpls","implStages"]) S[key] = data[key];
+      S.settings = data.settings || { executor:{}, templates:{}, shares:[], holidays:[], options:{} };
+      S.profile = S.profiles.find(p => p.id === user) || null;
+      return { memberships:data.memberships, listing:data.listing };
+    }
+  }
   const [st, ppl, pk, sv, pf, tt, is] = await Promise.all([
     sb.from("settings").select("*").eq("id", 1).maybeSingle(),
     sb.from("people").select("*").order("name"),

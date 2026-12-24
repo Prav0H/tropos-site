@@ -1,14 +1,15 @@
+import { assignedTo } from "./assignees.js?v=37";
 // Экраны программы.
-import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=36";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=36";
-import { today, workdaysUntil, addWorkdays, dmy } from "./calendar.js?v=36";
-import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=36";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=36";
-import { moneyWords } from "./words.js?v=36";
-import { getSel, setSel, priceList, offersPage } from "./offers.js?v=36";
-import { projectFromContract } from "./objects.js?v=36";
-import { can } from "./access.js?v=36";
-import { delBtn, delHead, delRec, filePaths } from "./del.js?v=36";
+import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=37";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=37";
+import { today, workdaysUntil, addWorkdays, dmy } from "./calendar.js?v=37";
+import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=37";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=37";
+import { moneyWords } from "./words.js?v=37";
+import { getSel, setSel, priceList, offersPage } from "./offers.js?v=37";
+import { projectFromContract } from "./objects.js?v=37";
+import { can } from "./access.js?v=37";
+import { delBtn, delHead, delRec, filePaths } from "./del.js?v=37";
 
 const clientLabel = (c) => (c ? partyShort(c) : "—");
 const monthKey = (s) => String(s || "").slice(0, 7);
@@ -25,7 +26,7 @@ export async function dashboard(main) {
     sb.from("clients").select("id,kind,name"),
   ]).then((r) => r.map(check));
   const myTasks = check(await sb.from("tasks").select("*").neq("status", "done").not("due_at", "is", null).lte("due_at", new Date(new Date().setHours(23, 59, 59, 999)).toISOString()).order("due_at"));
-  const mine = myTasks.filter((x) => x.assignee === S.profile.person_id);
+  const mine = myTasks.filter((x) => assignedTo(x,S.profile.person_id));
   const o = S.settings.options || {}, planN = Number(o.plan_contracts) || 2, planS = Number(o.plan_amount) || 100000;
   const cl = Object.fromEntries(cls.map((c) => [c.id, c]));
   const cmap = Object.fromEntries(cs.map((c) => [c.id, c]));

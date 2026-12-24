@@ -1,7 +1,7 @@
 // В хранилище браузера остаётся только штатный сеанс Supabase. Код входа не сохраняем.
-import { sb, S, check, clearRecent, isOwner } from "./db.js?v=36";
-import { runLeave } from "./ui.js?v=36";
-import { resetObjMeta } from "./objlib.js?v=36";
+import { sb, S, check, clearRecent, isOwner } from "./db.js?v=37";
+import { runLeave } from "./ui.js?v=37";
+import { resetObjMeta } from "./objlib.js?v=37";
 
 function reset() {
   runLeave();
@@ -30,17 +30,19 @@ async function memberships(person) {
   return check(await sb.from("project_members").select("project_id,perms,projects(kind)").eq("person_id",person).order("project_id"));
 }
 
-export async function loadScope() {
+export async function loadScope(initial) {
   S.memberships = [];
   if (!S.profile) return false;
   if (isOwner()) return true;
   const person = S.people.find(p => p.id === S.profile.person_id);
   if (!person || person.active === false) return false;
-  S.memberships = await memberships(person.id);
+  S.memberships = initial?.memberships ?? await memberships(person.id);
   return true;
 }
 
 // Изменение прав владельцем должно отразиться и в уже открытой вкладке.
+const signature = data => JSON.stringify(data, (_, v) => v && typeof v === "object" && !Array.isArray(v)
+  ? Object.fromEntries(Object.keys(v).sort().map(k => [k,v[k]])) : v);
 let checking = false, checkedAt = 0;
 async function syncScope(force = false) {
   const id = S.user?.id, profile = S.profile;
@@ -61,8 +63,8 @@ async function syncScope(force = false) {
         memberships(current.person_id)
       ]);
       if (S.user?.id !== id) return;
-      if (!person || person.active === false || JSON.stringify(person.permissions) !== JSON.stringify(me?.permissions) ||
-          JSON.stringify(rights) !== JSON.stringify(S.memberships)) {
+      if (!person || person.active === false || signature(person.permissions) !== signature(me?.permissions) ||
+          signature(rights) !== signature(S.memberships)) {
         reset();
         location.reload();
       }

@@ -2,10 +2,10 @@
 // Новые сообщения приходят сразу (Supabase Realtime — доступ проверяют те же правила базы, что и для чтения).
 // Безопасность: текст всегда экранируется; кликабельны только ссылки http(s), они открываются в новой вкладке без доступа к программе;
 // файлы лежат в закрытом хранилище (chat/<объект>/…), ссылки на них временные; HTML и прочее открывается только скачиванием.
-import { sb, S } from "./db.js?v=36";
-import { esc, $, $$, toast, confirmBox, onLeave, zk } from "./ui.js?v=36";
-import { ava, personOf, firstName } from "./people.js?v=36";
-import { putFile, openFile, thumbUrls, isImage, kb } from "./files.js?v=36";
+import { sb, S } from "./db.js?v=37";
+import { esc, $, $$, toast, confirmBox, onLeave, zk } from "./ui.js?v=37";
+import { ava, personOf, firstName } from "./people.js?v=37";
+import { putFile, openFile, thumbUrls, isImage, kb } from "./files.js?v=37";
 
 const URL_RE = /\bhttps?:\/\/[^\s<>"'`]+/gi;
 /** Текст сообщения → безопасный HTML: всё экранировано, ссылки http(s) — кликабельные. */
@@ -29,28 +29,32 @@ const coarse = () => window.matchMedia && window.matchMedia("(pointer: coarse)")
  * Чат в элементе root. perms — галочки человека в объекте (chat_read, chat_write, chat_del_own).
  * onRead() — после отметки «прочитано» (обновить значки непрочитанных).
  */
-export async function chatView(root, p, perms, onRead) {
+export async function chatView(root, p, perms, onRead, compact = false) {
   const me = S.profile && S.profile.person_id;
   const owner = S.profile && S.profile.role === "owner";
   let msgs = [], thumbs = {}, alive = true, sending = false;
   root.innerHTML = `<div class="ch" data-ch><div class="ch-feed" data-feed role="log" aria-live="polite" aria-label="Сообщения"><div class="boot">Загрузка…</div></div>
     ${perms.chat_write ? `<div class="ch-comp"><button type="button" class="ch-clip" data-clip data-pt="1" title="Прикрепить файл" aria-label="Прикрепить файл">📎</button><textarea data-text rows="1" maxlength="8000" placeholder="Сообщение" aria-label="Сообщение"></textarea><button type="button" class="ch-send" data-send data-pt="1" title="Отправить" aria-label="Отправить">➤</button></div>` : `<div class="ch-ro small muted">Вы можете только читать этот чат</div>`}</div>`;
   const box = $("[data-ch]", root), feed = $("[data-feed]", root), ta = $("[data-text]", root);
-  const fit = () => { if (!box.isConnected) return; const k = zk(), m = box.closest("main"), pb = m ? parseFloat(getComputedStyle(m).paddingBottom) || 0 : 0; box.style.height = Math.max(320, window.innerHeight / k - box.getBoundingClientRect().top / k - pb - 6) + "px"; };
+  const fit = () => { if (compact || !box.isConnected) return; const k = zk(), m = box.closest("main"), pb = m ? parseFloat(getComputedStyle(m).paddingBottom) || 0 : 0; box.style.height = Math.max(320, window.innerHeight / k - box.getBoundingClientRect().top / k - pb - 6) + "px"; };
 
   const load = async () => {
-    const r = await sb.from("obj_messages").select("*").eq("project_id", p.id).order("created_at", { ascending: false }).limit(300);
+    const r = await sb.from("obj_messages").select("*").eq("project_id", p.id).order("created_at", { ascending: false }).limit(compact ? 25 : 300);
     if (r.error) { feed.innerHTML = `<div class="empty">${esc(r.error.message)}</div>`; return false; }
     msgs = (r.data || []).reverse();
     await loadThumbs();
     return true;
   };
   const loadThumbs = async () => { const need = msgs.filter((m) => m.file_path && isImage(m.file_name) && !thumbs[m.file_path]).map((m) => m.file_path); if (need.length) Object.assign(thumbs, await thumbUrls(need)); };
-  let readT = null;
+  let readT = null, visible = !compact, loaded = false, lastRead = null;
   const markRead = () => {
-    if (!me || document.hidden || !alive) return;
+    if (!me || document.hidden || !alive || !loaded || !visible || !nearBottom() || !msgs.length || lastRead === msgs.at(-1).id) return;
+    const last = msgs.at(-1);
     clearTimeout(readT);
-    readT = setTimeout(() => sb.from("obj_reads").upsert({ project_id: p.id, person_id: me, read_at: new Date().toISOString() }).then((r) => { if (!r.error && onRead) onRead(); }), 300);
+    readT = setTimeout(() => {
+      if (!alive || !visible || document.hidden || !nearBottom()) return;
+      sb.from("obj_reads").upsert({ project_id: p.id, person_id: me, read_at: last.created_at }).then((r) => { if (!r.error && alive) { lastRead = last.id; onRead?.(); } });
+    }, 350);
   };
   const nearBottom = () => feed.scrollHeight - feed.scrollTop - feed.clientHeight < 140;
 
@@ -84,7 +88,7 @@ export async function chatView(root, p, perms, onRead) {
       msgs = msgs.filter((x) => x.id !== m.id); draw();
     }));
   };
-  const add = async (row) => { if (!row || msgs.some((m) => m.id === row.id)) return; msgs.push(row); msgs.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))); await loadThumbs(); draw(true); };
+  const add = async (row) => { if (!row || msgs.some((m) => m.id === row.id)) return; msgs.push(row); msgs.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))); if (compact && msgs.length > 25) msgs = msgs.slice(-25); await loadThumbs(); draw(row.person_id === me); };
 
   const send = async () => {
     if (sending || !ta) return;
@@ -127,11 +131,17 @@ export async function chatView(root, p, perms, onRead) {
     .on("postgres_changes", { event: "DELETE", schema: "public", table: "obj_messages" }, (ev) => { const id = ev.old && ev.old.id; if (alive && id && msgs.some((m) => m.id === id)) { msgs = msgs.filter((m) => m.id !== id); draw(); } })
     .subscribe();
   const vis = async () => { if (document.hidden || !alive) return; if (await load()) { draw(); markRead(); } };
+  const visibility = compact ? new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting && entry.intersectionRatio >= .5;
+    if (visible) markRead();
+  }, { threshold: [0, .5] }) : null;
+  visibility?.observe(feed);
+  feed.addEventListener("scroll", markRead, {passive:true});
   document.addEventListener("visibilitychange", vis);
   window.addEventListener("resize", fit);
-  onLeave(() => { alive = false; clearTimeout(readT); sb.removeChannel(chan); document.removeEventListener("visibilitychange", vis); window.removeEventListener("resize", fit); });
+  onLeave(() => { alive = false; visibility?.disconnect(); clearTimeout(readT); sb.removeChannel(chan); document.removeEventListener("visibilitychange", vis); window.removeEventListener("resize", fit); });
 
   fit();
-  if (await load()) { draw(true); markRead(); }
-  if (ta && !coarse()) ta.focus();
+  if (await load() && alive) { loaded = true; draw(true); markRead(); }
+  if (ta && alive && !compact && !coarse()) ta.focus();
 }

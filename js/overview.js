@@ -1,12 +1,13 @@
-import { sb, check } from "./db.js?v=36";
-import { esc, d, $, $$, toast } from "./ui.js?v=36";
-import { today, nextWorkday, addDays, iso, parse } from "./calendar.js?v=36";
-import { planDates, gprSummary } from "./gpr.js?v=36";
-import { objUrl } from "./objlib.js?v=36";
-import { ava, shortName } from "./people.js?v=36";
-import { taskForm } from "./tasks.js?v=36";
-import { meetForm } from "./cal.js?v=36";
-import { fileCards } from "./documents.js?v=36";
+import { teamIcons } from "./assignees.js?v=37";
+import { sb, check } from "./db.js?v=37";
+import { esc, d, $, $$, toast } from "./ui.js?v=37";
+import { today, nextWorkday, addDays, iso, parse } from "./calendar.js?v=37";
+import { planDates, gprSummary } from "./gpr.js?v=37";
+import { objUrl } from "./objlib.js?v=37";
+import { shortName } from "./people.js?v=37";
+import { taskForm } from "./tasks.js?v=37";
+import { meetForm } from "./cal.js?v=37";
+import { chatView } from "./chat.js?v=37";
 
 const day = (s) => parse(s).toLocaleDateString("ru", {day:"numeric", month:"short"}).replace(".","");
 const delta = (a,b) => Math.round((parse(b)-parse(a))/86400000);
@@ -37,32 +38,32 @@ function roadmap(p) {
     }).join("")}</a>`;
 }
 
-export async function overview(box,p,perms,members,re,loadMeet,meetWhen) {
+export async function overview(box,p,perms,members,re,loadMeet,meetWhen,onRead) {
   const href=objUrl(p), tasks=perms.tasks_own || perms.tasks_all;
   box.innerHTML=`<div class="ov-grid">
     ${perms.gpr_view?`<section class="ov-panel ov-plan">${roadmap(p)}<div data-next></div></section>`:'<div data-next class="ov-wide"></div>'}
     ${tasks?`<section class="ov-panel"><header><a href="${href}/tasks">Ближайшие задачи ↗</a></header><div data-upcoming></div></section>`:""}
-    ${perms.files_view?`<section class="ov-panel"><header><a href="${href}/files">Документы ↗</a><span class="grow"></span>${perms.files_add?`<a class="btn sm" href="${href}/files/new" aria-label="Добавить документ">＋</a>`:""}</header><div data-cards></div></section>`:""}
-    ${!tasks&&!perms.files_view&&!perms.gpr_view?'<div class="ov-none">Выберите доступную вкладку выше</div>':""}
+    ${perms.chat_read?`<section class="ov-panel ov-chat"><header><a href="${href}/chat">Чат проекта ↗</a><span class="grow"></span><small>Последние сообщения</small></header><div data-chat></div></section>`:""}
+    ${!tasks&&!perms.chat_read&&!perms.gpr_view?'<div class="ov-none">Выберите доступную вкладку выше</div>':""}
   </div>`;
   async function upcoming() {
     const list=check(await sb.from("tasks").select("*").eq("project_id",p.id).neq("status","done").order("due_at",{ascending:true,nullsFirst:false}).limit(5));
     const node=$("[data-upcoming]",box);
     node.innerHTML=list.map(t=>{
       const due=t.due_at && iso(new Date(t.due_at)), late=t.due_at && new Date(t.due_at)<new Date();
-      return `<button type="button" class="ov-task" data-task="${t.id}"><span>○</span><span class="grow">${esc(t.title)}</span>${ava(t.assignee)}
+      return `<button type="button" class="ov-task" data-task="${t.id}"><span>○</span><span class="grow">${esc(t.title)}</span>${teamIcons(t)}
         <time class="${late?"late":due===today()?"current":""}">${!due?"Без срока":due===today()?"Сегодня":day(due)}</time></button>`;
     }).join("") || '<div class="ov-none">Нет открытых задач</div>';
-    $$("[data-task]",node).forEach((b,i)=>b.onclick=()=>taskForm(list[i],re,{members}).catch(e=>toast(e.message,true)));
+    $$("[data-task]",node).forEach((b,i)=>b.onclick=()=>taskForm(list[i],re,{members,project:p}).catch(e=>toast(e.message,true)));
   }
   async function meeting() {
     const r=await sb.from("meetings").select("*").eq("project_id",p.id).eq("status","planned").gte("end_at",new Date().toISOString()).order("start_at").limit(1);
     const m=check(r)?.[0], slot=$("[data-next]",box);
-    if(!m) { slot.hidden=true; if(p.kind==="client") await loadMeet(); return; }
+    if(!m) { slot.hidden=true; if(p.kind==="client") await loadMeet(null); return; }
     slot.innerHTML=`<button class="ov-meeting">▣　Ближайшая встреча　·　${esc(m.title||"Встреча")}　·　${esc(meetWhen(m))}</button>`;
     slot.firstChild.onclick=()=>meetForm(m,re);
   }
   const showError=selector=>e=>{ const el=$(selector,box); if(el) el.innerHTML=`<div class="ov-none">${esc(e.message)}</div>`; };
   await Promise.all([meeting().catch(showError("[data-next]")),tasks&&upcoming().catch(showError("[data-upcoming]")),
-    perms.files_view&&fileCards($("[data-cards]",box),p).catch(showError("[data-cards]"))]);
+    perms.chat_read&&box.isConnected&&chatView($("[data-chat]",box),p,perms,onRead,true).catch(showError("[data-chat]"))]);
 }
