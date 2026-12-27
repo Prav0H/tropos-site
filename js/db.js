@@ -1,6 +1,7 @@
 // Подключение к базе и общая бизнес-логика.
-import { today, nextWorkday, addWorkdays, addMonths, dmyShort } from "./calendar.js?v=44";
-import { computeTranches, computeStages } from "./docs.js?v=44";
+import { today, nextWorkday, addWorkdays, addMonths, dmyShort } from "./calendar.js?v=45";
+import { computeTranches, computeStages } from "./docs.js?v=45";
+import { entryRequest, loadEntry, receive } from "./entry_net.js?v=45";
 
 export const SB_URL = "https://evmqihsukrbasnoyaduv.supabase.co";
 export const SB_KEY = "sb_publishable_m0mzaiDkpVLo2rBEeKZhIQ_wDY0FM9W";
@@ -9,17 +10,17 @@ export const SB_KEY = "sb_publishable_m0mzaiDkpVLo2rBEeKZhIQ_wDY0FM9W";
 // файлы (storage) — как есть: большой файл по медленной сети может идти долго.
 const netErr = (text) => { const e = new Error(text); e.name = "Связь"; return e; };
 export async function netFetch(input, init = {}) {
-  const url = typeof input === "string" ? input : input.url;
+  const url = typeof input === "string" ? input : input.url || String(input);
   if (/\/storage\/v1\//.test(url)) return fetch(input, init);
   const method = String(init.method || (typeof input === "object" && input.method) || "GET").toUpperCase();
-  const read = method === "GET" || method === "HEAD" || /\/rest\/v1\/rpc\/(obj_unread|project_extras|app_start|app_projects|app_home)/.test(url);
-  if (read) return request(input, init, true);
+  const entry = entryRequest(url, method, init, SB_URL);
+  if (method === "GET" || method === "HEAD" || entry) return request(input, init, true, entry);
   writes++; clearRecent();
   try { return await request(input, init, false); }
   finally { writes--; clearRecent(); channel?.postMessage("refresh"); }
 }
-async function request(input, init, read) {
-  const ms = read ? 7000 : 20000;
+async function request(input, init, read, entry) {
+  const ms = entry?.body ? 8000 : read ? 7000 : 20000;
   for (let tryN = 0; ; tryN++) {
     const ctl = new AbortController(), outer = init.signal;
     const onAbort = () => ctl.abort();
@@ -27,12 +28,18 @@ async function request(input, init, read) {
     let timedOut = false;
     const t = setTimeout(() => { timedOut = true; ctl.abort(); }, ms);
     try {
+      if (entry?.body) return await loadEntry(input, init, entry, ctl.signal);
+      if (read) return await receive(input, init, ctl.signal, !!entry);
       return await fetch(input, { ...init, signal: ctl.signal });
     } catch (e) {
       if (outer && outer.aborted) throw e; // запрос отменил сам код
-      if (read && tryN === 0) { await new Promise((r) => setTimeout(r, 300)); continue; }
+      if (read && !entry?.body && tryN === 0) { await new Promise((r) => setTimeout(r, 300)); continue; }
       throw netErr(timedOut ? `нет ответа от базы за ${ms / 1000} с. Проверьте интернет или VPN и нажмите «Повторить»` : "нет соединения с базой. Проверьте интернет или VPN и нажмите «Повторить»");
-    } finally { clearTimeout(t); if (outer) outer.removeEventListener("abort", onAbort); }
+    } finally {
+      clearTimeout(t);
+      if (entry?.body) ctl.abort(); // второй ответ больше не нужен
+      if (outer) outer.removeEventListener("abort", onAbort);
+    }
   }
 }
 // Разные вкладки не должны одновременно обновлять один сеанс.

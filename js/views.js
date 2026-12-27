@@ -1,15 +1,15 @@
-import { assignedTo } from "./assignees.js?v=44";
+import { assignedTo } from "./assignees.js?v=45";
 // Экраны программы.
-import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=44";
-import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=44";
-import { today, workdaysUntil, addWorkdays, dmy } from "./calendar.js?v=44";
-import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=44";
-import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=44";
-import { moneyWords } from "./words.js?v=44";
-import { getSel, setSel, priceList, offersPage } from "./offers.js?v=44";
-import { projectFromContract } from "./objects.js?v=44";
-import { can } from "./access.js?v=44";
-import { delBtn, delHead, delRec, filePaths } from "./del.js?v=44";
+import { sb, S, isOwner, check, loadRefs, personName, recalc, createContract, updateContract, createInvoice, createAct, sendAct, autoAcceptActs, addPayment, accruals, uploadFile, downloadFile, safePath, dadataParty, dadataBank, logEvent } from "./db.js?v=45";
+import { esc, rub, d, $, $$, toast, modal, confirmBox, field, formData, pill, STATUS, saveBlob, busy } from "./ui.js?v=45";
+import { today, workdaysUntil, addWorkdays, dmy } from "./calendar.js?v=45";
+import { contractModel, invoiceModel, actModel, toPdf, toDocx, fileName, partyShort, SCHEME_LABEL, TRIGGER_LABEL, computeStages } from "./docs.js?v=45";
+import { CONTRACT_TEMPLATE, CONTRACT_TEMPLATE_VERSION } from "./templates.js?v=45";
+import { moneyWords } from "./words.js?v=45";
+import { getSel, setSel, priceList, offersPage } from "./offers.js?v=45";
+import { projectFromContract } from "./objects.js?v=45";
+import { can } from "./access.js?v=45";
+import { delBtn, delHead, delRec, filePaths } from "./del.js?v=45";
 
 const clientLabel = (c) => (c ? partyShort(c) : "—");
 const monthKey = (s) => String(s || "").slice(0, 7);

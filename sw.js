@@ -1,5 +1,5 @@
 // В кэше только файлы программы. Вход, права и данные всегда проверяются на сервере.
-const CACHE = "tropos-v44";
+const CACHE = "tropos-v45";
 const ROOT = self.registration.scope;
 const version = CACHE.slice("tropos-v".length);
 const previous = "tropos-v" + (Number(version) - 1);
