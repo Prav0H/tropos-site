@@ -1,7 +1,7 @@
 // В хранилище браузера остаётся только штатный сеанс Supabase. Код входа не сохраняем.
-import { sb, S, check, clearRecent, isOwner } from "./db.js?v=43";
-import { runLeave } from "./ui.js?v=43";
-import { resetObjMeta } from "./objlib.js?v=43";
+import { sb, S, check, clearRecent, isOwner } from "./db.js?v=44";
+import { runLeave } from "./ui.js?v=44";
+import { resetObjMeta } from "./objlib.js?v=44";
 
 function reset() {
   runLeave();
@@ -88,6 +88,11 @@ export async function recordVisit() {
 }
 
 export function observeSession() {
+  // storage приходит только из другой вкладки. Свой вход по коду не перезапускаем.
+  window.addEventListener("storage", e => {
+    if (e.key === "tropos_auth" && e.newValue && !exiting && !S.user && document.querySelector(".login"))
+      location.reload();
+  });
   sb.auth.onAuthStateChange((event, session) => {
     if (exiting || !S.user) return;
     if (event === "SIGNED_OUT" || (event === "SIGNED_IN" && session?.user?.id !== S.user.id)) {

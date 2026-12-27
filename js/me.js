@@ -1,17 +1,17 @@
 // Вход только по коду (без выбора имени) и по личной ссылке; «Профиль» — код, Telegram, уведомления, ссылки для входа. Доступен всем.
-import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=43";
-import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=43";
-import { iso } from "./calendar.js?v=43";
-import { telegramDialog } from "./cal.js?v=43";
-import { navSee, navOrdered } from "./access.js?v=43";
-import { dnd } from "./drag.js?v=43";
-import { avaRaw, pickAvatar, saveCard } from "./people.js?v=43";
+import { sb, S, SB_URL, check, loadRefs } from "./db.js?v=44";
+import { esc, d, $, $$, toast, modal, field, formData, busy, confirmBox } from "./ui.js?v=44";
+import { iso } from "./calendar.js?v=44";
+import { telegramDialog } from "./cal.js?v=44";
+import { navSee, navOrdered } from "./access.js?v=44";
+import { dnd } from "./drag.js?v=44";
+import { avaRaw, pickAvatar, saveCard } from "./people.js?v=44";
 
 const FN = SB_URL + "/functions/v1/tg";
 const BASE = location.origin + location.pathname;
 async function call(body) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), body.login === "cfg" ? 8000 : 20000);
+  const timer = setTimeout(() => ctrl.abort(), 20000);
   let r, j;
   try {
     r = await fetch(FN, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal });
@@ -57,46 +57,15 @@ export async function linkLogin() {
   catch (e) { toast(e.message, true); return false; }
 }
 
-/** Экран входа: только код. Длину кода (4 или 6 цифр) сообщает сервер. Почта и пароль — запасной вариант. */
-export async function pinLogin(app, onDone, fallback, msg = "") {
-  pref("people", ""); pref("last_person", ""); // прежний экран хранил имена на устройстве
-  app.innerHTML = `<div class="login"><div class="box pinbox"><div class="logo">tropos <span class="pill"></span></div><div class="bar"></div><div id="pb"></div>
-    <button class="btn ghost sm" id="byMail" style="align-self:center">Войти по почте и паролю</button></div></div>`;
-  $("#byMail", app).onclick = () => { document.onkeydown = null; fallback(); };
-  const pb = $("#pb", app);
-  let len = 4, code = "";
-  const dots = () => $$(".pin-dots i", pb).forEach((x, i) => x.classList.toggle("on", i < code.length));
-  const draw = (err = "") => {
-    code = "";
-    pb.innerHTML = `<h2>Введите код</h2><div class="small muted">Вход сохранится на этом устройстве</div>
-      <div class="pin-dots" aria-hidden="true">${"<i></i>".repeat(len)}</div><div class="pin-err" role="alert">${esc(err)}</div>
-      <div class="pin-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "⌫"].map((k) => k === "" ? "<span></span>" : `<button data-k="${k}" aria-label="${k === "⌫" ? "Стереть" : k}">${k}</button>`).join("")}</div>`;
-    $$("[data-k]", pb).forEach((b) => (b.onclick = () => press(b.dataset.k)));
-  };
-  const go = async () => {
-    pb.classList.add("busy");
-    try { if (await enterByCode(code, pb)) { document.onkeydown = null; onDone(); } }
-    catch (e) { pb.classList.remove("busy"); draw(e.message); $(".pin-dots", pb).classList.add("shake"); }
-  };
-  const press = (k) => { if (pb.classList.contains("busy")) return; if (k === "⌫") code = code.slice(0, -1); else if (code.length < len) code += k; dots(); if (code.length === len) go(); };
-  const keyboard = (e) => { if (!pb.isConnected || !$(".pin-pad", pb)) return (document.onkeydown = null); if (/^[0-9]$/.test(e.key)) press(e.key); if (e.key === "Backspace") press("⌫"); };
-  async function settings() {
-    pb.classList.add("busy");
-    pb.innerHTML = '<div role="status">Проверяем связь…</div>';
-    try {
-      const cfg = await call({ login: "cfg" });
-      if (![4, 6].includes(cfg.len)) throw new Error("Не удалось получить настройки входа.");
-      len = cfg.len; draw(msg);
-      pb.classList.remove("busy");
-      if (pb.isConnected) document.onkeydown = keyboard;
-    } catch (e) {
-      pb.classList.remove("busy");
-      pb.innerHTML = '<div role="alert"></div><button class="btn primary" data-again>Повторить</button>';
-      pb.firstChild.textContent = e.message;
-      pb.lastChild.onclick = settings;
-    }
-  }
-  settings();
+/** Форма могла открыться до загрузки остальных модулей. Сохраняем уже введённые цифры. */
+export function pinLogin(app, onDone, fallback, msg = "") {
+  pref("people", ""); pref("last_person", "");
+  if (!window.__showPin) return fallback("Не загрузилась форма кода. Обновите страницу или войдите по почте.");
+  window.__showPin(app, FN, async (code, screen) => {
+    if (!await enterByCode(code, screen)) return false;
+    onDone();
+    return true;
+  }, fallback, msg);
 }
 
 /** Окно со ссылкой для входа: показывается один раз, кнопка «Скопировать». */

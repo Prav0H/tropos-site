@@ -6,7 +6,7 @@
 <title>Tropos</title>
 <meta name="robots" content="noindex,nofollow">
 <!-- Защита: скрипты — только свои и с двух CDN, данные — только в свою базу (Supabase) и DaData. Встроенные скрипты запрещены. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://evmqihsukrbasnoyaduv.supabase.co; media-src 'self' blob: https://evmqihsukrbasnoyaduv.supabase.co; connect-src 'self' https://evmqihsukrbasnoyaduv.supabase.co wss://evmqihsukrbasnoyaduv.supabase.co https://suggestions.dadata.ru; frame-src 'self' blob: https://evmqihsukrbasnoyaduv.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-FG4CZ7ZklJebAdrjd+i5+Z8o6DvqQ3OFxjevLp2RK3s=' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://evmqihsukrbasnoyaduv.supabase.co; media-src 'self' blob: https://evmqihsukrbasnoyaduv.supabase.co; connect-src 'self' https://evmqihsukrbasnoyaduv.supabase.co wss://evmqihsukrbasnoyaduv.supabase.co https://suggestions.dadata.ru; frame-src 'self' blob: https://evmqihsukrbasnoyaduv.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="theme-color" content="#121214">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -15,24 +15,163 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
-<link rel="preconnect" href="https://evmqihsukrbasnoyaduv.supabase.co" crossorigin>
+<link rel="preconnect" id="tropos-api" href="https://evmqihsukrbasnoyaduv.supabase.co" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link id="typefaces" rel="stylesheet" media="print" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Onest:wght@400;500;600&display=swap">
-<link rel="modulepreload" href="js/app.bundle.js?v=43">
-<link rel="stylesheet" href="css/app.css?v=43">
-<link rel="stylesheet" href="css/team.css?v=43">
-<link rel="stylesheet" href="css/metal.css?v=43">
-<link rel="stylesheet" href="css/auto.css?v=43">
+<script>// Этому файлу не нужны модули рабочего стола. На странице без сеанса
+// форма готова к вводу, пока загружаются остальные разделы.
+(() => {
+  const test = document.currentScript?.hasAttribute("data-no-worker");
+  const typefaces = document.getElementById("typefaces");
+  if (typefaces) {
+    const activate = () => { typefaces.media = "all"; };
+    if (typefaces.sheet) activate();
+    else typefaces.addEventListener("load", activate, { once: true });
+  }
+
+  let app;
+  window.__booted = false;
+  let active;
+  window.__bootFail = (message) => {
+    if (window.__booted || !app) return;
+    active?.dispose();
+    app.innerHTML = '<div class="boot">Не удалось открыть Tropos.<br><small></small><br><br><button type="button" class="btn primary" data-reload>Обновить</button></div>';
+    app.querySelector("small").textContent = message;
+    app.querySelector("[data-reload]").onclick = () => location.reload();
+  };
+  window.addEventListener("error", e => {
+    if (e.target?.tagName === "SCRIPT") window.__bootFail("Не загрузилась часть программы. Проверьте связь и обновите страницу.");
+    else if (e.target === window && e.filename?.startsWith(location.origin + "/"))
+      window.__bootFail("Ошибка при запуске программы. Обновите страницу.");
+  }, true);
+  window.__bootTimer = setTimeout(() => window.__bootFail("Загрузка заняла больше 30 секунд. Попробуйте ещё раз."), 30000);
+  setTimeout(() => {
+    const status = app?.querySelector("[data-start-status]");
+    if (status) status.textContent = window.__booted ? "Проверяем вход и загружаем рабочий стол…" : "Загружаем программу…";
+  }, 3000);
+
+  // На сервер до проверки сеанса идёт только запрос длины кода. Сам код
+  // остаётся в этой форме до подключения штатного обработчика входа.
+  function createPin(root, url, message) {
+    active?.dispose();
+    root.innerHTML = '<div class="login"><div class="box pinbox"><div class="logo">tropos <span class="pill"></span></div><div class="bar"></div><div id="pb"></div><button type="button" class="btn ghost sm" id="byMail" style="align-self:center">Войти по почте и паролю</button></div></div>';
+    const pb = root.querySelector("#pb"), mail = root.querySelector("#byMail");
+    let len, code = "", submit, fallback, pending = "", sending = false;
+    function dispose() {
+      code = pending = "";
+      document.removeEventListener("keydown", keyboard);
+    }
+    function press(key) {
+      if (!pb.isConnected || pending || sending || !pb.querySelector(".pin-pad")) return;
+      code = key === "⌫" ? code.slice(0, -1) : code + key;
+      pb.querySelectorAll(".pin-dots i").forEach((x, i) => x.classList.toggle("on", i < code.length));
+      if (code.length === len) proceed("pin");
+    }
+    function keyboard(e) {
+      if (!pb.isConnected) return dispose();
+      if (/^[0-9]$/.test(e.key)) press(e.key);
+      else if (e.key === "Backspace") press("⌫");
+    }
+    function draw(error = "") {
+      code = pending = "";
+      sending = false;
+      mail.disabled = false;
+      pb.classList.remove("busy");
+      pb.innerHTML = `<h2>Введите код</h2><div class="small muted">Вход сохранится на этом устройстве</div>
+        <div class="pin-dots" aria-hidden="true">${"<i></i>".repeat(len)}</div><div class="pin-err" role="alert"></div>
+        <div class="pin-pad">${[1,2,3,4,5,6,7,8,9,"",0,"⌫"].map(k => k === "" ? "<span></span>" : `<button type="button" data-k="${k}" aria-label="${k === "⌫" ? "Стереть" : k}">${k}</button>`).join("")}</div>`;
+      pb.querySelector(".pin-err").textContent = error;
+      pb.querySelectorAll("[data-k]").forEach(b => b.onclick = () => press(b.dataset.k));
+      document.addEventListener("keydown", keyboard);
+    }
+    async function proceed(kind) {
+      if (!pb.isConnected || sending) return;
+      pending = kind;
+      if (kind === "mail") code = "";
+      mail.disabled = true;
+      pb.classList.add("busy");
+      if (!submit) {
+        const note = pb.querySelector(".pin-err") || pb.firstElementChild;
+        if (note) note.textContent = "Завершаем загрузку…";
+        return;
+      }
+      if (kind === "mail") { dispose(); fallback(); return; }
+      sending = true;
+      const value = code;
+      code = "";
+      try {
+        if (await submit(value, pb)) dispose();
+      } catch (error) {
+        if (!pb.isConnected) return;
+        draw(error.message);
+        pb.querySelector(".pin-dots").classList.add("shake");
+      }
+    }
+    async function settings() {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 8000);
+      pb.classList.add("busy");
+      pb.innerHTML = '<div role="status">Проверяем связь…</div>';
+      try {
+        const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ login: "cfg" }), signal: ctl.signal });
+        const cfg = await r.json();
+        if (!r.ok || ![4, 6].includes(cfg.len)) throw new Error();
+        if (!pb.isConnected || pending) return;
+        len = cfg.len;
+        draw(message);
+      } catch {
+        if (!pb.isConnected || pending) return;
+        pb.classList.remove("busy");
+        pb.innerHTML = '<div role="alert">Служба входа не ответила. Проверьте связь.</div><button type="button" class="btn primary" data-again>Повторить</button>';
+        pb.lastChild.onclick = settings;
+      } finally { clearTimeout(timer); }
+    }
+    mail.onclick = () => proceed("mail");
+    settings();
+    return { pb, dispose, attach(accept, byMail) {
+      submit = accept;
+      fallback = byMail;
+      if (pending) proceed(pending);
+    }};
+  }
+  window.__showPin = (root, url, accept, byMail, message = "") => {
+    if (!active?.pb.isConnected || message) active = createPin(root, url, message);
+    active.attach(accept, byMail);
+  };
+  window.__dismissPin = () => { active?.dispose(); active = null; };
+
+  // В собранной странице этот код выполняется в head до появления #app.
+  function prepare() {
+    app = document.getElementById("app");
+    const api = document.getElementById("tropos-api");
+    let signedOut = false;
+    try { signedOut = localStorage.getItem("tropos_auth") === null; } catch {}
+    if (!test && app && api && signedOut && !location.hash.startsWith("#/k/")) {
+      active = createPin(app, new URL("/functions/v1/tg", api.href).href, "");
+    }
+  }
+  if (document.readyState === "loading") document.addEventListener("readystatechange", prepare, { once: true });
+  else prepare();
+  if (!test && "serviceWorker" in navigator) window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  });
+})();
+</script>
+<link rel="modulepreload" href="js/app.bundle.js?v=44">
+<link rel="stylesheet" href="css/app.css?v=44">
+<link rel="stylesheet" href="css/team.css?v=44">
+<link rel="stylesheet" href="css/metal.css?v=44">
+<link rel="stylesheet" href="css/auto.css?v=44">
 <link rel="preload" as="script" href="js/vendor/supabase-2.45.4.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous">
-<script src="js/boot.js?v=43"></script>
 </head>
 <body>
-<div id="app"><div class="boot"><div class="boot-logo">tropos <span class="pill"></span></div>Загрузка…</div></div>
+<div id="app"><div class="boot"><div class="boot-logo">tropos <span class="pill"></span></div><span role="status" data-start-status>Загрузка…</span></div></div>
 <div id="modalRoot"></div>
 <div id="toastRoot"></div>
 <!-- integrity: отпечаток файла — если CDN подменят, браузер не запустит чужой код. ?sri=1 — новый адрес, чтобы не взять из памяти телефона старую копию без отпечатка -->
-<script src="js/vendor/supabase-2.45.4.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
-<script type="module" src="js/app.bundle.js?v=43"></script>
+<script defer src="js/vendor/supabase-2.45.4.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
+<script type="module" src="js/app.bundle.js?v=44"></script>
 </body>
 </html>

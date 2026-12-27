@@ -1,4 +1,4 @@
-import { assignedTo, teamIcons } from "./assignees.js?v=43";
+import { assignedTo, teamIcons } from "./assignees.js?v=44";
 // Главная — рабочий стол. v27 — по макету «Рабочий стол» (knowledge/ui-rules.md): плитки на сетке 12 колонок
 // с шириной и высотой (строка 56 px); что не влезло — прокрутка внутри плитки. Плитки показывают то, что требует
 // внимания сегодня, фильтры — прямо в плитке: «Задачи» (сроки, мои / все, важность с выбором нескольких),
@@ -6,14 +6,14 @@ import { assignedTo, teamIcons } from "./assignees.js?v=43";
 // «Проекты» (только проекты с задачами на сегодня, под проектом — задачи). «Настроить стол»: перетащить плитку,
 // размер — за правый нижний угол (или стрелками), скрыть, «Добавить». Стол у каждого свой и хранится в базе
 // (profiles.prefs.dash) — одинаковый на телефоне и компьютере; новому сотруднику — «Задачи», «Внедрение», «Проекты».
-import { withProjectExtras, sb, S, autoAcceptActs, shortRead } from "./db.js?v=43";
-import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=43";
-import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=43";
-import { can, onlyOwn } from "./access.js?v=43";
-import { taskCanvas, taskForm } from "./tasks.js?v=43";
-import { planDates, leaves } from "./gpr.js?v=43";
-import { avaDot } from "./people.js?v=43";
-import { dnd } from "./drag.js?v=43";
+import { withProjectExtras, sb, S, autoAcceptActs, shortRead } from "./db.js?v=44";
+import { esc, rub, d, $, $$, toast, zk } from "./ui.js?v=44";
+import { today, iso, addDays, workdaysUntil } from "./calendar.js?v=44";
+import { can, onlyOwn } from "./access.js?v=44";
+import { taskCanvas, taskForm } from "./tasks.js?v=44";
+import { planDates, leaves } from "./gpr.js?v=44";
+import { avaDot } from "./people.js?v=44";
+import { dnd } from "./drag.js?v=44";
 
 const W = {
   today: { title: "Задачи", href: "#/tasks", w: 8, h: 6, see: () => can("tasks", "see") },

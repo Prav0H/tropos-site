@@ -1,20 +1,20 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=43";
-import { esc, toast, runLeave } from "./ui.js?v=43";
-import * as V from "./views.js?v=43";
-import * as CRM from "./crm.js?v=43";
-import { tasksPage } from "./tasks.js?v=43";
-import { objectsPage, objectPage } from "./objects.js?v=43";
-import { settings } from "./settings.js?v=43";
-import { unreadMap, loadObjMeta } from "./objlib.js?v=43";
-import { avaDot } from "./people.js?v=43";
-import { offerNew } from "./offers.js?v=43";
-import { financePage } from "./finance.js?v=43";
-import { telegramDialog } from "./cal.js?v=43";
-import { dashboard } from "./dash.js?v=43";
-import { observeSession, leaveDevice, loadScope, recordVisit } from "./session.js?v=43";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=43";
-import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=43";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=44";
+import { esc, toast, runLeave } from "./ui.js?v=44";
+import * as V from "./views.js?v=44";
+import * as CRM from "./crm.js?v=44";
+import { tasksPage } from "./tasks.js?v=44";
+import { objectsPage, objectPage } from "./objects.js?v=44";
+import { settings } from "./settings.js?v=44";
+import { unreadMap, loadObjMeta } from "./objlib.js?v=44";
+import { avaDot } from "./people.js?v=44";
+import { offerNew } from "./offers.js?v=44";
+import { financePage } from "./finance.js?v=44";
+import { telegramDialog } from "./cal.js?v=44";
+import { dashboard } from "./dash.js?v=44";
+import { observeSession, leaveDevice, loadScope, recordVisit } from "./session.js?v=44";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=44";
+import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=44";
 
 export const APP_VERSION = "1.0.0";
 // v27: номер версии — из адреса этого файла (main.js?v=N); на сервере версия записана в sw.js («tropos-vN»)
@@ -169,6 +169,7 @@ setInterval(() => { if (!document.hidden && document.getElementById("main")) ref
 // ожидание с пределом: не висеть на «Загрузке» вечно
 const limit = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
 function bootStuck() {
+  window.__dismissPin?.();
   app.innerHTML = `<div class="boot" style="padding:40px 20px;line-height:1.5">Tropos долго не отвечает.<br><small class="muted">Проверьте интернет и нажмите «Обновить». Не помогло — «Войти заново».</small><br><br>
     <button class="btn primary" data-reload>Обновить</button> <button class="btn" id="relog">Войти заново</button></div>`;
   app.querySelector("[data-reload]").onclick = () => location.reload();
@@ -182,6 +183,8 @@ async function start() {
     const { data, error } = await limit(sb.auth.getSession(), 15000);
     if (error) return bootStuck();
     if (!data.session) return loginView();
+    window.__dismissPin?.();
+    if (app.querySelector(".login")) app.innerHTML = '<div class="boot" role="status">Загружаем рабочий стол…</div>';
     S.user = data.session.user;
   } catch (e) { return bootStuck(); }
   let initial;
