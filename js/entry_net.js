@@ -1,14 +1,18 @@
 // Только загрузка данных. Вход, пароли, файлы и любые изменения идут напрямую в Supabase.
-const BACKUP = "https://xn----8sbjtihmdcacilregm.xn--p1ai/tropos-read/index.php";
+const APP = "https://app.xn----8sbjtihmdcacilregm.xn--p1ai";
+const SITE = "https://xn----8sbjtihmdcacilregm.xn--p1ai";
+const READ = "/tropos-read/index.php";
 const operations = new Set(["app_start", "app_home", "app_projects", "project_extras", "obj_unread"]);
-let preferBackupUntil = 0;
+let preferOtherUntil = 0;
 
 export function entryRequest(url, method, init, base) {
   if (method !== "POST" || !url.startsWith(base + "/rest/v1/rpc/")) return null;
   const op = url.slice((base + "/rest/v1/rpc/").length);
   if (!operations.has(op)) return null;
-  if (globalThis.location?.origin !== "https://prav0h.github.io" ||
-      !location.pathname.startsWith("/tropos-site/")) return { op };
+  const page = globalThis.location;
+  const hosted = page?.origin === APP && ["/", "/index.html"].includes(page.pathname);
+  const github = page?.origin === "https://prav0h.github.io" && page.pathname.startsWith("/tropos-site/");
+  if (!hosted && !github) return { op };
   const headers = new Headers(init.headers);
   const api = headers.get("apikey");
   const session = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/i.exec(headers.get("authorization"))?.[1];
@@ -16,7 +20,7 @@ export function entryRequest(url, method, init, base) {
   try {
     const args = JSON.parse(init.body || "{}");
     if (!args || Array.isArray(args) || typeof args !== "object") return { op };
-    return { op, body: JSON.stringify({ op, args, api, session }) };
+    return { op, hosted, body: JSON.stringify({ op, args, api, session }) };
   } catch { return { op }; }
 }
 
@@ -36,31 +40,33 @@ export async function receive(input, init, signal, json = false) {
 // Если основной путь успел, копию не запрашиваем. На обрыве сразу запускаем
 // второй путь, на медленном ответе — через 1,5 с. Учитывается только полный ответ.
 export async function loadEntry(input, init, entry, signal) {
-  const backupFirst = Date.now() < preferBackupUntil;
-  async function run(backup) {
+  // На app читаем через свой хостинг, на GitHub сначала обращаемся прямо к базе.
+  // После сбоя три минуты используем успешный путь в пределах этой вкладки.
+  const viaHostFirst = entry.hosted !== (Date.now() < preferOtherUntil);
+  async function run(viaHost) {
     if (signal.aborted) throw new Error("Запрос отменён");
-    if (!backup) return { backup, result:await receive(input, init, signal, true) };
-    const result = await receive(BACKUP, {
+    if (!viaHost) return { viaHost, result:await receive(input, init, signal, true) };
+    const result = await receive((entry.hosted ? APP : SITE) + READ, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: entry.body,
-      credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer"
+      credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: entry.hosted ? "strict-origin" : "no-referrer"
     }, signal, true);
     if (result.headers.get("X-Tropos-Read") !== "1") throw new Error("Нет ответа от базы");
-    return { backup, result };
+    return { viaHost, result };
   }
   let timer, done = false, launched = false;
-  const first = run(backupFirst);
+  const first = run(viaHostFirst);
   const other = new Promise(resolve => {
     function launch() {
       if (done || launched) return;
       launched = true;
-      resolve(run(!backupFirst));
+      resolve(run(!viaHostFirst));
     }
     timer = setTimeout(launch, 1500);
     first.catch(launch);
   });
   try {
-    const { backup, result } = await Promise.any([first, other]);
-    if (result.ok) preferBackupUntil = backup ? Date.now() + 180000 : 0;
+    const { viaHost, result } = await Promise.any([first, other]);
+    if (result.ok) preferOtherUntil = viaHost !== entry.hosted ? Date.now() + 180000 : 0;
     return result;
   } finally { done = true; clearTimeout(timer); }
 }

@@ -1,8 +1,8 @@
-import { needPdf, needDocx, pdfBlob } from "./ui.js?v=45";
+import { needPdf, needDocx, pdfBlob } from "./ui.js?v=46";
 // Сборка документов: договор, счёт, акт. Одна модель -> PDF (pdfmake) и DOCX (docx).
-import { moneyWords, moneyWordsCap, fmtMoney, intWords, plural } from "./words.js?v=45";
-import { dateText, dmy } from "./calendar.js?v=45";
-import { CONTRACT_TEMPLATE } from "./templates.js?v=45";
+import { moneyWords, moneyWordsCap, fmtMoney, intWords, plural } from "./words.js?v=46";
+import { dateText, dmy } from "./calendar.js?v=46";
+import { CONTRACT_TEMPLATE } from "./templates.js?v=46";
 
 /* ---------- стороны ---------- */
 export function initials(fio) {

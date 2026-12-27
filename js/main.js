@@ -1,20 +1,20 @@
 // Вход, каркас и переходы между разделами.
-import { sb, S, loadRefs, isOwner } from "./db.js?v=45";
-import { esc, toast, runLeave } from "./ui.js?v=45";
-import * as V from "./views.js?v=45";
-import * as CRM from "./crm.js?v=45";
-import { tasksPage } from "./tasks.js?v=45";
-import { objectsPage, objectPage } from "./objects.js?v=45";
-import { settings } from "./settings.js?v=45";
-import { unreadMap, loadObjMeta } from "./objlib.js?v=45";
-import { avaDot } from "./people.js?v=45";
-import { offerNew } from "./offers.js?v=45";
-import { financePage } from "./finance.js?v=45";
-import { telegramDialog } from "./cal.js?v=45";
-import { dashboard } from "./dash.js?v=45";
-import { observeSession, leaveDevice, loadScope, recordVisit } from "./session.js?v=45";
-import { pinLogin, linkLogin, profilePage } from "./me.js?v=45";
-import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=45";
+import { sb, S, loadRefs, isOwner } from "./db.js?v=46";
+import { esc, toast, runLeave } from "./ui.js?v=46";
+import * as V from "./views.js?v=46";
+import * as CRM from "./crm.js?v=46";
+import { tasksPage } from "./tasks.js?v=46";
+import { objectsPage, objectPage } from "./objects.js?v=46";
+import { settings } from "./settings.js?v=46";
+import { unreadMap, loadObjMeta } from "./objlib.js?v=46";
+import { avaDot } from "./people.js?v=46";
+import { offerNew } from "./offers.js?v=46";
+import { financePage } from "./finance.js?v=46";
+import { telegramDialog } from "./cal.js?v=46";
+import { dashboard } from "./dash.js?v=46";
+import { observeSession, leaveDevice, loadScope, recordVisit } from "./session.js?v=46";
+import { pinLogin, linkLogin, profilePage } from "./me.js?v=46";
+import { can, NAV_RES, NAV, navSee, navOrdered, applyUi, watchUi } from "./access.js?v=46";
 
 export const APP_VERSION = "1.0.0";
 // v27: номер версии — из адреса этого файла (main.js?v=N); на сервере версия записана в sw.js («tropos-vN»)

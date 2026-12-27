@@ -1,15 +1,15 @@
-import { taskIds, taskNames } from "./assignees.js?v=45";
+import { taskIds, taskNames } from "./assignees.js?v=46";
 // Календарь внутри «Задач» (v26): встречи, задачи со сроком и занятость — день, неделя, месяц.
 // Фильтр — только «Ответственные», общий с матрицей (tasks.js). У каждой задачи — подпись, из какого объекта, проекта или сделки она.
 // Просроченные задачи переезжают на сегодня и горят красным. Встречи, которые никто не взял, видны всем при любом фильтре.
 // Встречи, «Я занят», настройки записи и ссылка для клиентов — окна из cal.js. Что видно — решает база (права calendar и tasks).
-import { sb, S, check, personName } from "./db.js?v=45";
-import { esc, d, $, $$, zk } from "./ui.js?v=45";
-import { today, iso, addDays, addMonths } from "./calendar.js?v=45";
-import { can, isOwnerP } from "./access.js?v=45";
-import { firstName } from "./people.js?v=45";
-import { objOf } from "./objlib.js?v=45";
-import { cfg, meetForm, busyForm, settingsForm, clientLinkDialog, slotDialog } from "./cal.js?v=45";
+import { sb, S, check, personName } from "./db.js?v=46";
+import { esc, d, $, $$, zk } from "./ui.js?v=46";
+import { today, iso, addDays, addMonths } from "./calendar.js?v=46";
+import { can, isOwnerP } from "./access.js?v=46";
+import { firstName } from "./people.js?v=46";
+import { objOf } from "./objlib.js?v=46";
+import { cfg, meetForm, busyForm, settingsForm, clientLinkDialog, slotDialog } from "./cal.js?v=46";
 
 const WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const MON = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];

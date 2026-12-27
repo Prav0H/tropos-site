@@ -1,8 +1,8 @@
 // Одна форма для компании, карточек объектов и списка «Мои объекты».
-import { sb, S, check } from "./db.js?v=45";
-import { can } from "./access.js?v=45";
-import { esc, $, $$, toast, modal, confirmBox, spick } from "./ui.js?v=45";
-import { today } from "./calendar.js?v=45";
+import { sb, S, check } from "./db.js?v=46";
+import { can } from "./access.js?v=46";
+import { esc, $, $$, toast, modal, confirmBox, spick } from "./ui.js?v=46";
+import { today } from "./calendar.js?v=46";
 
 const kinds = { out:"Расход", in:"Доход", transfer:"Перевод" };
 const receiptStore = () => sb.storage.from("finance-receipts");

@@ -1,6 +1,6 @@
-import { providers, privateAddress, activeHelper, changeTeam, instructions } from "./ai_projects.js?v=45";
-import { sb, check, personName } from "./db.js?v=45";
-import { $, $$, esc, toast, modal, confirmBox, onLeave } from "./ui.js?v=45";
+import { providers, privateAddress, activeHelper, changeTeam, instructions } from "./ai_projects.js?v=46";
+import { sb, check, personName } from "./db.js?v=46";
+import { $, $$, esc, toast, modal, confirmBox, onLeave } from "./ui.js?v=46";
 
 const names={gpt:"GPT",claude:"Claude"};
 const states={queued:"В очереди",running:"В работе",hold:"Нужно решение",failed:"Нужна проверка",done:"Готово",skipped:"Остановлено"};

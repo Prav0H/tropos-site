@@ -1,7 +1,7 @@
 // Подключение к базе и общая бизнес-логика.
-import { today, nextWorkday, addWorkdays, addMonths, dmyShort } from "./calendar.js?v=45";
-import { computeTranches, computeStages } from "./docs.js?v=45";
-import { entryRequest, loadEntry, receive } from "./entry_net.js?v=45";
+import { today, nextWorkday, addWorkdays, addMonths, dmyShort } from "./calendar.js?v=46";
+import { computeTranches, computeStages } from "./docs.js?v=46";
+import { entryRequest, loadEntry, receive } from "./entry_net.js?v=46";
 
 export const SB_URL = "https://evmqihsukrbasnoyaduv.supabase.co";
 export const SB_KEY = "sb_publishable_m0mzaiDkpVLo2rBEeKZhIQ_wDY0FM9W";

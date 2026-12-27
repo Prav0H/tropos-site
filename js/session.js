@@ -1,7 +1,7 @@
 // В хранилище браузера остаётся только штатный сеанс Supabase. Код входа не сохраняем.
-import { sb, S, check, clearRecent, isOwner } from "./db.js?v=45";
-import { runLeave } from "./ui.js?v=45";
-import { resetObjMeta } from "./objlib.js?v=45";
+import { sb, S, check, clearRecent, isOwner } from "./db.js?v=46";
+import { runLeave } from "./ui.js?v=46";
+import { resetObjMeta } from "./objlib.js?v=46";
 
 function reset() {
   runLeave();

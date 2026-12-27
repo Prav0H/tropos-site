@@ -1,9 +1,9 @@
-import { assignedTo } from "./assignees.js?v=45";
+import { assignedTo } from "./assignees.js?v=46";
 // Объекты: «Внедрение» (projects.kind = client) и «Проекты» (kind = dev). Участники и их галочки по 5 подразделам.
 // Те же правила проверяет база (sql/16_objects_security.sql: obj_can, task_can, pm_norm) — здесь только для кнопок на экране.
-import { sb, S, check, shortRead } from "./db.js?v=45";
-import { can, isOwnerP } from "./access.js?v=45";
-import { esc } from "./ui.js?v=45";
+import { sb, S, check, shortRead } from "./db.js?v=46";
+import { can, isOwnerP } from "./access.js?v=46";
+import { esc } from "./ui.js?v=46";
 
 export const KIND = {
   client: { title: "Внедрение", one: "Внедрение", path: "impl", res: "impl" },
